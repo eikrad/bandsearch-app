@@ -1,0 +1,90 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import Database from "better-sqlite3";
+import { findArtistNamed, nameKeys } from "../src/agent/research/artistNames.js";
+import { artistRowFromDump, createExtractWriter, type DumpArtist } from "../src/integrations/musicbrainzExtract.js";
+
+const shares = (a: string, b: string) => nameKeys(a).some((key) => nameKeys(b).includes(key));
+
+test("two spellings that name the same artist share a name key", () => {
+  for (const [a, b] of [
+    ["Capra", "capra"],
+    ["Mötley Crüe", "Motley Crue"],
+    ["The Moving Sidewalks", "Moving Sidewalks"],
+    ["The Band", "Theband"],
+    ["!!!", "!!!"],
+  ] as const) {
+    assert.equal(findArtistNamed(a, [{ name: b, score: 0, aliases: [] }])?.name, b, `${a} / ${b} close`);
+    assert.ok(shares(a, b), `${a} / ${b} share a key`);
+  }
+});
+
+test("names that merely resemble each other share no key", () => {
+  assert.equal(shares("Watching the Rain", "Oasis"), false);
+  assert.equal(shares("Fen", "Fenriz"), false);
+});
+
+const stooges: DumpArtist = {
+  id: "794c6bf2-3241-416f-9b8f-24e2d84a1c4b",
+  name: "The Stooges",
+  disambiguation: "",
+  type: "Group",
+  country: "US",
+  area: { "iso-3166-1-codes": ["US"] },
+  "life-span": { begin: "1967", end: null, ended: false },
+  aliases: [{ name: "Stooges" }, { name: "Iggy and the Stooges" }],
+  tags: [{ name: "garage punk", count: 1 }, { name: "garage rock", count: 7 }, { name: "hard rock", count: 6 }],
+  genres: [{ name: "garage punk", count: 1 }, { name: "garage rock", count: 7 }],
+  rating: { "votes-count": 6 },
+  relations: [
+    { type: "member of band", direction: "backward", artist: { id: "f37b3f31-b1f8-4b88-8cb5-b34f709b17d7" } },
+    { type: "member of band", direction: "forward", artist: { id: "not-a-member" } },
+    { type: "official homepage", direction: "forward", url: { resource: "https://iggyandthestooges.com" } },
+  ],
+};
+
+test("a dump record becomes a row with the facts the search reads", () => {
+  const row = artistRowFromDump(stooges);
+
+  assert.deepEqual(row && { ...row, keys: undefined }, {
+    mbid: "794c6bf2-3241-416f-9b8f-24e2d84a1c4b",
+    name: "The Stooges",
+    disambiguation: "",
+    aliases: ["Stooges", "Iggy and the Stooges"],
+    country: "US",
+    lifeSpan: { begin: "1967", end: undefined, ended: false },
+    tags: ["garage rock", "hard rock", "garage punk"],
+    genres: ["garage rock", "garage punk"],
+    members: ["f37b3f31-b1f8-4b88-8cb5-b34f709b17d7"],
+    weight: 6 + 14 + 3,
+    keys: undefined,
+  });
+  assert.deepEqual(row?.keys, ["thestooges", "stooges", "iggyandthestooges"]);
+});
+
+test("a city area gives its country", () => {
+  const row = artistRowFromDump({ ...stooges, country: null, area: { "iso-3166-2-codes": ["IS-1"] } });
+  assert.equal(row?.country, "IS");
+});
+
+test("a record without id or name is skipped", () => {
+  assert.equal(artistRowFromDump({ ...stooges, id: "" }), null);
+  assert.equal(artistRowFromDump({ ...stooges, name: undefined }), null);
+});
+
+test("the extract finds artists by name key", () => {
+  const db = new Database(":memory:");
+  const writer = createExtractWriter(db);
+  writer.add(artistRowFromDump(stooges)!);
+  writer.add(artistRowFromDump({ ...stooges, id: "other-id", name: "Stooges", aliases: [], relations: [] })!);
+  writer.finish();
+
+  const ids = db
+    .prepare("SELECT a.mbid FROM name_key k JOIN artist a ON a.id = k.artist WHERE k.key = ? ORDER BY a.mbid")
+    .all("stooges")
+    .map((r) => (r as { mbid: string }).mbid);
+  assert.deepEqual(ids, ["794c6bf2-3241-416f-9b8f-24e2d84a1c4b", "other-id"]);
+  const stored = db.prepare("SELECT tags, members FROM artist WHERE mbid = ?").get(stooges.id) as { tags: string; members: string };
+  assert.deepEqual(JSON.parse(stored.tags), ["garage rock", "hard rock", "garage punk"]);
+  assert.deepEqual(JSON.parse(stored.members), ["f37b3f31-b1f8-4b88-8cb5-b34f709b17d7"]);
+});

@@ -17,6 +17,14 @@ export function withoutArticle(name: string): string {
   return name.trim().replace(/^the\s+(?=\S)/i, "");
 }
 
+/**
+ * Index keys for a name: two spellings that findArtistNamed calls close share
+ * at least one of them, so a lookup by key finds every artist it could accept.
+ */
+export function nameKeys(name: string): string[] {
+  return [...new Set([simplified(name), simplified(withoutArticle(name))])];
+}
+
 const closeness: Array<(a: string, b: string) => boolean> = [
   (a, b) => a.trim() === b.trim(),
   (a, b) => lower(a) === lower(b),
