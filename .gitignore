@@ -21,6 +21,10 @@ coverage/
 *.db-shm
 *.db-wal
 
+# MusicBrainz artist extract (scripts/build-musicbrainz-extract.ts), downloaded at deploy
+*.sqlite
+*.sqlite.gz
+
 # Environment
 .env
 .env.*
