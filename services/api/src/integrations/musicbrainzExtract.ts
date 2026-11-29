@@ -1,4 +1,4 @@
-import type { Database } from "better-sqlite3";
+import BetterSqlite3, { type Database } from "better-sqlite3";
 import { nameKeys } from "../agent/research/artistNames.js";
 import {
   countryOf,
@@ -202,17 +202,37 @@ type StoredArtist = {
   end: string | null;
   ended: number;
   tags: string;
+  genres: string;
   weight: number;
 };
+
+/** What the extract knows about one artist, in the shape of the web service's lookup. */
+export type ExtractArtistFacts = {
+  id: string;
+  name: string;
+  tags: string[];
+  genres: string[];
+  lifeSpan: MusicBrainzLifeSpan;
+  country: string | null;
+};
+
+const COLUMNS = "a.mbid, a.name, a.aliases, a.country, a.begin, a.end, a.ended, a.tags, a.genres, a.weight";
+
+const lifeSpanOfRow = (row: StoredArtist): MusicBrainzLifeSpan => ({
+  begin: row.begin ?? undefined,
+  end: row.end ?? undefined,
+  ended: row.ended === 1,
+});
 
 /** Reads an extract built by createExtractWriter. */
 export function openExtract(db: Database) {
   const byKeys = db.prepare(
-    `SELECT DISTINCT a.mbid, a.name, a.aliases, a.country, a.begin, a.end, a.ended, a.tags, a.weight
+    `SELECT DISTINCT ${COLUMNS}
      FROM name_key k JOIN artist a ON a.id = k.artist
      WHERE k.key IN (SELECT value FROM json_each(?))
      ORDER BY a.id`,
   );
+  const byMbid = db.prepare(`SELECT ${COLUMNS} FROM artist a WHERE a.mbid = ?`);
 
   return {
     /**
@@ -229,15 +249,56 @@ export function openExtract(db: Database) {
         score: row.weight,
         aliases: JSON.parse(row.aliases) as string[],
         tags: JSON.parse(row.tags) as string[],
-        lifeSpan: { begin: row.begin ?? undefined, end: row.end ?? undefined, ended: row.ended === 1 },
+        lifeSpan: lifeSpanOfRow(row),
         country: row.country,
       }));
+    },
+
+    /** The artist with this MusicBrainz id; null when the dump has none. */
+    lookupArtist(mbid: string): ExtractArtistFacts | null {
+      const row = byMbid.get(mbid) as StoredArtist | undefined;
+      if (!row) return null;
+      return {
+        id: row.mbid,
+        name: row.name,
+        tags: JSON.parse(row.tags) as string[],
+        genres: JSON.parse(row.genres) as string[],
+        lifeSpan: lifeSpanOfRow(row),
+        country: row.country,
+      };
     },
 
     /** Where the data came from, as given to finish(). */
     meta(): Record<string, string> {
       const rows = db.prepare("SELECT key, value FROM meta").all() as Array<{ key: string; value: string }>;
       return Object.fromEntries(rows.map((row) => [row.key, row.value]));
+    },
+  };
+}
+
+export type MusicBrainzExtract = ReturnType<typeof openExtract>;
+
+/** Opens an extract file read-only; a missing file is an error, not an empty extract. */
+export function openExtractFile(path: string): MusicBrainzExtract {
+  try {
+    return openExtract(new BetterSqlite3(path, { readonly: true, fileMustExist: true }));
+  } catch (error) {
+    throw new Error(`MUSICBRAINZ_EXTRACT_PATH: cannot open the MusicBrainz extract at ${path}`, { cause: error });
+  }
+}
+
+/**
+ * The web client with its lookups by id answered from the extract. The web
+ * service is asked only for artists the dump does not have yet.
+ */
+export function withMusicBrainzExtract<Web extends { lookupArtist: (mbid: string) => Promise<ExtractArtistFacts> }>(
+  web: Web,
+  extract: MusicBrainzExtract,
+): Omit<Web, "lookupArtist"> & { lookupArtist: (mbid: string) => Promise<ExtractArtistFacts> } {
+  return {
+    ...web,
+    async lookupArtist(mbid: string) {
+      return extract.lookupArtist(mbid) ?? web.lookupArtist(mbid);
     },
   };
 }
