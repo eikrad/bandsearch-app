@@ -16,6 +16,29 @@ import {
  * busy.
  */
 
+const LINE_FEED = 0x0a;
+
+/**
+ * The dump's lines, split at line feeds only. Names hold U+0085, U+2028 and
+ * carriage returns inside their JSON strings, and readline ends a line at some
+ * of them. A line feed byte never occurs inside a UTF-8 character, so each
+ * line decodes whole.
+ */
+export async function* dumpLines(chunks: AsyncIterable<Buffer>): AsyncGenerator<string> {
+  let rest = Buffer.alloc(0);
+  for await (const chunk of chunks) {
+    let buffer = rest.length > 0 ? Buffer.concat([rest, chunk]) : chunk;
+    let start = 0;
+    for (let end = buffer.indexOf(LINE_FEED, start); end !== -1; end = buffer.indexOf(LINE_FEED, start)) {
+      yield buffer.toString("utf8", start, end);
+      start = end + 1;
+    }
+    buffer = buffer.subarray(start);
+    rest = Buffer.from(buffer);
+  }
+  if (rest.length > 0) yield rest.toString("utf8");
+}
+
 type Counted = { name?: string; count?: number | null };
 
 /** One line of the dump; the shape of the web service's artist with every inc. */
