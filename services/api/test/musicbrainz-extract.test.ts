@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import Database from "better-sqlite3";
 import { findArtistNamed, nameKeys } from "../src/agent/research/artistNames.js";
-import { artistRowFromDump, createExtractWriter, openExtract, type DumpArtist } from "../src/integrations/musicbrainzExtract.js";
+import { artistRowFromDump, createExtractWriter, dumpLines, openExtract, type DumpArtist } from "../src/integrations/musicbrainzExtract.js";
 
 const shares = (a: string, b: string) => nameKeys(a).some((key) => nameKeys(b).includes(key));
 
@@ -124,4 +124,28 @@ test("the extract says which dump it was built from", () => {
 
 test("no names, no lookup", () => {
   assert.deepEqual(extractWith(stooges).findArtistsByName(["", "  "]), []);
+});
+
+test("dump lines end only at a line feed, however the stream is cut", async () => {
+  // Names in the dump hold U+0085, U+2028 and carriage returns inside their JSON strings.
+  const lines = ['{"name":"New World\u0085 Beck"}', '{"name":"a\u2028b\rc"}', '{"name":"Mötley Crüe"}'];
+  const bytes = Buffer.from(`${lines.join("\n")}\n`, "utf8");
+  async function* inChunksOf(size: number) {
+    for (let i = 0; i < bytes.length; i += size) yield bytes.subarray(i, i + size);
+  }
+
+  for (const size of [1, 3, 7, bytes.length]) {
+    const read: string[] = [];
+    for await (const line of dumpLines(inChunksOf(size))) read.push(line);
+    assert.deepEqual(read, lines, `chunks of ${size}`);
+  }
+});
+
+test("a last line without a line feed is read too", async () => {
+  async function* once() {
+    yield Buffer.from('{"a":1}\n{"b":2}');
+  }
+  const read: string[] = [];
+  for await (const line of dumpLines(once())) read.push(line);
+  assert.deepEqual(read, ['{"a":1}', '{"b":2}']);
 });

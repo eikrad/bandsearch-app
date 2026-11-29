@@ -8,9 +8,8 @@
  */
 import { spawn } from "node:child_process";
 import fs from "node:fs";
-import { createInterface } from "node:readline";
 import Database from "better-sqlite3";
-import { artistRowFromDump, createExtractWriter, type DumpArtist } from "../src/integrations/musicbrainzExtract.js";
+import { artistRowFromDump, createExtractWriter, dumpLines, type DumpArtist } from "../src/integrations/musicbrainzExtract.js";
 
 async function main(): Promise<void> {
   const [archive, out, dumpName = ""] = process.argv.slice(2);
@@ -32,12 +31,18 @@ async function main(): Promise<void> {
   const exited = new Promise<number | null>((resolve) => tar.on("close", resolve));
   let skipped = 0;
   let seen = 0;
-  for await (const line of createInterface({ input: tar.stdout, crlfDelay: Infinity })) {
+  for await (const line of dumpLines(tar.stdout)) {
     if (!line) continue;
-    const row = artistRowFromDump(JSON.parse(line) as DumpArtist);
+    seen += 1;
+    let artist: DumpArtist;
+    try {
+      artist = JSON.parse(line) as DumpArtist;
+    } catch (error) {
+      throw new Error(`line ${seen} is not JSON: ${line.slice(0, 300)}`, { cause: error });
+    }
+    const row = artistRowFromDump(artist);
     if (row) writer.add(row);
     else skipped += 1;
-    seen += 1;
     if (seen % 250_000 === 0) console.log(`${seen} artists, ${Math.round((Date.now() - started) / 1000)} s`);
   }
   const code = await exited;
