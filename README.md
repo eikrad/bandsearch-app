@@ -279,6 +279,21 @@ request body, and carries the batch it judges. It is kept for 90 days.
 
 See `.env.example` for the connection variables needed for each backend (`TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `TURSO_SYNC_PATH`).
 
+### MusicBrainz artist extract
+
+A local, read-only SQLite copy of the MusicBrainz artist facts the search reads
+(name, aliases, country, life span, tags, genres, band members): about 530 MB
+for 3 million artists, answering a lookup of 50 names in milliseconds instead
+of one web request a second. The search does not read it yet.
+
+- Built from the JSON dump (`artist.tar.xz`) by
+  `npx tsx services/api/scripts/build-musicbrainz-extract.ts <artist.tar.xz> <out.sqlite>`.
+- The `MusicBrainz extract` workflow rebuilds it every Sunday and publishes it,
+  gzipped, as a release asset: tag `musicbrainz-extract` from `main`,
+  `musicbrainz-extract-preview` from other branches that change the builder.
+  Both are prereleases, so `releases/latest` keeps pointing at the app.
+- MusicBrainz data is CC0, according to the dump's `COPYING`.
+
 ---
 
 ## Configuration

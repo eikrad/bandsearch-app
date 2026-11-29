@@ -1,6 +1,13 @@
 import type { Database } from "better-sqlite3";
 import { nameKeys } from "../agent/research/artistNames.js";
-import { countryOf, lifeSpanOf, type AreaResponse, type LifeSpanResponse, type MusicBrainzLifeSpan } from "./musicbrainz.js";
+import {
+  countryOf,
+  lifeSpanOf,
+  type AreaResponse,
+  type LifeSpanResponse,
+  type MusicBrainzArtistRecord,
+  type MusicBrainzLifeSpan,
+} from "./musicbrainz.js";
 
 /**
  * A local copy of the MusicBrainz artist facts the search reads, built from
@@ -159,6 +166,55 @@ export function createExtractWriter(db: Database) {
       for (const [key, value] of Object.entries(meta)) insertMeta.run(key, value);
       db.exec("COMMIT");
       return { artists, keys };
+    },
+  };
+}
+
+type StoredArtist = {
+  mbid: string;
+  name: string;
+  aliases: string;
+  country: string | null;
+  begin: string | null;
+  end: string | null;
+  ended: number;
+  tags: string;
+  weight: number;
+};
+
+/** Reads an extract built by createExtractWriter. */
+export function openExtract(db: Database) {
+  const byKeys = db.prepare(
+    `SELECT DISTINCT a.mbid, a.name, a.aliases, a.country, a.begin, a.end, a.ended, a.tags, a.weight
+     FROM name_key k JOIN artist a ON a.id = k.artist
+     WHERE k.key IN (SELECT value FROM json_each(?))
+     ORDER BY a.id`,
+  );
+
+  return {
+    /**
+     * Every artist whose name or alias could be one of the names, in one query:
+     * the web service's name search, without its one request a second. The
+     * caller decides which of them is meant, with findArtistNamed.
+     */
+    findArtistsByName(names: string[]): MusicBrainzArtistRecord[] {
+      const keys = [...new Set(names.filter((name) => name.trim()).flatMap(nameKeys))];
+      if (keys.length === 0) return [];
+      return (byKeys.all(JSON.stringify(keys)) as StoredArtist[]).map((row) => ({
+        id: row.mbid,
+        name: row.name,
+        score: row.weight,
+        aliases: JSON.parse(row.aliases) as string[],
+        tags: JSON.parse(row.tags) as string[],
+        lifeSpan: { begin: row.begin ?? undefined, end: row.end ?? undefined, ended: row.ended === 1 },
+        country: row.country,
+      }));
+    },
+
+    /** Where the data came from, as given to finish(). */
+    meta(): Record<string, string> {
+      const rows = db.prepare("SELECT key, value FROM meta").all() as Array<{ key: string; value: string }>;
+      return Object.fromEntries(rows.map((row) => [row.key, row.value]));
     },
   };
 }

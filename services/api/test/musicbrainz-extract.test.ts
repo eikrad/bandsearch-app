@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import Database from "better-sqlite3";
 import { findArtistNamed, nameKeys } from "../src/agent/research/artistNames.js";
-import { artistRowFromDump, createExtractWriter, type DumpArtist } from "../src/integrations/musicbrainzExtract.js";
+import { artistRowFromDump, createExtractWriter, openExtract, type DumpArtist } from "../src/integrations/musicbrainzExtract.js";
 
 const shares = (a: string, b: string) => nameKeys(a).some((key) => nameKeys(b).includes(key));
 
@@ -87,4 +87,39 @@ test("the extract finds artists by name key", () => {
   const stored = db.prepare("SELECT tags, members FROM artist WHERE mbid = ?").get(stooges.id) as { tags: string; members: string };
   assert.deepEqual(JSON.parse(stored.tags), ["garage rock", "hard rock", "garage punk"]);
   assert.deepEqual(JSON.parse(stored.members), ["f37b3f31-b1f8-4b88-8cb5-b34f709b17d7"]);
+});
+
+function extractWith(...artists: DumpArtist[]) {
+  const db = new Database(":memory:");
+  const writer = createExtractWriter(db);
+  for (const artist of artists) writer.add(artistRowFromDump(artist)!);
+  writer.finish({ dump: "20261128-001001" });
+  return openExtract(db);
+}
+
+test("the extract answers a name search as the web service does", () => {
+  const extract = extractWith(stooges, { id: "fen-id", name: "Fen", tags: [{ name: "black metal", count: 2 }] });
+
+  const found = extract.findArtistsByName(["the stooges", "Iggy and the Stooges", "Fenriz"]);
+
+  assert.deepEqual(found, [
+    {
+      id: stooges.id,
+      name: "The Stooges",
+      score: 23,
+      aliases: ["Stooges", "Iggy and the Stooges"],
+      tags: ["garage rock", "hard rock", "garage punk"],
+      lifeSpan: { begin: "1967", end: undefined, ended: false },
+      country: "US",
+    },
+  ]);
+  assert.equal(findArtistNamed("the stooges", found)?.id, stooges.id);
+});
+
+test("the extract says which dump it was built from", () => {
+  assert.deepEqual(extractWith(stooges).meta(), { dump: "20261128-001001" });
+});
+
+test("no names, no lookup", () => {
+  assert.deepEqual(extractWith(stooges).findArtistsByName(["", "  "]), []);
 });
