@@ -28,9 +28,9 @@ type MusicBrainzSearchResponse = {
   }>;
 };
 
-type AreaResponse = { "iso-3166-1-codes"?: string[]; "iso-3166-2-codes"?: string[] };
+export type AreaResponse = { "iso-3166-1-codes"?: string[]; "iso-3166-2-codes"?: string[] };
 
-type LifeSpanResponse = { begin?: string | null; end?: string | null; ended?: boolean | null };
+export type LifeSpanResponse = { begin?: string | null; end?: string | null; ended?: boolean | null };
 
 export type MusicBrainzLifeSpan = { begin?: string; end?: string; ended: boolean };
 
@@ -69,7 +69,7 @@ type MusicBrainzArtistResponse = {
  * area is a country, else the country part of a city area's ISO 3166-2 code
  * ("IS-1" → "IS"). Null when no area is recorded.
  */
-function countryOf(data: Pick<MusicBrainzArtistResponse, "country" | "area">): string | null {
+export function countryOf(data: Pick<MusicBrainzArtistResponse, "country" | "area">): string | null {
   if (typeof data.country === "string" && data.country) return data.country;
   const area = data.area;
   const national = area?.["iso-3166-1-codes"]?.[0];
@@ -82,7 +82,7 @@ function namesOf(items: Array<{ name?: string }> | null | undefined): string[] {
   return (Array.isArray(items) ? items : []).map((t) => (t && typeof t.name === "string" ? t.name : "")).filter(Boolean);
 }
 
-function lifeSpanOf(raw: LifeSpanResponse | null | undefined): MusicBrainzLifeSpan {
+export function lifeSpanOf(raw: LifeSpanResponse | null | undefined): MusicBrainzLifeSpan {
   const span = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
   return {
     begin: typeof span.begin === "string" ? span.begin : undefined,
