@@ -77,7 +77,7 @@ of one web request a second. The search does not read it yet.
 
 - Built from the JSON dump (`artist.tar.xz`) by
   `npx tsx services/api/scripts/build-musicbrainz-extract.ts <artist.tar.xz> <out.sqlite>`.
-- The `MusicBrainz extract` workflow rebuilds it every Sunday and publishes it,
+- The `MusicBrainz extract` workflow rebuilds it once a month and publishes it,
   gzipped, as a release asset: tag `musicbrainz-extract` from `main`,
   `musicbrainz-extract-preview` from other branches that change the builder.
   Both are prereleases, so `releases/latest` keeps pointing at the app.
