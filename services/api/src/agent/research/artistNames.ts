@@ -6,9 +6,19 @@
  * What counts as the same spelling is artist identity's rule (#366); this
  * module only orders it for choosing among MusicBrainz's results.
  */
-import { isSameArtist, mayBeSameArtist } from "../../../../../shared/schemas/src/artistIdentity.js";
+import { foldArtistName, isSameArtist, mayBeSameArtist } from "../../../../../shared/schemas/src/artistIdentity.js";
 
 const lower = (name: string) => name.trim().toLowerCase();
+
+/**
+ * Index keys for a name: two spellings findArtistNamed calls close fold to the
+ * same key, so a lookup by key finds every artist it could accept. None for an
+ * empty name.
+ */
+export function nameKeys(name: string): string[] {
+  const key = foldArtistName(name);
+  return key ? [key] : [];
+}
 
 /** Closest first: verification never accepts a spelling that is only possibly the artist. */
 const closeness: Array<(a: string, b: string) => boolean> = [
