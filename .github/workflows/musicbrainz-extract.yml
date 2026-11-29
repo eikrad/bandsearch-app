@@ -1,0 +1,88 @@
+name: MusicBrainz extract
+
+# Builds the local MusicBrainz artist extract from the newest JSON dump
+# (services/api/scripts/build-musicbrainz-extract.ts) and publishes it as a
+# release asset, which the API's build downloads:
+#
+#   https://github.com/<repo>/releases/download/<tag>/musicbrainz-artists.sqlite.gz
+#
+# main publishes to the tag `musicbrainz-extract`. Any other branch that changes
+# the builder publishes to `musicbrainz-extract-preview`, so main's file stays
+# as it is. Both are prereleases and never "latest": the desktop app takes its
+# updates from releases/latest.
+
+on:
+  schedule:
+    - cron: "17 4 * * 0" # Sundays 04:17 UTC, after Saturday's dump
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/musicbrainz-extract.yml
+      - services/api/scripts/build-musicbrainz-extract.ts
+      - services/api/src/integrations/musicbrainzExtract.ts
+      - services/api/src/agent/research/artistNames.ts
+
+permissions:
+  contents: write
+
+concurrency:
+  group: musicbrainz-extract-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      TAG: ${{ github.ref == 'refs/heads/main' && 'musicbrainz-extract' || 'musicbrainz-extract-preview' }}
+      DUMPS: https://data.metabrainz.org/pub/musicbrainz/data/json-dumps
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Download the newest artist dump
+        id: dump
+        run: |
+          name=$(curl -fsSL --retry 3 "$DUMPS/LATEST")
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/artist.tar.xz" "$DUMPS/$name/artist.tar.xz"
+
+      - name: Build the extract
+        working-directory: services/api
+        run: |
+          npx tsx scripts/build-musicbrainz-extract.ts "$RUNNER_TEMP/artist.tar.xz" \
+            "$RUNNER_TEMP/musicbrainz-artists.sqlite" "${{ steps.dump.outputs.name }}"
+
+      - name: Compress
+        working-directory: ${{ runner.temp }}
+        run: |
+          gzip -6 musicbrainz-artists.sqlite
+          sha256sum musicbrainz-artists.sqlite.gz > musicbrainz-artists.sqlite.gz.sha256
+          ls -l musicbrainz-artists.sqlite.gz
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOTES: >-
+            MusicBrainz artist extract (SQLite, gzip) built from the JSON dump
+            ${{ steps.dump.outputs.name }} by ${{ github.sha }} on ${{ github.ref_name }}.
+            Data © MusicBrainz contributors, CC0 (https://musicbrainz.org/doc/MusicBrainz_Database).
+            Not an app release.
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release edit "$TAG" --notes "$NOTES"
+          else
+            gh release create "$TAG" --prerelease --latest=false --target "$GITHUB_SHA" \
+              --title "MusicBrainz extract ($TAG)" --notes "$NOTES"
+          fi
+          gh release upload "$TAG" --clobber \
+            "$RUNNER_TEMP/musicbrainz-artists.sqlite.gz" "$RUNNER_TEMP/musicbrainz-artists.sqlite.gz.sha256"
