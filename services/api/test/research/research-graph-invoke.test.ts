@@ -499,3 +499,16 @@ test("every research node builds its model from the configured factory, at its o
     "planner 0.2, extractor 0.1, reflector 0.15, ranker 0.35",
   );
 });
+
+// ------------------------------------------------------------ local extract
+
+test("with the local MusicBrainz extract, a search whose bands it knows sends no MusicBrainz request", async () => {
+  const { client, fetchImpl, log } = happyPath();
+  const known = (id: string, name: string) => ({ id, name, score: 10, aliases: [], tags: ["blackgaze"], lifeSpan: { ended: false }, country: null });
+  const musicBrainzExtract = { findArtistsByName: () => [known("mbid-fen", "Fen"), known("mbid-ghost", "Ghost Bath")] };
+
+  const result = await invokeResearchGraph(graphDeps({ modelClient: client, fetchImpl, musicBrainzExtract }), input);
+
+  assert.equal((result.recommendations[0] as { artist: string }).artist, "Fen");
+  assert.equal(log.filter((c) => c.url.includes("musicbrainz.org")).length, 0);
+});

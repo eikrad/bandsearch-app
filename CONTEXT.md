@@ -18,7 +18,8 @@ AI-powered music recommendations for niche and lesser-known artists. Combines co
 
 - **Extracted candidate** — a band name pulled from Brave search snippets by the `extract` node, with the URLs and words of the hits that name it. Not yet verified against MusicBrainz.
 
-- **Verified candidate** — an extracted candidate that MusicBrainz lists under the same name or alias (case, accents, punctuation and a leading "The" aside), enriched with its `mbid`, tags, country and life span. An artist whose name merely resembles the candidate does not verify it. Names are searched in batches, not one by one.
+- **Verified candidate** — an extracted candidate that MusicBrainz lists under the same name or alias (case, accents, punctuation and a leading "The" aside), enriched with its `mbid`, tags, country and life span. An artist whose name merely resembles the candidate does not verify it. Names are searched in batches, not one by one: in the MusicBrainz extract first, when there is one, and on the web service for the names it misses.
+- **MusicBrainz extract** — a local SQLite copy of the MusicBrainz artist facts the search reads, built from the monthly JSON dump (`scripts/build-musicbrainz-extract.ts`) and published as a release asset. It answers in milliseconds; the web service allows one request a second. It can be up to a month older than MusicBrainz, which is why the names it misses still go to the web service.
 
 - **Reflection subgraph** — a nested LangGraph subgraph that asks the reflector whether the verified candidates meet `RESEARCH_TARGET_VERIFIED_CANDIDATES`, then runs up to `maxRounds` additional search-extract-verify cycles while the reflector asks for more and at least 25 s of research time remain.
 

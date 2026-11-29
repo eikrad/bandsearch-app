@@ -270,3 +270,45 @@ test("mergeVerifiedCandidates preserves all distinct artists", () => {
   const result = mergeVerifiedCandidates(input);
   assert.equal(result.length, 3);
 });
+
+/** A local extract that knows these records and remembers what it was asked. */
+function fakeExtract(...records: MusicBrainzArtistRecord[]) {
+  const asked: string[][] = [];
+  return {
+    asked,
+    findArtistsByName(names: string[]) {
+      asked.push(names);
+      return records;
+    },
+  };
+}
+
+test("with the local extract, the names it knows need no MusicBrainz request", async () => {
+  const extract = fakeExtract(record({ name: "Capra", tags: ["hardcore"] }), record({ name: "Fen" }));
+  const { mb, asked } = fakeMusicBrainz();
+  const cache = createResearchCache().artists;
+
+  const out = await verifyCandidatesWithMusicBrainz({ ...mb, extract }, [extracted("Capra"), extracted("Fen")], [], { cache });
+
+  assert.deepEqual(extract.asked, [["Capra", "Fen"]]);
+  assert.deepEqual(asked, []);
+  assert.deepEqual(out.map((c) => [c.name, c.verified, c.mbid]), [["Capra", true, "mbid-capra"], ["Fen", true, "mbid-fen"]]);
+  assert.equal(cache.get("capra")?.id, "mbid-capra");
+});
+
+test("names the extract misses go to MusicBrainz once, aliases included: it knows artists added since the dump", async () => {
+  const extract = fakeExtract(record({ name: "Capra" }));
+  const { mb, asked } = fakeMusicBrainz([record({ name: "Brand New Band" })]);
+  const cache = createResearchCache().artists;
+
+  const out = await verifyCandidatesWithMusicBrainz(
+    { ...mb, extract },
+    [extracted("Capra"), extracted("Brand New Band"), extracted("Nobody Knows")],
+    [],
+    { cache },
+  );
+
+  assert.deepEqual(asked, [{ names: ["Brand New Band", "Nobody Knows"], includeAliases: true }]);
+  assert.deepEqual(out.map((c) => c.verified), [true, true, false]);
+  assert.equal(cache.get("nobody knows"), null);
+});

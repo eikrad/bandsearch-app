@@ -12,6 +12,7 @@ import { DEFAULT_RESEARCH_MODEL, type LlmConfig } from "./config/models.js";
 import { createChatModelFactory } from "./llm/chatModel.js";
 import { BRAVE_MIN_INTERVAL_MS } from "./integrations/braveSearch.js";
 import { createReplayFetch } from "./integrations/replayFetch.js";
+import type { ResearchGraphDeps } from "./agent/research/researchGraph.js";
 
 /** MusicBrainz asks for at most one request per second per IP. */
 const MUSICBRAINZ_MIN_INTERVAL_MS = 1100;
@@ -66,11 +67,14 @@ export type PipelineLogger = Pick<typeof console, "log" | "warn" | "error" | "in
 export function createRecommendationPipeline({
   runtimeConfig,
   preferenceRepository,
+  musicBrainzExtract,
   retryDelayMs = 5000,
   logger = console,
 }: {
   runtimeConfig?: RecommendationRuntimeConfig;
   preferenceRepository?: PreferenceRepositoryPipeline;
+  /** The local MusicBrainz extract, opened once per process; verification asks it first. */
+  musicBrainzExtract?: ResearchGraphDeps["musicBrainzExtract"];
   retryDelayMs?: number;
   logger?: PipelineLogger;
 } = {}) {
@@ -131,6 +135,7 @@ export function createRecommendationPipeline({
           cache,
           fetchImpl: lookups.fetchImpl,
           musicBrainzMinIntervalMs: lookups.musicBrainzMinIntervalMs,
+          musicBrainzExtract,
           braveMinIntervalMs: lookups.braveMinIntervalMs,
           onLog: (level, event, details) => {
             pipelineLog(level, event, details);

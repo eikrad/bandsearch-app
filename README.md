@@ -284,7 +284,14 @@ See `.env.example` for the connection variables needed for each backend (`TURSO_
 A local, read-only SQLite copy of the MusicBrainz artist facts the search reads
 (name, aliases, country, life span, tags, genres, band members): about 530 MB
 for 3 million artists, answering a lookup of 50 names in milliseconds instead
-of one web request a second. The search does not read it yet.
+of one web request a second (3.5 ms on a Render free instance, cold).
+
+- With `MUSICBRAINZ_EXTRACT_PATH` set, verification asks the extract first and
+  the web service only for the names it misses, aliases included: those may
+  have been added since the dump. Artist lookups by id (genre groups) work the
+  same way. Artist search (`/artists/search`) and the eval's tag and member
+  lookups stay on the web service.
+- A configured path whose file is missing stops the server at startup.
 
 - Built from the JSON dump (`artist.tar.xz`) by
   `npx tsx services/api/scripts/build-musicbrainz-extract.ts <artist.tar.xz> <out.sqlite>`.
@@ -320,6 +327,7 @@ Common optional variables:
 | `JWT_SECRET` | *(auto-generated)* | Set for persistent sessions across restarts; required when `AUTH_MODE=enforced` |
 | `REGISTRATION_OPEN` | `true` | `false` rejects every `POST /auth/register` |
 | `PREFERENCE_STORE` | `sqlite` | `sqlite`, `memory`, `turso`, or `turso-sync` |
+| `MUSICBRAINZ_EXTRACT_PATH` | — | Local MusicBrainz artist extract ([Storage](#musicbrainz-artist-extract)); unset, every lookup goes to the web service |
 | `TURSO_SYNC_PATH` | `bandsearch-sync.db` | Local replica file used by `turso-sync` |
 | `LASTFM_API_KEY` | — | Last.fm fallback for artist images and obscurity scoring |
 | `LANGSMITH_API_KEY` | — | LangSmith distributed tracing |
@@ -345,6 +353,7 @@ Recommended production setup is `PREFERENCE_STORE=turso`, so the API stays state
    ```
 2. Configure the secrets Render does not store in `render.yaml` — via the Render dashboard, not GitHub: `SCW_SECRET_KEY` (a key of its own, not the one for local evals), `BRAVE_API_KEY`, `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `JWT_SECRET`. `render.yaml` sets `AUTH_MODE=enforced`, so run the migration (step 1) before deploying and then create your first invite (see [Authentication](#authentication)). These are prompted for once when the Blueprint is first created and are not synced from `render.yaml` on later updates.
 3. In the desktop app's Settings screen, point the API endpoint at the deployed URL instead of the local sidecar (leave it unset to keep using localhost).
+4. The build downloads the [MusicBrainz artist extract](#musicbrainz-artist-extract) from the `musicbrainz-extract` release, which the `MusicBrainz extract` workflow publishes from `main`. Until it exists the build fails and Render keeps the running version: on the first deploy, let the workflow finish (or run it from the Actions tab), then redeploy.
 
 **Free-tier limitations:** Render's free tier spins down after 15 minutes of inactivity, so the first request after a cold start can take 30-60 seconds, and it carries no SLA or uptime guarantee. The desktop app softens this: it wakes a hosted API when the user comes back and keeps it awake while the app is in use. For an always-on deployment, upgrade the service to the Starter plan ($7/month) in the Render dashboard.
 

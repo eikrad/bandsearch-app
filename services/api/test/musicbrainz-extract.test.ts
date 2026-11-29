@@ -2,7 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import Database from "better-sqlite3";
 import { findArtistNamed, nameKeys } from "../src/agent/research/artistNames.js";
-import { artistRowFromDump, createExtractWriter, dumpLines, openExtract, type DumpArtist } from "../src/integrations/musicbrainzExtract.js";
+import {
+  artistRowFromDump,
+  createExtractWriter,
+  dumpLines,
+  openExtract,
+  withMusicBrainzExtract,
+  type DumpArtist,
+} from "../src/integrations/musicbrainzExtract.js";
 
 const shares = (a: string, b: string) => nameKeys(a).some((key) => nameKeys(b).includes(key));
 
@@ -146,4 +153,37 @@ test("a last line without a line feed is read too", async () => {
   const read: string[] = [];
   for await (const line of dumpLines(once())) read.push(line);
   assert.deepEqual(read, ['{"a":1}', '{"b":2}']);
+});
+
+test("the extract looks an artist up by its MusicBrainz id", () => {
+  const extract = extractWith(stooges);
+
+  assert.deepEqual(extract.lookupArtist(stooges.id!), {
+    id: stooges.id,
+    name: "The Stooges",
+    tags: ["garage rock", "hard rock", "garage punk"],
+    genres: ["garage rock", "garage punk"],
+    lifeSpan: { begin: "1967", end: undefined, ended: false },
+    country: "US",
+  });
+  assert.equal(extract.lookupArtist("not-in-the-dump"), null);
+});
+
+test("with the extract, the web service is asked only for artists newer than the dump", async () => {
+  const asked: string[] = [];
+  const web = {
+    async searchArtists(query: string) {
+      return [{ id: "x", name: query, score: 100, disambiguation: "" }];
+    },
+    async lookupArtist(mbid: string) {
+      asked.push(mbid);
+      return { id: mbid, name: "Brand New Band", tags: [], genres: ["shoegaze"], urls: [], lifeSpan: { ended: false }, country: null };
+    },
+  };
+  const client = withMusicBrainzExtract(web, extractWith(stooges));
+
+  assert.deepEqual((await client.lookupArtist(stooges.id!)).genres, ["garage rock", "garage punk"]);
+  assert.deepEqual((await client.lookupArtist("new-id")).genres, ["shoegaze"]);
+  assert.deepEqual(asked, ["new-id"]);
+  assert.deepEqual(await client.searchArtists("Fen"), [{ id: "x", name: "Fen", score: 100, disambiguation: "" }]);
 });

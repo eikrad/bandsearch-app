@@ -128,6 +128,12 @@ place and is now under Deferred; #180's premise changed (see item 3).
        it awake while in use, at no cost (ADR 0003 keeps the free plan) ✓ Done
      - [ ] Owner decision: Render Starter ($7/month) removes the remaining cold
        start on the first open after a pause; it would supersede ADR 0003
+     - [x] MusicBrainz extract: a local SQLite copy of the artist facts (530 MB,
+       rebuilt monthly by a workflow and downloaded at deploy) answers
+       verification and lookups by id; the web service is asked only for the
+       names it misses ✓ Done. Measured on a Render free instance: 50 names in
+       3.5 ms cold, 0.5 ms warm, 86 MB memory. A live search before and after
+       is still to be measured
 4. **Remove Gemini (last step of #237)** once Scaleway has run stably on Render
    for a few days. Small; can slot in between #257 changes.
 5. **#238 — desktop defaults to the Render deployment**, local sidecar as an

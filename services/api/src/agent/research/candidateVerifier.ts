@@ -49,6 +49,11 @@ export function filterCandidatesByObscurity(
 
 export type MusicBrainzVerifyClient = {
   findArtistsByName: (names: string[], options?: { includeAliases?: boolean }) => Promise<MusicBrainzArtistRecord[]>;
+  /**
+   * The local MusicBrainz extract (musicbrainzExtract.ts). When present it
+   * answers the first search, and the web service only the names it missed.
+   */
+  extract?: { findArtistsByName: (names: string[]) => MusicBrainzArtistRecord[] };
 };
 
 export function mergeVerifiedCandidates(candidates: VerifiedCandidate[]): VerifiedCandidate[] {
@@ -85,10 +90,12 @@ export function normalizeAnchorSet(anchorArtists: string[]): Set<string> {
 const VERIFY_BATCH_SIZE = 50;
 
 /**
- * Confirms extracted names against MusicBrainz in batches: one request for all
+ * Confirms extracted names against MusicBrainz in batches: one search for all
  * names, then one more for those it missed, aliases included. MusicBrainz
  * allows one request a second, so looking up each name on its own took two
- * thirds of a search.
+ * thirds of a search. With the local extract, the extract answers the first
+ * search in milliseconds; the second still goes to the web service, which
+ * knows the artists added since the dump.
  */
 export async function verifyCandidatesWithMusicBrainz(
   mb: MusicBrainzVerifyClient,
@@ -110,18 +117,24 @@ export async function verifyCandidatesWithMusicBrainz(
     else if (known === null) unknown.add(name);
   }
 
-  for (const includeAliases of [false, true]) {
+  const { extract } = mb;
+  const searches: Array<(batch: string[]) => Promise<MusicBrainzArtistRecord[]>> = [
+    extract ? async (batch) => extract.findArtistsByName(batch) : (batch) => mb.findArtistsByName(batch, { includeAliases: false }),
+    (batch) => mb.findArtistsByName(batch, { includeAliases: true }),
+  ];
+  for (const [index, search] of searches.entries()) {
+    const last = index === searches.length - 1;
     const missing = names.filter((name) => !found.has(name) && !unknown.has(name));
     for (let i = 0; i < missing.length; i += VERIFY_BATCH_SIZE) {
       if (options.shouldContinue?.() === false) break;
       const batch = missing.slice(i, i + VERIFY_BATCH_SIZE);
       try {
-        const artists = await mb.findArtistsByName(batch, { includeAliases });
+        const artists = await search(batch);
         for (const name of batch) {
           const artist = findArtistNamed(name, artists);
           if (artist) found.set(name, artist);
           // Only the second search, aliases included, shows that MusicBrainz lists no such artist.
-          if (artist || includeAliases) options.cache?.set(artistKey(name), artist);
+          if (artist || last) options.cache?.set(artistKey(name), artist);
         }
       } catch {
         // These names stay unverified; the ones already found are kept.

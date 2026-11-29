@@ -19,6 +19,7 @@ const rateLimit = ((rateLimitLib as unknown as { default?: typeof rateLimitLib }
 const { version: appVersion } = require("../../../package.json") as { version: string };
 
 import { createMusicBrainzClient } from "./integrations/musicbrainz.js";
+import { withMusicBrainzExtract, type MusicBrainzExtract } from "./integrations/musicbrainzExtract.js";
 import { createWikidataImageClient } from "./integrations/wikidataImageClient.js";
 import { splitPreferenceRepository } from "./preferences/preferenceRepository.js";
 import { createInviteService } from "./auth/inviteService.js";
@@ -56,6 +57,8 @@ type CreateAppOptions = Partial<StorageRepositories> & {
     getReadinessSnapshot?: () => Record<string, unknown>;
   };
   musicBrainzClient?: BandsearchRouteContext["resolvedMusicBrainzClient"];
+  /** The local MusicBrainz extract; artist lookups by id ask it before the web service. */
+  musicBrainzExtract?: MusicBrainzExtract;
   artistImageClient?: BandsearchRouteContext["resolvedArtistImageClient"];
   evalRepository?: EvalRepository;
   evalWorker?: EvalWorker;
@@ -72,6 +75,7 @@ export function createApp({
   inviteRepository,
   userDataStore,
   musicBrainzClient,
+  musicBrainzExtract,
   artistImageClient,
   chatSessionRepository,
   evalRepository,
@@ -158,10 +162,12 @@ export function createApp({
   const { bands: resolvedBandRepository, groups: resolvedBandGroupRepository } =
     splitPreferenceRepository(resolvedStorage.preferenceRepository);
 
-  const resolvedMusicBrainzClient = musicBrainzClient || createMusicBrainzClient({
+  const webMusicBrainzClient = createMusicBrainzClient({
     timeoutMs: runtimeConfig.musicBrainzTimeoutMs,
     retries: runtimeConfig.musicBrainzRetries,
   });
+  const resolvedMusicBrainzClient = musicBrainzClient ||
+    (musicBrainzExtract ? withMusicBrainzExtract(webMusicBrainzClient, musicBrainzExtract) : webMusicBrainzClient);
 
   const resolvedArtistImageClient =
     artistImageClient ||

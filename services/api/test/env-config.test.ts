@@ -253,3 +253,11 @@ test("validateRuntimeEnv refuses to start in enforced mode without JWT_SECRET", 
 test("validateRuntimeEnv rejects an unknown AUTH_MODE rather than silently falling back to open", () => {
   assert.throws(() => validateRuntimeEnv({ ...REQUIRED, AUTH_MODE: "enforce" }), /AUTH_MODE/);
 });
+
+test("MUSICBRAINZ_EXTRACT_PATH names the local MusicBrainz extract; without it every lookup goes to the web service", () => {
+  assert.equal(validateRuntimeEnv({ ...REQUIRED }).musicBrainzExtractPath, "");
+  assert.equal(
+    validateRuntimeEnv({ ...REQUIRED, MUSICBRAINZ_EXTRACT_PATH: " data/musicbrainz-artists.sqlite " }).musicBrainzExtractPath,
+    "data/musicbrainz-artists.sqlite",
+  );
+});
