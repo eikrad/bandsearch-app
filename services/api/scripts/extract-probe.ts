@@ -6,8 +6,11 @@
  *
  *   npx tsx services/api/scripts/extract-probe.ts [path/to/musicbrainz-artists.sqlite]
  *
+ * At start it looks up 50 real band names once from a cold disk and logs the
+ * result as one JSON line, so the Render logs show it without a request.
+ *
  * GET /health  → {"ok":true}
- * GET /probe   → file size, dump, and one lookup of 50 real band names with its time
+ * GET /probe   → file size, dump, and one more lookup with its time (also logged)
  */
 import fs from "node:fs";
 import http from "node:http";
@@ -38,6 +41,25 @@ function main(): void {
   let firstLookupMs: number | null = null;
   let listeningAfterMs = 0;
 
+  const lookup = () => {
+    const before = performance.now();
+    const artists = extract!.findArtistsByName(NAMES);
+    const ms = round(performance.now() - before);
+    lookups += 1;
+    firstLookupMs ??= ms;
+    return { names: NAMES.length, found: NAMES.filter((name) => findArtistNamed(name, artists)).length, ms, nthSinceStart: lookups };
+  };
+  const rssMB = () => Math.round(process.memoryUsage().rss / 1024 / 1024);
+  const sizeMB = () => Math.round(fs.statSync(file).size / 1024 / 1024);
+
+  if (extract) {
+    const cold = lookup();
+    const warm = lookup();
+    console.log(JSON.stringify({ event: "extract_probe_start", sizeMB: sizeMB(), meta: extract.meta(), cold, warm, rssMB: rssMB() }));
+  } else {
+    console.log(JSON.stringify({ event: "extract_probe_start", error: `no extract at ${file}` }));
+  }
+
   const server = http.createServer((req, res) => {
     const send = (status: number, body: unknown) => {
       res.writeHead(status, { "content-type": "application/json" });
@@ -47,28 +69,20 @@ function main(): void {
     if (req.url !== "/probe") return send(404, { error: "not found" });
     if (!extract) return send(500, { error: `no extract at ${file}`, startedAt });
 
-    const before = performance.now();
-    const artists = extract.findArtistsByName(NAMES);
-    const lookupMs = performance.now() - before;
-    lookups += 1;
-    firstLookupMs ??= round(lookupMs);
-    return send(200, {
+    const result = {
       file,
-      sizeMB: Math.round(fs.statSync(file).size / 1024 / 1024),
+      sizeMB: sizeMB(),
       meta: extract.meta(),
       startedAt,
       listeningAfterMs,
       uptimeSec: Math.round(process.uptime()),
-      rssMB: Math.round(process.memoryUsage().rss / 1024 / 1024),
+      rssMB: rssMB(),
       /** The first lookup after start reads its pages from disk. */
       firstLookupMs,
-      lookup: {
-        names: NAMES.length,
-        found: NAMES.filter((name) => findArtistNamed(name, artists)).length,
-        ms: round(lookupMs),
-        nthSinceStart: lookups,
-      },
-    });
+      lookup: lookup(),
+    };
+    console.log(JSON.stringify({ event: "extract_probe_request", ...result }));
+    return send(200, result);
   });
 
   server.listen(Number(process.env.PORT ?? 3000), () => {
