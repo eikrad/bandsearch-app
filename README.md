@@ -77,6 +77,7 @@ Configuration is by environment variables. [`.env.example`](.env.example) lists 
 - `LASTFM_API_KEY` — Last.fm similar artists, listener counts and biographies (better obscurity targeting)
 - `PREFERENCE_STORE` — `sqlite` (default), `memory`, `turso` or `turso-sync`
 - `AUTH_MODE` — `progressive` (default, personal use) or `enforced` (closed, invite-only deployment)
+- `MUSICBRAINZ_EXTRACT_PATH` — the local MusicBrainz artist extract, so verification no longer waits for the web service ([docs/deployment.md](docs/deployment.md#musicbrainz-artist-extract))
 
 The full table, storage backends, authentication modes and hosting on Render are in [docs/deployment.md](docs/deployment.md).
 

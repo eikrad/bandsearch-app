@@ -8,7 +8,12 @@ import { createBraveSearchClient } from "../../integrations/braveSearch.js";
 import { createLastFmClient } from "../../eval/lastFmClient.js";
 import { createMusicBrainzClient } from "../../integrations/musicbrainz.js";
 import { type ExtractedCandidate, type SearchHitInput } from "./candidateExtractor.js";
-import { filterCandidatesByObscurity, verifyCandidatesWithMusicBrainz, type VerifiedCandidate } from "./candidateVerifier.js";
+import {
+  filterCandidatesByObscurity,
+  verifyCandidatesWithMusicBrainz,
+  type MusicBrainzVerifyClient,
+  type VerifiedCandidate,
+} from "./candidateVerifier.js";
 import { runCandidatePoolRound } from "./candidatePoolRound.js";
 import { fitObscurityTarget, type ObscurityTargetFit } from "../../obscurityTargets.js";
 import { createLastFmEnrichment } from "./lastFmEnrichment.js";
@@ -32,6 +37,8 @@ export type ResearchGraphDeps = {
   musicBrainzRetries?: number;
   /** Spacing of MusicBrainz calls; 0 when the transport already spaces real calls (replay). */
   musicBrainzMinIntervalMs?: number;
+  /** The local MusicBrainz extract; verification asks the web service only for the names it misses. */
+  musicBrainzExtract?: MusicBrainzVerifyClient["extract"];
   /** Spacing of Brave calls; 0 when the transport already spaces real calls (replay). */
   braveMinIntervalMs?: number;
   /**
@@ -156,9 +163,10 @@ export async function buildResearchGraph(deps: ResearchGraphDeps, budget: Resear
     signal,
     ...(deps.musicBrainzMinIntervalMs !== undefined ? { minIntervalMs: deps.musicBrainzMinIntervalMs } : {}),
   });
-  const mb = {
+  const mb: MusicBrainzVerifyClient = {
     findArtistsByName: (names: string[], options?: { includeAliases?: boolean }) =>
       researchScope.run(researchScope.remaining(), (signal) => musicBrainzFor(signal).findArtistsByName(names, options)),
+    extract: deps.musicBrainzExtract,
   };
 
   const lastFmKey = deps.lastFmApiKey;

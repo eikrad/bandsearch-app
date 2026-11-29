@@ -9,6 +9,7 @@ import { validateRuntimeEnv } from "./config/env.js";
 import { splitPreferenceRepository } from "./preferences/preferenceRepository.js";
 import { openStorage } from "./storage/createStorage.js";
 import { createRecommendationPipeline } from "./recommendationPipeline.js";
+import { openExtractFile } from "./integrations/musicbrainzExtract.js";
 
 async function start() {
   const runtimeConfig = validateRuntimeEnv();
@@ -18,11 +19,23 @@ async function start() {
 
   const storage = await openStorage(runtimeConfig);
 
+  // Configured but missing is an error: falling back to the web service would
+  // hide a broken deploy behind slow searches.
+  const musicBrainzExtract = runtimeConfig.musicBrainzExtractPath
+    ? openExtractFile(runtimeConfig.musicBrainzExtractPath)
+    : undefined;
+  console.log(JSON.stringify({
+    level: "info",
+    message: musicBrainzExtract ? "MusicBrainz extract opened" : "MusicBrainz extract not configured; web service only",
+    ...(musicBrainzExtract ? { path: runtimeConfig.musicBrainzExtractPath, ...musicBrainzExtract.meta() } : {}),
+  }));
+
   const recommendationPipeline = createRecommendationPipeline({
     runtimeConfig,
     // The pipeline only reads saved bands to build prompt context; it has no
     // business with groups, so it is handed the band half explicitly.
     preferenceRepository: splitPreferenceRepository(storage.preferenceRepository).bands,
+    musicBrainzExtract,
   });
 
   await Promise.race([
@@ -34,6 +47,7 @@ async function start() {
     runtimeConfig,
     storage,
     recommendationPipeline,
+    musicBrainzExtract,
   });
   app.listen(runtimeConfig.port, () => {
     console.log(JSON.stringify({ level: "info", message: "Bandsearch API listening", port: runtimeConfig.port }));

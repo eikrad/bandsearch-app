@@ -94,6 +94,8 @@ export function validateRuntimeEnv(env: NodeJS.ProcessEnv = process.env) {
     braveApiKey,
     // Eval only: record and replay Brave/MusicBrainz/Last.fm answers (#250).
     evalReplayDir: String(env.EVAL_REPLAY_DIR ?? "").trim(),
+    // The local MusicBrainz extract (scripts/build-musicbrainz-extract.ts); empty: web service only.
+    musicBrainzExtractPath: String(env.MUSICBRAINZ_EXTRACT_PATH ?? "").trim(),
     pipelineReadyTimeoutMs,
     researchMaxInitialSearches,
     researchMaxReflectionSearches,
