@@ -30,6 +30,7 @@ Common optional variables:
 | `JWT_SECRET` | random, in memory | Set it so sessions survive a restart; required when `AUTH_MODE=enforced` |
 | `REGISTRATION_OPEN` | `true` | `false` rejects every `POST /auth/register` |
 | `PREFERENCE_STORE` | `sqlite` | `sqlite`, `memory`, `turso` or `turso-sync` ([Storage](#storage)) |
+| `MUSICBRAINZ_EXTRACT_PATH` | — | Local MusicBrainz artist extract ([below](#musicbrainz-artist-extract)); unset, every lookup goes to the web service |
 | `DATABASE_PATH` | `bandsearch.db` | SQLite file |
 | `LASTFM_API_KEY` | — | Last.fm: similar artists, listener counts, tags, biographies, image fallback |
 | `LANGSMITH_API_KEY` | — | LangSmith tracing |
@@ -73,7 +74,15 @@ TURSO_DATABASE_URL=... TURSO_AUTH_TOKEN=... npm run migrate:turso --workspace @b
 A local, read-only SQLite copy of the MusicBrainz artist facts the search reads
 (name, aliases, country, life span, tags, genres, band members): about 530 MB
 for 3 million artists, answering a lookup of 50 names in milliseconds instead
-of one web request a second. The search does not read it yet.
+of one web request a second (3.5 ms on a Render free instance, 94 ms just after
+it woke up).
+
+- With `MUSICBRAINZ_EXTRACT_PATH` set, verification asks the extract first and
+  the web service only for the names it misses, aliases included: those may
+  have been added since the dump. Artist lookups by id (genre groups) work the
+  same way. Artist search (`/artists/search`) and the eval's tag and member
+  lookups stay on the web service.
+- A configured path whose file is missing stops the server at startup.
 
 - Built from the JSON dump (`artist.tar.xz`) by
   `npx tsx services/api/scripts/build-musicbrainz-extract.ts <artist.tar.xz> <out.sqlite>`.
@@ -156,6 +165,11 @@ from `.nvmrc`.
 3. Create your first invite (`npm run invite:create`, with the Turso variables
    set) and register with it.
 4. In the desktop app, set the API endpoint in Settings to the deployed URL.
+5. The build downloads the [MusicBrainz artist extract](#musicbrainz-artist-extract)
+   from the `musicbrainz-extract` release, which the `MusicBrainz extract`
+   workflow publishes from `main`. Until it exists the build fails and Render
+   keeps the running version: on the first deploy, let the workflow finish (or
+   run it from the Actions tab), then redeploy.
 
 **Free-plan limits:** the service spins down after 15 minutes without traffic,
 so the first request after a pause can take 30–60 seconds, and there is no SLA.

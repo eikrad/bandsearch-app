@@ -20,7 +20,8 @@ AI-powered music recommendations for niche and lesser-known artists. Combines co
 
 - **Extracted candidate** — a band name pulled from Brave search snippets by the `extract` node, with the URLs and words of the hits that name it. Not yet verified against MusicBrainz.
 
-- **Verified candidate** — an extracted candidate that MusicBrainz lists under a name or alias that is certainly the same artist by **artist identity**, enriched with its `mbid`, tags, country and life span. The exact spelling wins over a folded one. An artist whose name merely resembles the candidate, or is only possibly the same, does not verify it. Names are searched in batches, not one by one.
+- **Verified candidate** — an extracted candidate that MusicBrainz lists under a name or alias that is certainly the same artist by **artist identity**, enriched with its `mbid`, tags, country and life span. The exact spelling wins over a folded one. An artist whose name merely resembles the candidate, or is only possibly the same, does not verify it. Names are searched in batches, not one by one: in the MusicBrainz extract first, when there is one, and on the web service for the names it misses.
+- **MusicBrainz extract** — a local SQLite copy of the MusicBrainz artist facts the search reads, built from the monthly JSON dump (`scripts/build-musicbrainz-extract.ts`) and published as a release asset. It answers in milliseconds; the web service allows one request a second. It can be up to a month older than MusicBrainz, which is why the names it misses still go to the web service.
 
 - **Artist identity** — the one rule for whether two mentions name the same artist (`shared/schemas/src/artistIdentity.ts`, #366). Its answer is *same*, *possibly the same* or *different*:
   - **Same:** the same real MusicBrainz ID; or neither side has one (a saved band's `local-…` ID is none) and the folded names match.

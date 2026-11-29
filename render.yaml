@@ -5,7 +5,12 @@ services:
     plan: free
     region: frankfurt
     branch: main
-    buildCommand: npm install
+    # The MusicBrainz artist extract comes from the release the "MusicBrainz
+    # extract" workflow publishes from main (docs/deployment.md → MusicBrainz artist extract).
+    buildCommand: >-
+      npm install && mkdir -p data &&
+      curl -fsSL https://github.com/eikrad/bandsearch-app/releases/download/musicbrainz-extract/musicbrainz-artists.sqlite.gz
+      | gunzip > data/musicbrainz-artists.sqlite
     startCommand: npm start
     healthCheckPath: /health
     envVars:
@@ -19,6 +24,8 @@ services:
         value: enforced
       - key: EVAL_DASHBOARD_ENABLED
         value: false
+      - key: MUSICBRAINZ_EXTRACT_PATH
+        value: data/musicbrainz-artists.sqlite
       # Secrets — set via the Render dashboard, not stored here:
       # SCW_SECRET_KEY: Scaleway, the LLM provider (ADR 0004).
       - key: SCW_SECRET_KEY
