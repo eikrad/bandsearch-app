@@ -184,9 +184,16 @@ The card renders rating stars, Save/Saved, Category/Note (`···`), and Copy.
   replaces a saved note. An open Category/Note draft belongs to its artist and
   must not carry over when a different same-named artist replaces the card.
 
-Category/Note sheet (behind `···`):
+Category/Note editor (behind `···`):
 
-- **Category** shapes what gets recommended; the sheet says so in as many words.
+> **Mobile: full screen, not yet built** — tracked in #154 (decided in #335,
+> 2026-11-27). Below 768 px the editor is an edge screen with `←` and the band
+> name that fills the visible area; the form scrolls with Cancel and Save at
+> the end; 44 px controls and 16 px inputs; it adds one history entry, so Back
+> closes it (the first Back closes only the keyboard). Desktop keeps the inline
+> panel. Earlier text called this a "sheet".
+
+- **Category** shapes what gets recommended; the editor says so in as many words.
   A user cannot be expected to infer that from the label, and the distinction
   from an artist group — which does *not* affect recommendations — is otherwise
   invisible.
@@ -197,7 +204,7 @@ Category/Note sheet (behind `···`):
   an unsaved card saves the artist first; an actual note edit then marks that
   note as user-authored. Clearing the textarea saves an empty note, without
   restoring the suggested explanation. Category/Note edits preserve the rating.
-- The sheet writes only the fields the user edits. Editing a note leaves
+- The editor writes only the fields the user edits. Editing a note leaves
   categories unchanged; editing categories leaves the note unchanged.
 
 ## Connecting State (locked)
@@ -419,7 +426,8 @@ Mobile is a first-class target as of Phase 7 (Android), not a later adaptation.
 
 - **Never collapsed, any viewport:** rating stars, Save, the query input, the
   mode toggle, primary navigation.
-- **May collapse into the `···` overflow on mobile:** Category, Note, Copy.
+- **May collapse into the `···` overflow on mobile:** Category and Note. Copy
+  stays inline on the card's second action row (#322, #334; not yet built, #154).
 
 "Non-primary" previously appeared here without a definition, and was read as
 including Save and Rate — which the Recommendation Card section lists as always
@@ -434,8 +442,9 @@ Settings → Chat → Saved Artists — is part of this requirement, not a follo
 
 ### Mobile navigation (locked)
 
-> **Not yet built** — tracked in #156. No view renders a tab bar, back arrow
-> or bottom action bar today; the header still has the two small
+> **Not yet built** — tracked in #156 (frame, non-chat screens), #154 (Chat
+> screen), #391 (portrait) and #394 (WebView floor). No view renders a tab bar,
+> back arrow or bottom action bar today; the header still has the two small
 > "Settings" / "Saved" buttons. This section is the target.
 
 Decided in the 2026-09-28 grilling session for #156. This text is the spec;
@@ -453,10 +462,30 @@ non-authoritative illustration.
 - **Hidden while the keyboard is open**, so the composer sits directly above
   the keyboard. The bar clears the system gesture/navigation bar (bottom
   inset) — required, since Android 15 enforces edge-to-edge.
-- **System back (Android).** In order: an open sheet or hint closes first; an
-  edge screen behaves like its ← arrow; Saved Artists and Settings go to the
-  Chat tab; Chat leaves the app. Without handling, Tauri simply closes the app
-  on back.
+- **System back (Android).** In order: an open sheet, hint or editor closes
+  first; an edge screen behaves like its ← arrow; Saved Artists and Settings go
+  to the Chat tab; on Chat the app goes to the background. There is no back
+  handler: the hash history *is* this order (#316, #322). Saved and Settings
+  push one entry and switching between them replaces it; auth and Connecting
+  redirects use `location.replace`; sheets and edge screens push one entry and
+  close on `popstate`. With no history left, Tauri hands back to Android, which
+  backgrounds the app on Android 12+ (it does not close it). The recovery-code
+  screens block back until "I've saved it".
+- **Insets.** `viewport-fit=cover` plus `env(safe-area-inset-top)` and
+  `env(safe-area-inset-bottom)`, applied once at the root, not per header. On
+  the phone today the status bar covers the header and the 3-button bar covers
+  the page bottom (#319, 2026-11-30).
+- **One status slot** above the tab bar for Chat, Saved and Settings (same
+  texts, timings and ARIA roles). Deleting a saved artist shows inline undo
+  there ("Removed X. Undo"), no confirmation dialog.
+- **Settings Account section:** the signed-in email and a 44 px Sign out,
+  above Delete account. Order on Android: Connection, Account, Privacy & data,
+  Delete. In hosted mode the key cards and the missing-keys banner are hidden.
+- **Portrait only** on phones (manifest, #391). Tablets (768 px and up) get the
+  desktop layout in v1.
+- **Old WebView:** below the supported Android System WebView (M144, #394) the
+  app shows a plain "Please update Android System WebView" message instead of
+  starting. Not yet built.
 - **Scope — the three tabs above only.** Login, Register, ResetPassword,
   Welcome, Connecting and PrivacyPolicy never show the tab bar.
 - **Back arrow on edge screens.** A single `←` button (44px, top-left of the
