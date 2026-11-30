@@ -69,6 +69,16 @@ For a Turso database, run the migrations once:
 TURSO_DATABASE_URL=... TURSO_AUTH_TOKEN=... npm run migrate:turso --workspace @bandsearch/api
 ```
 
+Both migrate commands read the repo-root `.env`, as the server does, so the
+variables can live there instead. The command picks the database, never the
+environment: `migrate:turso` runs against `TURSO_DATABASE_URL` and stops if it
+is unset, and `migrate` runs against the local SQLite file at `DATABASE_PATH`
+(resolved against the repo root) even when a Turso URL is configured. A database
+that already has tables but no `schema_migrations` ledger is refused unchanged,
+because migrate cannot tell which migrations it already has. A local SQLite file
+the server created is one of these, and it needs no migration: the server brings
+its schema up at start.
+
 ### MusicBrainz artist extract
 
 A local, read-only SQLite copy of the MusicBrainz artist facts the search reads
