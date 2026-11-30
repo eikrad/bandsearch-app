@@ -42,15 +42,11 @@ same pipeline once built — no separate release cycle:
   fixes until it is solved.
 - `versionCode` is Tauri's default, derived from the version in
   `tauri.conf.json` (`major*1000000 + minor*1000 + patch`); never hand-set.
-- Test builds (`v0.4.1-test`) are never published to the F-Droid repo: they
-  share the real release's `versionCode`, so a tester who installed one would
-  never be offered the real `v0.4.1`.
-- The F-Droid repo index entry reuses this release's `CHANGELOG.md` section
-  as its changelog, and the README's opening line as the short description —
-  no separate metadata file to update per release.
-- There is no in-app updater on Android (`tauri-plugin-updater` doesn't
-  support it); the F-Droid client on the tester's device handles update
-  notifications once the new index is published.
+- Manual Android builds use a throwaway signing key. Beta testers download
+  the release-signed APK from GitHub Releases and install updates over their
+  existing copy. F-Droid distribution is deferred until after v1 (#158).
+- The [Android v1 test strategy](superpowers/plans/2026-08-30-android.md#android-v1-test-strategy)
+  defines the planned pre-beta checks for [#388](https://github.com/eikrad/bandsearch-app/issues/388).
 
 If a build fails, the release stays a draft and no user sees it. Fix the problem, then
 either re-run the failed jobs or delete the draft and its tag and release again.
