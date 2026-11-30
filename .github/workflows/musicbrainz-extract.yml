@@ -21,6 +21,8 @@ on:
       - services/api/scripts/build-musicbrainz-extract.ts
       - services/api/src/integrations/musicbrainzExtract.ts
       - services/api/src/agent/research/artistNames.ts
+      # The name index is keyed by the artist identity rule (#366).
+      - shared/schemas/src/artistIdentity.ts
 
 permissions:
   contents: write
