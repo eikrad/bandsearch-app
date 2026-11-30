@@ -500,13 +500,9 @@ mobile handling, the other seven views have none.
       has no TTS model, Android's local `TextToSpeech` is the likely route, and
       reading result cards aloud would sound bad, so a short spoken summary is
       the realistic shape. Not before #157 has shipped.
-- [ ] #158 — own F-Droid repository; this also closes the update path, since
-      `tauri-plugin-updater` does not support Android. Release mechanics
-      decided: rides the same release-please pipeline and tag as desktop,
-      `versionCode` is Tauri's default (derived from semver), F-Droid metadata reused from
-      README.md/CHANGELOG.md — see the spec and `docs/releasing.md`.
-- [ ] Android CI: `minSdkVersion` 29, single production keystore in GitHub
-      Actions secrets, pinned NDK version in the release workflow
+- [ ] #158 — own F-Droid repository after v1 ships as a signed GitHub release APK.
+- [x] ✓ Done — decide the [Android v1 test strategy](superpowers/plans/2026-08-30-android.md#android-v1-test-strategy) for #314.
+- [ ] #388 — implement Android CI, release signing and beta verification.
 
 Resolved 2026-09-28 (grilling session, see the spec): offline behaviour uses
 the existing paths only (`ConnectingView` at launch, the chat error banner

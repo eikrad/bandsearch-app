@@ -104,6 +104,7 @@ docs/             architecture, decisions, guides and roadmap
 | [docs/architecture/ARCHITECTURE.md](docs/architecture/ARCHITECTURE.md) | How the system works |
 | [docs/evaluation.md](docs/evaluation.md) | Measuring recommendation quality |
 | [docs/releasing.md](docs/releasing.md) | Versions, releases and in-app updates |
+| [Android v1 test strategy](docs/superpowers/plans/2026-08-30-android.md#android-v1-test-strategy) | Planned checks for the Android closed beta |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | What is done and what comes next |
 | [CONTEXT.md](CONTEXT.md) | Glossary of the project's terms |
 
