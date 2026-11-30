@@ -31,11 +31,12 @@ flowchart LR
       (`releases/latest/download/latest.json`) offer it to users.
    4. A pull request merging `main` back into `staging` is opened. Merge it too.
 
-Android (Phase 11, see `docs/superpowers/plans/2026-08-30-android.md`) rides the
-same pipeline once built — no separate release cycle:
+**Android closed beta (planned in [#388](https://github.com/eikrad/bandsearch-app/issues/388)).**
+The release will use the same workflow run and tag as desktop.
 
-- Same workflow run, same `vX.Y.Z` tag: the signed APK is another artifact
-  alongside the Linux/Windows/macOS installers, not a second process.
+- The Android build job produces an unsigned APK. A separate signing job
+  uses the release key in a GitHub Environment restricted to `main`, verifies
+  the signed APK and attaches it to the existing draft release.
 - A failing Android build keeps the whole release a draft, desktop included.
   That is deliberate — all platforms ship the same version or none does — but
   it means an Android toolchain problem (NDK, signing) also holds back desktop
