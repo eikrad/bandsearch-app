@@ -75,6 +75,13 @@ Scope:
 - Fixed size scale: 16 / 20 / 24 px — no arbitrary per-component sizing.
 - Keep icon density low: readability over decoration.
 
+### App icon (locked)
+- **Mark:** the "Linie" (line) version of the turntable b, chosen by the owner on 2026-11-30 from the logo drafts (round 3). The stem is a tonearm with counterweight and pivot; the bowl is the record; one stroke weight throughout.
+- **Colours** (from the tokens above): mark `#f0f4f8`, record grooves `#7aa7d9` (Fresh blue), label `#d7a870` (amber: the find), on a dark tile `#1a2436` → `#0b0f17`.
+- **Source of truth:** `apps/desktop/src-tauri/icons/icon.svg`. The PNG, `.icns` and `.ico` files next to it are generated from it with `npx tauri icon src-tauri/icons/icon.svg`; the favicon (`apps/desktop/public/favicon.svg`) is a copy. Edit the SVG, never the generated files.
+- **Small sizes:** thin lines fade first; the mark is legible at 32 px, at 16 px only as a shape. Do not draw it below 16 px.
+- **Android:** the adaptive icon (mark without the tile on the foreground layer, inside the safe zone) comes with the Android shell (#390); not yet built.
+
 ## Typography
 
 ### Type scale (locked)
