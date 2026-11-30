@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createDesktopSettingsController } from "../src/desktopSettings.js";
 
-type TauriCall = { cmd: string; args?: Record<string, string> };
+type TauriCall = { cmd: string; args?: Record<string, unknown> };
 
 test("createDesktopSettingsController reports missing key when invoke returns hasStoredKey false", async () => {
   const ctrl = createDesktopSettingsController({
@@ -85,7 +85,7 @@ test("createDesktopSettingsController saveBraveApiKey calls save_brave_api_key c
   await ctrl.saveBraveApiKey("bsapikey123");
   const saveCall = calls.find((c) => c.cmd === "save_brave_api_key");
   assert.ok(saveCall, "should call save_brave_api_key");
-  assert.equal(saveCall.args?.apiKey, "bsapikey123");
+  assert.deepEqual(saveCall.args, { req: { apiKey: "bsapikey123" } });
 });
 
 test("createDesktopSettingsController saveBraveApiKey rejects empty key", async () => {
@@ -192,8 +192,7 @@ test("createDesktopSettingsController saveTursoConfig invokes Tauri when probe s
   await ctrl.saveTursoConfig("libsql://db.turso.io", "mytoken");
   const saveCall = tauriCalls.find((c) => c.cmd === "save_turso_config");
   assert.ok(saveCall, "should call save_turso_config");
-  assert.equal(saveCall.args?.databaseUrl, "libsql://db.turso.io");
-  assert.equal(saveCall.args?.authToken, "mytoken");
+  assert.deepEqual(saveCall.args, { req: { databaseUrl: "libsql://db.turso.io", authToken: "mytoken" } });
 });
 
 test("createDesktopSettingsController saveTursoConfig does NOT invoke Tauri when probe fails", async () => {
@@ -274,7 +273,7 @@ test("saveApiEndpointUrl calls save_api_endpoint_url with trimmed url", async ()
   await ctrl.saveApiEndpointUrl("  https://bandsearch-api.onrender.com  ");
   const saveCall = calls.find((c) => c.cmd === "save_api_endpoint_url");
   assert.ok(saveCall, "should call save_api_endpoint_url");
-  assert.equal(saveCall.args?.url, "https://bandsearch-api.onrender.com");
+  assert.deepEqual(saveCall.args, { req: { url: "https://bandsearch-api.onrender.com" } });
 });
 
 test("saveApiEndpointUrl accepts empty string to reset to local and reports success", async () => {
@@ -285,7 +284,7 @@ test("saveApiEndpointUrl accepts empty string to reset to local and reports succ
   await ctrl.saveApiEndpointUrl("   ");
   const saveCall = calls.find((c) => c.cmd === "save_api_endpoint_url");
   assert.ok(saveCall, "should call save_api_endpoint_url with empty url");
-  assert.equal(saveCall.args?.url, "");
+  assert.deepEqual(saveCall.args, { req: { url: "" } });
   const props = await ctrl.getSettingsViewProps();
   assert.equal(props.apiEndpointStatusMessage?.type, "success");
 });
