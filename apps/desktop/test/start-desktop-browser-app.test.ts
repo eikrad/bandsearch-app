@@ -138,7 +138,7 @@ test("startDesktopBrowserApp picks mobile viewport when matchMedia matches narro
 async function startWithUpdateDeps(
   overrides: {
     updateDismissalStorage?: UpdateDismissalStorage;
-    invokeTauri?: (cmd: string, args?: Record<string, string>) => Promise<unknown>;
+    invokeTauri?: (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
   } = {},
 ) {
   let listener: ((payload: UpdateAvailablePayload) => void) | undefined;

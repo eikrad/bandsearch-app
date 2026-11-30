@@ -47,11 +47,11 @@ function subscribeViewportChanges(target: ViewportController, rerender: () => vo
   }
 }
 
-function createDefaultTauriInvoke(): ((cmd: string, args?: Record<string, string>) => Promise<unknown>) | undefined {
+function createDefaultTauriInvoke(): ((cmd: string, args?: Record<string, unknown>) => Promise<unknown>) | undefined {
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { invoke } = require("@tauri-apps/api/core") as { invoke: (cmd: string, args?: Record<string, string>) => Promise<unknown> };
-    return (cmd: string, args?: Record<string, string>) => invoke(cmd, args);
+    const { invoke } = require("@tauri-apps/api/core") as { invoke: (cmd: string, args?: Record<string, unknown>) => Promise<unknown> };
+    return (cmd: string, args?: Record<string, unknown>) => invoke(cmd, args);
   } catch {
     return undefined;
   }
@@ -114,7 +114,7 @@ export type StartDesktopBrowserAppOptions = {
   fetchImpl?: typeof fetch;
   viewport?: string;
   actionHandlers?: ActionHandlers;
-  invokeTauri?: (cmd: string, args?: Record<string, string>) => Promise<unknown>;
+  invokeTauri?: (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
   listenUpdateAvailable?: (handler: (payload: UpdateAvailablePayload) => void) => void;
   updateDismissalStorage?: UpdateDismissalStorage;
   /** Injected by tests so the API wait is driven rather than waited out. */
