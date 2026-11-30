@@ -83,6 +83,9 @@ it woke up).
   same way. Artist search (`/artists/search`) and the eval's tag and member
   lookups stay on the web service.
 - A configured path whose file is missing stops the server at startup.
+- Names are indexed by the artist identity rule (`foldArtistName`). When that
+  rule changes, the workflow rebuilds the extract; until the next deploy picks
+  it up, names the old index misses go to the web service, slower but right.
 
 - Built from the JSON dump (`artist.tar.xz`) by
   `npx tsx services/api/scripts/build-musicbrainz-extract.ts <artist.tar.xz> <out.sqlite>`.
