@@ -849,3 +849,10 @@ anti-band "The Cure". The verifier also folded ä to a, which is wrong.
 - Open: a band saved without an ID takes a card's MusicBrainz ID only after
   the user confirms it is the same band; rows merge when the user already has
   that ID (#367).
+
+### 18. Desktop search job recovery ✓ Done
+
+Desktop bootstrap handles returning to chat while a job is starting, being
+followed, or waiting on the device. It reads a saved job once and gives the
+chat model its question, original settings, and result together. Retry starts
+a new search with the current settings.

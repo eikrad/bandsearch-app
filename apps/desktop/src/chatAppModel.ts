@@ -1,6 +1,7 @@
 import type {
   RecommendationItem,
   RecommendationMeta,
+  RecommendationResponse,
   SavedBand,
   ChatStateMessage,
 } from "./domain.js";
@@ -42,7 +43,7 @@ export type ChatAppCollaborator = {
     query: string,
     mode: string,
     obscurityTarget: string | undefined,
-  ): Promise<{ meta?: RecommendationMeta; recommendations?: RecommendationItem[] }>;
+  ): Promise<RecommendationResponse>;
   sendFeedback?(eventId: string, submission: RecommendationFeedbackSubmission): Promise<unknown>;
   getState(): {
     messages?: ChatStateMessage[];
@@ -51,12 +52,13 @@ export type ChatAppCollaborator = {
   };
   subscribe?(listener: () => void): () => void;
   cancelSearch?(): void;
-  /** The search kept from before the app was stopped or lost its connection, if any (ADR 0006). */
-  getResumableSearch?(): { query: string; mode: string; obscurityTarget?: string } | null;
-  /** Follows the kept search to its answer. */
-  resumeSearch?(): Promise<{ meta?: RecommendationMeta; recommendations?: RecommendationItem[] }>;
-  /** Replaces the connection of the search being followed, which may have died while the app was away. */
-  reconnectSearch?(): void;
+  /** Returns a result to present only when picking up a saved job (ADR 0006). */
+  resumeSearch?(): {
+    query: string;
+    mode: string;
+    obscurityTarget?: string;
+    result: Promise<RecommendationResponse>;
+  } | null;
 };
 
 function toRenderableRecommendation(
@@ -115,7 +117,7 @@ export function createChatAppModel({ app }: { app: ChatAppCollaborator }) {
     query: string,
     askedMode: string,
     askedTarget: string | undefined,
-    request: () => Promise<{ meta?: RecommendationMeta; recommendations?: RecommendationItem[] }>,
+    request: () => Promise<RecommendationResponse>,
   ) {
     lastQuery = query;
     feedbackDismissed = false;
@@ -200,14 +202,9 @@ export function createChatAppModel({ app }: { app: ChatAppCollaborator }) {
      * ends like any search, in its answer or an error with Retry.
      */
     async resumeSearch() {
-      if (loadingState) {
-        app.reconnectSearch?.();
-        return;
-      }
-      const kept = app.getResumableSearch?.();
-      if (!kept || !app.resumeSearch) return;
-      const resume = app.resumeSearch;
-      return runSearch(kept.query, kept.mode, kept.obscurityTarget, () => resume());
+      const resumed = app.resumeSearch?.();
+      if (!resumed) return;
+      return runSearch(resumed.query, resumed.mode, resumed.obscurityTarget, () => resumed.result);
     },
     /** Closes the bar and sends the verdict; a refusal reaches the caller. */
     async submitFeedback(feedbackType: string) {

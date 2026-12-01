@@ -123,6 +123,43 @@ test("back in the app, a search that finished meanwhile is shown as the answer t
   assert.equal(pendingSearch.current(), null);
 });
 
+test("recovery follows the same saved job whose question it displays", async () => {
+  const saved = memoryPendingSearch({ jobId: "job-7", query: "slowcore", mode: "fresh" });
+  const { shell } = appWithJobServer({
+    pendingSearch: {
+      ...saved,
+      get() {
+        const job = saved.get();
+        saved.clear(); // Another window clears the saved id after this read.
+        return job;
+      },
+    },
+    follow: (job) => job === "job-7" ? sseResponse([frame(answer(), 1)]) : jobNotFound(),
+  });
+
+  await shell.resumeSearch();
+  assert.deepEqual(chatOf(shell), ["user: slowcore", "assistant: Try Fen."]);
+});
+
+test("returning twice before the job id arrives leaves one search and one answer", async () => {
+  let finish!: (response: Response) => void;
+  const { shell, started, follows } = appWithJobServer({
+    startJob: () => new Promise<Response>((resolve) => { finish = resolve; }),
+    follow: () => sseResponse([frame(answer(), 1)]),
+  });
+
+  const searching = shell.submitQuery("slowcore");
+  await Promise.all([shell.resumeSearch(), shell.resumeSearch()]);
+  assert.equal(shell.getViewProps().isLoading, true);
+  assert.equal(started.length, 1);
+  assert.deepEqual(follows, []);
+
+  finish(jsonResponse({ jobId: "job-1" }, { status: 202 }));
+  await searching;
+  assert.equal(follows.length, 1);
+  assert.deepEqual(chatOf(shell), ["user: slowcore", "assistant: Try Fen."]);
+});
+
 test("back in the app, a search still running is followed again with its progress on screen", async () => {
   let live!: ReturnType<typeof liveSseResponse>;
   const { shell } = appWithJobServer({
@@ -158,7 +195,11 @@ test("a search the server lost says so, offers Retry, and Retry asks the questio
   assert.equal(pendingSearch.current(), null, "it is not reported again on the next launch");
   assert.deepEqual(chatOf(shell), ["user: slowcore"]);
 
+  await shell.updateMode("preference-aware");
+  await shell.updateObscurityTarget("obscure");
   await shell.retryLastSearch();
+  assert.equal(started[0]?.mode, "preference-aware");
+  assert.equal(started[0]?.obscurityTarget, "obscure");
   assert.equal(started[0]?.query, "slowcore");
   assert.deepEqual(chatOf(shell), ["user: slowcore", "assistant: Try Fen."]);
   assert.equal(shell.getViewProps().searchFailed, false);
