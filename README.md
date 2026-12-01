@@ -15,7 +15,7 @@ Bandsearch is a chat-style desktop app (Linux, Windows, macOS) backed by a Node.
 - **Lets you choose how obscure** — *Cult Following*, *Underground* or *Truly Obscure*, each a range of Last.fm listeners.
 - **Holds a conversation** — follow-ups like "more" or "heavier" are answered from bands the chat already found, within seconds; bands already shown are not repeated.
 - **Remembers your taste** — save bands, rate them, add categories and notes, and group them; preference-aware searches take your saved bands into account.
-- **Keeps searching when you leave** — a search runs on the server; close the app and it picks the answer up when you come back.
+- **Keeps searching when you leave** — return to chat to pick up the same search. If the search was lost, Retry asks the question again with your current settings.
 - **Speaks your language** — the app's screens are in English, German or Danish, and the chat replies in the language you write in.
 - **Your data, your choice** — SQLite by default, Turso for cloud sync; export or delete your account from Settings.
 

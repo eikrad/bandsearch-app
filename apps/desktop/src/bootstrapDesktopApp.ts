@@ -8,7 +8,7 @@ import {
   applyAssistantMessage,
 } from "./chatClient.js";
 import { createSavedBandActions } from "./savedBandActions.js";
-import { createPendingSearchStore, type PendingSearch, type PendingSearchStore } from "./pendingSearchStore.js";
+import { createPendingSearchStore, type PendingSearchStore } from "./pendingSearchStore.js";
 import type { AnswerEvent } from "../../../shared/schemas/src/contracts.js";
 
 type DesktopAppState = {
@@ -248,26 +248,21 @@ export function bootstrapDesktopApp({
         return jobId;
       });
     },
-    /** The search kept from before (the app was stopped, or the connection lost), when none is running. */
-    getResumableSearch(): PendingSearch | null {
-      return currentSearch ? null : pendingSearch.get();
-    },
-    /**
-     * Picks the kept search up again: shows its question (once), follows the
-     * job and shows its answer, or the error it ended with.
-     */
-    async resumeSearch(): Promise<RecommendationResponse> {
+    /** Reconnects an active follower, or picks up the saved job and its original question together. */
+    resumeSearch() {
+      if (currentSearch) {
+        currentSearch.follow?.reconnect();
+        return null;
+      }
       const kept = pendingSearch.get();
-      if (!kept || currentSearch) throw new Error("there is no search to pick up");
+      if (!kept) return null;
+      const { jobId, query, mode, obscurityTarget } = kept;
       const messages = state.messages || [];
       const last = messages[messages.length - 1];
-      const shown = last?.role === "user" && last.content === kept.query;
-      state = { ...state, messages: shown ? messages : [...messages, { role: "user", content: kept.query }] };
-      return runSearch(async () => kept.jobId);
-    },
-    /** The app is back in view: a connection that may have died meanwhile is replaced at once. */
-    reconnectSearch() {
-      currentSearch?.follow?.reconnect();
+      if (last?.role !== "user" || last.content !== query) {
+        state = { ...state, messages: [...messages, { role: "user", content: query }] };
+      }
+      return { query, mode, obscurityTarget, result: runSearch(async () => jobId) };
     },
     async sendFeedback(eventId: string, submission: RecommendationFeedbackSubmission) {
       return chatClient.sendFeedback(eventId, submission);
