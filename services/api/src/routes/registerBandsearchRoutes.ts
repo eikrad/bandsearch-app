@@ -1,6 +1,6 @@
 import type { Express, RequestHandler } from "express";
 import { createClient as createLibsqlClient } from "@libsql/client";
-import type { Recommendation } from "../../../../shared/schemas/src/contracts.js";
+import type { RecommendationPipelineResult } from "../completeRecommendationTurn.js";
 
 import { buildSavedBandContext } from "../savedBandContext.js";
 import type { TurnListener } from "../agent/conversation/conversationService.js";
@@ -62,11 +62,7 @@ export type BandsearchRouteContext = {
   resolvedArtistImageClient: { getArtistImageUrl: (name: string) => Promise<string | null> };
   resolvedChatSessionRepository: ChatSessionRepository;
   resolvedRecommendationPipeline?: {
-    recommend: (req: Record<string, unknown>, listener?: TurnListener) => Promise<{
-      recommendations: Recommendation[];
-      assistantReply?: string;
-      meta?: unknown;
-    }>;
+    recommend: (req: Record<string, unknown>, listener?: TurnListener) => Promise<RecommendationPipelineResult>;
     forgetUser?: (userId: string) => void;
   };
   getRecommendationReadiness?: (() => Record<string, unknown>) | null;

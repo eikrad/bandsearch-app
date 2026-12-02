@@ -72,8 +72,10 @@ one and follows it to the end over the request, in JSON or as events, exactly
 as before, except that hanging up no longer cancels. The eval runner and app
 versions in the field use it. There is one pipeline invocation, one eval hook
 (`evalWorker.processEvent` with the batch's `eventId`), one provenance block
-and one error mapping, all in the job's work (`routes/recommendationRoutes.ts`);
-the store (`searchJobs/searchJobs.ts`) knows nothing about recommendations.
+and one error mapping. The job checks for cancellation after the pipeline
+returns, then calls `completeRecommendationTurn.ts` to prepare the public reply
+and submit the batch to eval. The route maps errors, and the job store handles
+replay.
 
 ## Consequences
 

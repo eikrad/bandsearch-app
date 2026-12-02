@@ -767,6 +767,10 @@ a failed retry, a stopped retry, and a retried failure that succeeds.
 
 ### 15. Recommendation feedback reaches the operator (#307, #306) ✓ Done
 
+- ✓ Done — Recommendation batch completion now lives in
+  `completeRecommendationTurn.ts`. Both recommendation endpoints share its
+  feedback ID, eval submission and public reply through the same search job.
+
 Implementation complete on `feature/recommendation-feedback`; integration into
 `staging` is pending. Promotion to `main` is handled by the repository owner.
 

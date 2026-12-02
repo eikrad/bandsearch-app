@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import type { Express, Request, RequestHandler, Response } from "express";
 
 import type { SearchJobState } from "../../../../shared/schemas/src/contracts.js";
@@ -8,7 +7,7 @@ import { answerStreamFor, openAnswerStream, wantsEventStream } from "../http/ans
 import { sendError } from "../http/errors.js";
 import { writeStructuredLog } from "../http/structuredLog.js";
 import type { EvalWorker } from "../eval/evalWorker.js";
-import type { PipelineDiagnostics } from "../eval/evalRepository.js";
+import { completeRecommendationTurn } from "../completeRecommendationTurn.js";
 import { SearchJobCapacityError, type SearchJobFailure, type SearchJobs, type SearchJobWork } from "../searchJobs/searchJobs.js";
 import type { BandsearchRouteContext } from "./registerBandsearchRoutes.js";
 
@@ -105,47 +104,14 @@ export function registerRecommendationRoutes(app: Express, deps: RecommendationR
       // A pipeline may resolve even after cancellation or the job deadline.
       signal.throwIfAborted();
 
-      const { pipelineDiagnostics, ...publicMeta } = (pipelineResult.meta ?? {}) as Record<string, unknown>;
-      // Every batch gets an id: feedback refers to it, and eval (when enabled)
-      // records the batch under the same id. An answer in words is no batch.
-      const eventId = publicMeta.turn === "answer" ? undefined : randomUUID();
-      if (evalWorker && eventId) {
-        void evalWorker.processEvent({
-          eventId,
-          query: validation.query,
-          mode: validation.mode,
-          sessionId,
-          userId,
-          obscurityTarget: validation.obscurityTarget ?? null,
-          pipelineVersion: appVersion,
-          pipelineDiagnostics: (pipelineDiagnostics as PipelineDiagnostics | undefined) ?? {
-            braveHitCount: 0,
-            extractedCandidateCount: 0,
-            verifiedCount: 0,
-            reflectionTriggered: false,
-            searchBudgetUsed: 0,
-          },
-          recommendations: pipelineResult.recommendations,
-        }).catch(() => {
-          // Eval is best-effort: keep the answer and never log upstream payloads.
-          const logError = logger?.error ?? ((obj) => writeStructuredLog("error", obj));
-          logError({ component: "recommendations", event: "recommendation_eval_failed", eventId });
-        });
-      }
-
-      // EU AI Act Art. 50(2): layered provenance for the generated prose. The
-      // model id arrives with the pipeline's public meta as `model`.
-      const provenance = {
-        aiGenerated: true,
-        generatedAt: new Date().toISOString(),
+      return completeRecommendationTurn(pipelineResult, {
+        query: validation.query,
+        mode: validation.mode,
+        sessionId,
+        userId,
+        obscurityTarget: validation.obscurityTarget,
         pipelineVersion: appVersion,
-      };
-
-      return {
-        recommendations: pipelineResult.recommendations,
-        assistantReply: pipelineResult.assistantReply ?? "",
-        meta: { ...publicMeta, ...provenance, ...(eventId ? { eventId } : {}) },
-      };
+      }, { evalWorker, logError: logger?.error });
     };
     try {
       return searchJobs.start(ownerOf(req), work);
