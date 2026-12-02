@@ -44,6 +44,8 @@ flowchart TD
     Rank --> Answer["Recommendations<br/>with sources"]
 ```
 
+Each recommendation batch gets an ID so feedback and quality scores can refer to the same set of bands. An answer in words carries no batch ID.
+
 The full pipeline, its state and its limits are described in [docs/architecture/ARCHITECTURE.md](docs/architecture/ARCHITECTURE.md).
 
 ## Quick start
