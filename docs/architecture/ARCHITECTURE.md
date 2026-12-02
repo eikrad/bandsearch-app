@@ -225,7 +225,7 @@ flowchart TD
 | `plan` | LLM | Generates up to `RESEARCH_MAX_INITIAL_SEARCHES` targeted Brave queries from user taste (FFO/Bandcamp-style) |
 | `lastfm_first` | Last.fm (optional), MusicBrainz | Takes the 40 bands closest to the anchors from Last.fm's similar-artist lists, verifies and enriches them. With 8 verified ones inside the target's range (12 without a target) the run goes straight to `rank` without a web search (`lastFmFirst.ts`); otherwise up to 12 in range join the web search's candidates. Skipped for Truly Obscure, which those lists hardly know, and for demands they cannot show (vocals, lyrics, instruments, labels) |
 | `brave_initial` | Brave Search API | Executes up to `RESEARCH_MAX_INITIAL_SEARCHES` planned queries (12 hits each), subject to the total call budget and research deadline. All Brave calls of the process share one rate gate (Free plan: 1 request/s) |
-| `candidate_round` | LLM, MusicBrainz | Runs the candidate pool round (`candidatePoolRound.ts`), shared by the first search and reflection rounds. Extracts names from the round's new hits, merges evidence by artist identity and verifies new candidates. MusicBrainz searches names in batches (50 each), then retries missed names with aliases; it adds `mbid`, tags, country and life span. A candidate verifies only by a name or alias that is certainly the same artist by artist identity (`artistNames.ts`, `shared/schemas/src/artistIdentity.ts`) |
+| `candidate_round` | LLM, MusicBrainz | Runs the candidate pool round (`candidatePoolRound.ts`), shared by the first search and reflection rounds. Extracts names from the round's new hits, merges evidence by artist identity and verifies new candidates. MusicBrainz searches names in batches (50 each), then retries missed names with aliases; with `MUSICBRAINZ_EXTRACT_PATH` set, the first search goes to the local [MusicBrainz extract](#musicbrainz-extract) and only the missed names go to the web service; it adds `mbid`, tags, country and life span. A candidate verifies only by a name or alias that is certainly the same artist by artist identity (`artistNames.ts`, `shared/schemas/src/artistIdentity.ts`) |
 | `reflect_if_needed` | Reflection Subgraph | Skips assessment when the verified pool has reached the configured target (8 by default); otherwise asks for more queries and runs bounded rounds. The code-enforced target takes precedence over the model's `sufficient` answer |
 | `enrich_lastfm` | Last.fm (optional) | Adds similar-artist matches (vs. anchor artists), listener counts, listener tags and the start of the biography (evidence with the artist's page as source) to verified candidates; no-op if `LASTFM_API_KEY` unset. The lookups start when a name is known (`plan`, `extract`) and run alongside the other stages; this node waits at most 5 s for the rest and keeps every answer that arrived (`lastFmEnrichment.ts`) |
 | `rank` | LLM | Produces final ranked list with evidence-grounded `why` text and optional prose reply |
@@ -255,6 +255,29 @@ flowchart TD
 MusicBrainz matches, Last.fm listener counts and similar artists are remembered
 in memory for a day, per process and by artist name. Failed lookups are not
 remembered. The cache holds public artist data only.
+
+### MusicBrainz extract (`musicbrainzExtract.ts`)
+
+A local, read-only SQLite copy of the MusicBrainz artist facts the search reads
+(names, aliases, country, life span, tags, genres, members), built from the
+monthly JSON dump by `services/api/scripts/build-musicbrainz-extract.ts` and
+published as a release asset by the `MusicBrainz extract` workflow. With
+`MUSICBRAINZ_EXTRACT_PATH` set, verification and lookups by id ask it first;
+the web service only sees the names it misses, which may be newer than the dump.
+A configured path whose file is missing stops the server at startup.
+
+```mermaid
+graph LR
+    NAMES[Extracted names] --> EXTRACT[(Local extract\nmilliseconds)]
+    EXTRACT -->|found| VERIFIED[Verified candidates]
+    EXTRACT -->|missed| WEB[MusicBrainz web service\naliases included, 1 req/s]
+    WEB -->|found| VERIFIED
+    WEB -->|missed| DROP[Not verified]
+```
+
+Artist search (`/artists/search`) and the eval's tag and member lookups stay on
+the web service. Build, refresh and deploy steps are in
+[deployment.md](../deployment.md#musicbrainz-artist-extract).
 
 ### Budget management (`researchBudget.ts`)
 
@@ -287,7 +310,7 @@ empty discovery result.
 |-------------|---------|--------|
 | **Brave Search API** | `brave_initial`, `search` | Web discovery for niche and underground artists |
 | **Scaleway Generative APIs** (`@langchain/openai`, OpenAI-compatible) | `plan`, `candidate_round`, `assess`, `rank`, the turn router and answer writer (since 2026-10-05; the only provider since #303); the LLM judge | Research model `SCW_MODEL`, judge `SCW_JUDGE_MODEL` — see [ADR 0004](../adr/0004-llm-models-per-role-on-scaleway.md) |
-| **MusicBrainz** | `lastfm_first`, `candidate_round` | Artist verification (mbid, tags, country, life span). One request a second per IP; a `503` (servers busy) is retried in its own slot |
+| **MusicBrainz** | `lastfm_first`, `candidate_round` | Artist verification (mbid, tags, country, life span). One request a second per IP; a `503` (servers busy) is retried in its own slot. The local extract answers first when configured (below) |
 | **Wikidata + Last.fm** | `/artists/image` endpoint, `lastfm_first` and `enrich_lastfm` nodes | Artist image resolution with Last.fm fallback; similar artists as candidates; similar-artist matches, listener counts, tags and biographies feeding the ranker |
 | **LangSmith** (optional) | Graph invocation | Distributed tracing for the LangGraph pipeline |
 
