@@ -50,7 +50,7 @@ The full pipeline, its state and its limits are described in [docs/architecture/
 
 ## Quick start
 
-You need **Node.js 26.12.1+** (see `.nvmrc`), npm, a [Scaleway Generative APIs](https://www.scaleway.com/en/generative-apis/) key and a [Brave Search API](https://brave.com/search/api/) key.
+You need **Node.js 26.14.0+** (see `.nvmrc`), npm, a [Scaleway Generative APIs](https://www.scaleway.com/en/generative-apis/) key and a [Brave Search API](https://brave.com/search/api/) key.
 
 ```bash
 git clone https://github.com/eikrad/bandsearch-app

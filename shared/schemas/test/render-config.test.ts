@@ -68,8 +68,12 @@ test("render.yaml declares required secrets without hardcoding values", () => {
   }
 });
 
+test("Render installs the audited dependency lockfile", () => {
+  assert.match(renderYaml, /buildCommand:\s*>-\s*npm ci\s*&&/);
+});
+
 test("root prepare script tolerates a missing husky binary", () => {
-  // render.yaml sets NODE_ENV=production, which makes `npm install` skip
+  // render.yaml sets NODE_ENV=production, which skips
   // devDependencies (husky included) — a bare `husky` prepare script then
   // fails the whole build on Render. See github.com/typicode/husky/blob/main/docs/how-to.md
   const pkg = JSON.parse(
@@ -82,14 +86,11 @@ test("root prepare script tolerates a missing husky binary", () => {
   );
 });
 
-// Node's 2026-10-21 security release fixes a TLS hostname-check bypass and a
-// Brotli decompression RCE, and distrusts the compromised eMudhra intermediate
-// certificates. Render picks the API's Node version from .nvmrc.
-const PATCHED_NODE = [26, 12, 1];
+const PATCHED_NODE = [26, 13, 1];
 
 const nvmrc = readFileSync(resolve(__dirname, "../../../.nvmrc"), "utf8").trim();
 
-test(".nvmrc pins a Node release with the 2026-10-21 security fixes", () => {
+test(".nvmrc pins a Node release with the November 2026 HTTP/2 and TLS security fixes", () => {
   // Exact, because the desktop release downloads this version as its sidecar.
   const match = nvmrc.match(/^(\d+)\.(\d+)\.(\d+)$/);
   assert.ok(match, `Expected an exact x.y.z version in .nvmrc, got "${nvmrc}"`);

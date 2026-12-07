@@ -13,13 +13,17 @@ jobs:
   audit:
     name: Dependency security audit
     runs-on: ubuntu-latest
+    env:
+      CARGO_AUDIT_VERSION: "0.23.0"
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # ── npm audit (workspace-wide) ────────────────────────────────────────
       # npm workspaces means a single audit at the root covers all packages
       # in apps/*, services/*, and shared/*.
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -39,13 +43,13 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       # ── Python audit (pip-audit via uv, project root) ───────────────────────
-      - uses: astral-sh/setup-uv@v7
-      - uses: actions/setup-python@v7
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
 
       - name: Export locked requirements for audit
-        run: uv export --format requirements-txt --no-hashes --output-file /tmp/reqs.txt
+        run: uv export --locked --no-emit-project --format requirements-txt --no-hashes --output-file /tmp/reqs.txt
 
       - name: Python security audit (pip-audit)
         id: py
@@ -61,16 +65,18 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       # ── Rust audit (cargo-audit, Tauri desktop app) ─────────────────────────
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
 
       - name: Cache cargo-audit binary
-        uses: actions/cache@v6
+        id: cargo-audit-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cargo/bin/cargo-audit
-          key: cargo-audit-${{ runner.os }}
+          key: cargo-audit-${{ runner.os }}-${{ runner.arch }}-${{ env.CARGO_AUDIT_VERSION }}
 
       - name: Install cargo-audit
-        run: which cargo-audit 2>/dev/null || cargo install cargo-audit --locked
+        if: steps.cargo-audit-cache.outputs.cache-hit != 'true'
+        run: cargo install cargo-audit --locked --version "=${CARGO_AUDIT_VERSION}"
 
       - name: Rust security audit (cargo-audit)
         id: cargo
@@ -116,7 +122,7 @@ jobs:
           steps.npm.outputs.has_vulns == 'true' ||
           steps.py.outputs.has_vulns == 'true' ||
           steps.cargo.outputs.has_vulns == 'true'
-        uses: actions/github-script@v9
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           NPM_REPORT: ${{ steps.npm.outputs.report }}
           PY_REPORT: ${{ steps.py.outputs.report }}
