@@ -4,6 +4,31 @@ Weekly dependency and health checks for the Bandsearch application.
 
 ---
 
+## 2026-12-07 — expanded security review (#405)
+
+The scheduled audit ran on `main` at `9c78074`. The table compares committed lockfiles against the same advisory sources. The release row describes the source tag used to build the installer. Render's live runtime and installed binaries were outside this check.
+
+| Source | Node pin | npm findings, all / production | RustSec vulnerabilities |
+|---|---|---|---|
+| Latest published desktop, v0.4.6 (`360ca11`) | 26.12.1 | 2 / 0 | 4 (`cookie`, `url`, two in `serde_json`) |
+| `main` (`9c78074`) | 26.12.1 | 2 / 0 | 2 in `serde_json` |
+| `staging` (`accecd7`) before this change | 26.12.1 | 0 / 0 | 2 in `serde_json` |
+| #405 branch | 26.14.0 | 0 / 0 | 0 |
+
+- The npm findings were critical `cross-spawn` and low `minimatch`, both in the development dependency tree. Render now uses `npm ci` so its production install consumes the audited lockfile. A separate clean production install loaded Express, tsx and the native SQLite module.
+- API, CI and future desktop sidecars now select Node 26.14.0, the latest 26.x LTS at review time. It includes the November HTTP/2 and TLS security fixes that a package audit does not check. [Node security release](https://nodejs.org/en/blog/release/v26.13.1)
+- `serde_json` moved from 1.0.154 to 1.0.157. RustSec database `3fb8d8a` reported two findings before the update and zero after it. Five unmaintained crates remain (`chrono`, `proc-macro-error`, `zbus_names`, `zvariant` and `zvariant_derive`). A sixth warning concerns unsound iterator implementations in `glib` 0.18.5. [RawValue advisory](https://rustsec.org/advisories/RUSTSEC-2026-0649) · [Stack overflow advisory](https://rustsec.org/advisories/RUSTSEC-2026-0650) · [glib advisory](https://rustsec.org/advisories/RUSTSEC-2024-0429)
+- Of 37 direct npm packages, 34 match the registry's latest stable tag after the LangChain Core, LangGraph, i18next and typescript-eslint updates. The remaining three are the Tauri JS API and CLI, plus TypeScript. TypeScript 7.0.2 is outside typescript-eslint 8.75.0's supported peer range. [TypeScript PR #396](https://github.com/eikrad/bandsearch-app/pull/396)
+- A full `cargo update --dry-run` proposed resolving 250 packages, including the Tauri platform migration. This patch updates the vulnerable crate on the current Tauri line. The project's declared Rust minimum (1.77) also predates Tauri's declared minimum (1.90). The Linux build used Rust 1.100.
+- The locked Python project has no third-party packages. A separate Python 3.13 environment with the CI tools (`pip`, `ruff`, `black`, `pip-audit`) passed `pip-audit --local` across 34 installed distributions.
+- All external Actions in the seven workflows now use upstream commit hashes. Release jobs limit token permissions, scope the release PR credential to the steps that need it, and pass only the signing secrets to the installer workflow. Release jobs run without dependency caches. The weekly audit keys its scanner cache by OS, architecture and scanner version. Dependabot tracks Action versions on `staging`. GitHub reports branch protection on `main` and `staging`, secret scanning and push protection enabled, and zero open secret alerts. Dependabot alerts and automated security updates are disabled. Code scanning's default setup is unconfigured.
+- `actionlint` passed. The final offline `zizmor` scan reported one low finding about the relative path of the same-repository reusable release workflow. The caller deliberately builds with the workflow from the same commit. Gitleaks scanned 702 commits reachable from the reviewed refs. Its single match was the public advisory ID GHSA-x5fp-wj9c-mxmx in a historical maintenance entry.
+- **Verification on Linux.** Node 26.14.0 and npm 11.21.3 passed lint, typecheck, all 1,844 workspace tests, the desktop web build and 19 Chromium E2E tests. The native desktop build and all 28 Rust tests passed with the locked dependencies.
+- **Release exposure.** GitHub still serves v0.4.6 as latest. The v0.5.0 draft predates these fixes and its Linux build job failed. A new signed release from corrected source and a Render deployment are needed to deliver the runtime fixes. [Release run](https://github.com/eikrad/bandsearch-app/actions/runs/46425068077)
+- **Desktop follow-ups.** Tauri 2.13 needs the three-platform installer and permission checks described in the 2026-12-02 entry. It changes the Linux GUI stack and removes the `glib` and `proc-macro-error` warnings. The desktop CSP and updater consent/error handling also have open tickets. [CSP #333](https://github.com/eikrad/bandsearch-app/issues/333) · [Updater #332](https://github.com/eikrad/bandsearch-app/issues/332)
+
+---
+
 ## 2026-12-02
 
 ### Checks performed

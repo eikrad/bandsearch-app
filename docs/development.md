@@ -6,7 +6,7 @@ golden runs. Hosting and operating the API is in [deployment.md](deployment.md).
 
 ## Prerequisites
 
-- Node.js 26.12.1+ (the version in `.nvmrc`) and npm. npm is the only package
+- Node.js 26.14.0+ (the version in `.nvmrc`) and npm. npm is the only package
   manager: `package-lock.json` is the one lockfile, and `devEngines` in
   `package.json` refuses other package managers.
 - A Scaleway Generative APIs key (`SCW_SECRET_KEY`) and a Brave Search API key

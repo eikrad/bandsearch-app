@@ -40,10 +40,12 @@ jobs:
       DUMPS: https://data.metabrainz.org/pub/musicbrainz/data/json-dumps
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -55,14 +57,17 @@ jobs:
         id: dump
         run: |
           name=$(curl -fsSL --retry 3 "$DUMPS/LATEST")
+          [[ "$name" =~ ^[0-9]{8}-[0-9]{6}$ ]] || { echo "Invalid dump identifier"; exit 1; }
           echo "name=$name" >> "$GITHUB_OUTPUT"
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/artist.tar.xz" "$DUMPS/$name/artist.tar.xz"
 
       - name: Build the extract
         working-directory: services/api
+        env:
+          DUMP_NAME: ${{ steps.dump.outputs.name }}
         run: |
           npx tsx scripts/build-musicbrainz-extract.ts "$RUNNER_TEMP/artist.tar.xz" \
-            "$RUNNER_TEMP/musicbrainz-artists.sqlite" "${{ steps.dump.outputs.name }}"
+            "$RUNNER_TEMP/musicbrainz-artists.sqlite" "$DUMP_NAME"
 
       - name: Compress
         working-directory: ${{ runner.temp }}

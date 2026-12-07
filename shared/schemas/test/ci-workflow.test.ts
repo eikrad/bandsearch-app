@@ -31,3 +31,14 @@ test("every workflow sets up the Node version production runs (.nvmrc)", () => {
     );
   }
 });
+
+test("every external workflow action is pinned to a full commit", () => {
+  const dir = resolve(__dirname, "../../../.github/workflows");
+  for (const file of readdirSync(dir).filter((name) => /\.ya?ml$/.test(name))) {
+    const yaml = readFileSync(resolve(dir, file), "utf8");
+    for (const [, action] of yaml.matchAll(/^\s*(?:-\s+)?uses:\s*(\S+)/gm)) {
+      if (action.startsWith("./")) continue;
+      assert.match(action, /@[a-f0-9]{40}$/, `${file}: ${action}`);
+    }
+  }
+});

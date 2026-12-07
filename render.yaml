@@ -8,7 +8,7 @@ services:
     # The MusicBrainz artist extract comes from the release the "MusicBrainz
     # extract" workflow publishes from main (docs/deployment.md → MusicBrainz artist extract).
     buildCommand: >-
-      npm install && mkdir -p data &&
+      npm ci && mkdir -p data &&
       curl -fsSL https://github.com/eikrad/bandsearch-app/releases/download/musicbrainz-extract/musicbrainz-artists.sqlite.gz
       | gunzip > data/musicbrainz-artists.sqlite
     startCommand: npm start
