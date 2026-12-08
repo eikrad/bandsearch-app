@@ -1,3 +1,4 @@
+import { storedMessage } from "../sessions/chatTurn.js";
 import type { TursoClient, TursoStatement } from "../turso/tursoClient.js";
 import type { UserDataStore, ExportedChatSession } from "./userDataStore.js";
 import {
@@ -73,12 +74,7 @@ export function createTursoUserDataStore({ client }: { client: TursoClient }): U
         updatedAt: String(s.updated_at),
         messages: messages.rows
           .filter((m) => String(m.session_id) === String(s.id))
-          .map((m) => ({
-            id: String(m.id),
-            role: String(m.role),
-            content: String(m.content),
-            createdAt: String(m.created_at),
-          })),
+          .map(storedMessage),
       }));
       bundle.recommendationFeedback = feedback.rows.map(rowToExportedFeedback);
 

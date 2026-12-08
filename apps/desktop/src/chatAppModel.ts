@@ -47,10 +47,15 @@ export type ChatAppCollaborator = {
   sendFeedback?(eventId: string, submission: RecommendationFeedbackSubmission): Promise<unknown>;
   getState(): {
     messages?: ChatStateMessage[];
+    currentSessionId?: string | null;
+    showRestoreBar?: boolean;
+    restoredFeedback?: { eventId: string; context: Omit<RecommendationFeedbackSubmission, "feedbackType"> } | null;
     savedBands?: SavedBand[];
     pending?: { progress: AnswerProgress | null; reply: string } | null;
   };
   subscribe?(listener: () => void): () => void;
+  newChat?(): void;
+  continueChat?(): void;
   cancelSearch?(): void;
   /** Returns a result to present only when picking up a saved job (ADR 0006). */
   resumeSearch?(): {
@@ -92,6 +97,7 @@ function toRenderableRecommendation(
 export function createChatAppModel({ app }: { app: ChatAppCollaborator }) {
   let mode = "fresh";
   let obscurityTarget: string | undefined = "underground";
+  let generation = 0;
   let loadingState = false;
   let lastQuery = "";
   let lastMeta: RecommendationMeta = {
@@ -119,12 +125,14 @@ export function createChatAppModel({ app }: { app: ChatAppCollaborator }) {
     askedTarget: string | undefined,
     request: () => Promise<RecommendationResponse>,
   ) {
+    const started = generation;
     lastQuery = query;
     feedbackDismissed = false;
     searchFailed = false;
     loadingState = true;
     try {
       const response = await request();
+      if (started !== generation) return;
       lastMeta = response.meta ?? lastMeta;
       lastBatch = response.meta?.eventId
         ? {
@@ -139,17 +147,29 @@ export function createChatAppModel({ app }: { app: ChatAppCollaborator }) {
         : null;
       return response;
     } catch (error) {
-      if ((error as Error).name === "AbortError") {
+      if (started !== generation || (error as Error).name === "AbortError") {
         return; // silent cancel — loadingState reset by finally
       }
       searchFailed = true;
       throw error;
     } finally {
-      loadingState = false;
+      if (started === generation) loadingState = false;
     }
   }
 
   return {
+    showRestoreBar() { return !!app.getState().showRestoreBar; },
+    continueChat() { app.continueChat?.(); },
+    newChat() {
+      generation++;
+      loadingState = false;
+      lastQuery = "";
+      lastBatch = null;
+      lastMeta = { modeUsed: mode, usedPreferenceContext: false };
+      searchFailed = false;
+      feedbackDismissed = false;
+      app.newChat?.();
+    },
     setMode(next: string) {
       mode = next === "preference-aware" ? "preference-aware" : "fresh";
     },
@@ -181,7 +201,7 @@ export function createChatAppModel({ app }: { app: ChatAppCollaborator }) {
       return lastMeta;
     },
     isShowFeedbackBar() {
-      return !!lastMeta.eventId && !feedbackDismissed;
+      return !!(lastBatch ?? app.getState().restoredFeedback) && !feedbackDismissed;
     },
     dismissFeedbackBar() {
       feedbackDismissed = true;
@@ -210,8 +230,9 @@ export function createChatAppModel({ app }: { app: ChatAppCollaborator }) {
     async submitFeedback(feedbackType: string) {
       feedbackDismissed = true;
       const verdict = validateFeedbackType(feedbackType);
-      if (!lastBatch || !verdict) return;
-      await app.sendFeedback?.(lastBatch.eventId, { feedbackType: verdict, ...lastBatch.context });
+      const batch = lastBatch ?? app.getState().restoredFeedback;
+      if (!batch || !verdict) return;
+      await app.sendFeedback?.(batch.eventId, { feedbackType: verdict, ...batch.context });
     },
     getConversation(): ConversationMessage[] | null {
       const appState = app.getState();

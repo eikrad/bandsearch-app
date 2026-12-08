@@ -63,7 +63,10 @@ Recommendation feedback (`POST /recommendations/:eventId/feedback`) is account
 data, works with the dashboard off, takes its owner from the authenticated
 identity and is kept for 90 days.
 
-For a Turso database, run the migrations once:
+Apply pending migrations before deploying a new API version to Turso or a
+ledger-managed SQLite database. Migration
+`007_chat_cards.sql` adds storage for recommendation cards on chat messages.
+Run the migrations with the following command:
 
 ```bash
 TURSO_DATABASE_URL=... TURSO_AUTH_TOKEN=... npm run migrate:turso --workspace @bandsearch/api
@@ -213,7 +216,7 @@ your rights. Two endpoints back the Settings controls:
 
 | Endpoint | Purpose |
 |----------|---------|
-| `GET /account/export` | Art. 15/20: everything held about the account (profile, saved bands, groups, chat sessions with messages, feedback) |
+| `GET /account/export` | Art. 15/20: everything held about the account (profile, saved bands, groups, chat sessions with messages and recommendation cards, feedback) |
 | `POST /account/delete` | Art. 17: erases every user-scoped row, password-confirmed |
 
 Erasure deletes from every table in `USER_SCOPED_TABLES`

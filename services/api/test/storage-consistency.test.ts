@@ -78,6 +78,21 @@ async function exerciseAccountLifecycle(storage: StorageRepositories) {
     const sessionId = String(created.session.id);
     await request("POST", `/sessions/${sessionId}/messages`, { role: "user", content: "bands like Codeine" }, token);
 
+    const question = { chatId: sessionId, turnId: "turn2", query: "more slowcore", userId };
+    const cards = [{ artist: "Bedhead", why: "Sparse guitars", sourceSignals: [], evidenceUrls: [], listenerCount: null }];
+    assert.equal(await storage.chatSessionRepository.writeTurn({ ...question, userId: "stranger" }), false);
+    assert.ok(await storage.chatSessionRepository.writeTurn(question));
+    assert.ok(await storage.chatSessionRepository.writeTurn(question), "retry uses the original question");
+    assert.ok(await storage.chatSessionRepository.writeTurn(question, { content: "Try Bedhead", batch: { recommendations: cards, mode: "fresh", eventId } }));
+    const restored = await request("GET", `/sessions/${sessionId}`, undefined, token);
+    assert.equal(restored.feedbackEventId, eventId);
+
+    const later = { ...question, turnId: "turn3", query: "another band" };
+    await storage.chatSessionRepository.writeTurn(later);
+    await storage.chatSessionRepository.writeTurn(later, { content: "More picks", batch: { recommendations: cards, mode: "fresh", eventId: "no-feedback-record" } });
+    const updated = await request("GET", `/sessions/${sessionId}`, undefined, token);
+    assert.equal(updated.feedbackEventId, undefined, "a missing record on the newest batch hides feedback on all batches");
+
     const exported = await request("GET", "/account/export", undefined, token);
     assertRecord(exported.user);
     assert.equal(exported.user.email, "one@example.com");
@@ -97,7 +112,9 @@ async function exerciseAccountLifecycle(storage: StorageRepositories) {
     assertRecord(exported.chatSessions[0]);
     assert.equal(exported.chatSessions[0].title, "Slowcore");
     assertArray(exported.chatSessions[0].messages);
-    assert.equal(exported.chatSessions[0].messages.length, 1);
+    assert.equal(exported.chatSessions[0].messages.length, 5);
+    assertRecord(exported.chatSessions[0].messages[2]);
+    assert.deepEqual(exported.chatSessions[0].messages[2].recommendations, cards);
     assertRecord(exported.chatSessions[0].messages[0]);
     assert.equal(exported.chatSessions[0].messages[0].content, "bands like Codeine");
 

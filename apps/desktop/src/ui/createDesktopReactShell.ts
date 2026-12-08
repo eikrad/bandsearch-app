@@ -11,6 +11,8 @@ type ActionStatus = StatusMessage | null;
 
 interface CreateDesktopReactShellOptions {
   renderAdapter: {
+    onNewChat?: () => void;
+    onContinueChat?: () => void;
     onModeChange: (mode: string) => unknown;
     onSubmitQuery: (query: string) => unknown;
     onObscurityTargetChange?: (target: string | undefined) => unknown;
@@ -59,6 +61,8 @@ export function createDesktopReactShell({
   }
 
   const handlers = {
+    onNewChat: () => { status.clear(); renderAdapter.onNewChat?.(); },
+    onContinueChat: () => renderAdapter.onContinueChat?.(),
     onModeChange: (mode: string) => renderAdapter.onModeChange(mode),
     onQuerySubmit: (query: string) => renderAdapter.onSubmitQuery(query),
     onObscurityTargetChange: (target: string | undefined) => renderAdapter.onObscurityTargetChange?.(target),
@@ -78,6 +82,8 @@ export function createDesktopReactShell({
       const base = renderAdapter.getViewProps();
       return { ...base, actionStatus: status.get() };
     },
+    newChat: handlers.onNewChat,
+    continueChat: handlers.onContinueChat,
     async updateMode(mode: string) {
       return handlers.onModeChange(mode);
     },

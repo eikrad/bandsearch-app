@@ -658,5 +658,17 @@
   "errors.searchDisconnected": {
     "status": "draft",
     "source": "00e928a98e25"
+  },
+  "chat.newChat": {
+    "status": "draft",
+    "source": "db18382a249e"
+  },
+  "chat.continueChat": {
+    "status": "draft",
+    "source": "82446b4de12b"
+  },
+  "privacy.storedConversations": {
+    "status": "draft",
+    "source": "f3c35d930a3d"
   }
 }

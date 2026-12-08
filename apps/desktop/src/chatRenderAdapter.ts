@@ -21,7 +21,7 @@ export type ChatScreenModel = Pick<
   | "cancelSearch"
   | "resumeSearch"
   | "submitFeedback"
->;
+> & Partial<Pick<ChatAppModel, "showRestoreBar" | "newChat" | "continueChat">>;
 
 const MODE_OPTIONS = [
   { value: "fresh", label: "Fresh search" },
@@ -114,6 +114,7 @@ function buildViewProps(chat: ChatScreenModel, viewport: "mobile" | "desktop") {
     queryPlaceholder: "Describe bands you like...",
     queryDisabled: loading,
     obscurityTarget: chat.getObscurityTarget(),
+    ...(chat.showRestoreBar?.() && { showRestoreBar: true }),
     showFeedbackBar: chat.isShowFeedbackBar(),
     cards,
     messages: messageViewProps && messageViewProps.length > 0 ? messageViewProps : undefined,
@@ -135,6 +136,8 @@ export function createChatRenderAdapter({
     setViewport(next: string) {
       currentViewport = normalizeViewport(next);
     },
+    onNewChat: () => chat.newChat?.(),
+    onContinueChat: () => chat.continueChat?.(),
     onModeChange(mode: string) {
       chat.setMode(mode);
       return viewProps();

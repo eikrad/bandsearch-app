@@ -1,3 +1,4 @@
+import { storedMessage } from "../sessions/chatTurn.js";
 import type { Express, RequestHandler } from "express";
 import { createClient as createLibsqlClient } from "@libsql/client";
 import type { RecommendationPipelineResult } from "../completeRecommendationTurn.js";
@@ -275,15 +276,13 @@ export function registerBandsearchRoutes(app: Express, ctx: BandsearchRouteConte
   app.get("/sessions/:id", async (req, res) => {
     const session = await resolvedChatSessionRepository.getSession(req.params.id, req.userId);
     if (!session) return sendError(res, 404, "not_found", "session not found");
-    const messages = await resolvedChatSessionRepository.getMessages(req.params.id);
+    const messages = (await resolvedChatSessionRepository.getMessages(req.params.id)).map(storedMessage);
+    const latest = [...messages].reverse().find((message) => message.recommendations?.length);
+    const feedbackEventId = latest?.eventId && await recommendationFeedback.hasRecord(latest.eventId, req.userId ?? null)
+      ? latest.eventId : undefined;
     return res.status(200).json({
       session: { id: session.id, title: session.title, createdAt: session.created_at || session.createdAt },
-      messages: messages.map((m) => ({
-        id: m.id,
-        role: m.role,
-        content: m.content,
-        createdAt: m.created_at || m.createdAt,
-      })),
+      messages, feedbackEventId,
     });
   });
 
@@ -318,6 +317,7 @@ export function registerBandsearchRoutes(app: Express, ctx: BandsearchRouteConte
     recommendationsLimiter,
     searchJobLimiter,
     searchJobs,
+    sessions: resolvedChatSessionRepository,
     pipeline: resolvedRecommendationPipeline,
     evalWorker,
     logger,

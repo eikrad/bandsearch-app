@@ -1,10 +1,16 @@
 import { randomUUID } from "node:crypto";
 import type { TursoClient } from "../turso/tursoClient.js";
 
+import { turnResult, turnStatements, type ChatQuestion, type StoredBatch } from "./chatTurn.js";
+
 const DEFAULT_USER = "anonymous";
 
 export function createTursoChatSessionRepository({ client }: { client: TursoClient }) {
   return {
+    async writeTurn(question: ChatQuestion, answer?: { content: string; batch: StoredBatch }) {
+      const results = await client.batch(turnStatements(question, answer), "write");
+      return turnResult(results[results.length - 1]!.rows[0]);
+    },
     async createSession({ title = "Untitled" } = {}, userId = DEFAULT_USER) {
       const id = randomUUID();
       const now = new Date().toISOString();
@@ -19,7 +25,7 @@ export function createTursoChatSessionRepository({ client }: { client: TursoClie
 
     async listSessions(userId = DEFAULT_USER) {
       const result = await client.execute({
-        sql: "SELECT * FROM chat_sessions WHERE user_id = ? ORDER BY updated_at DESC",
+        sql: "SELECT * FROM chat_sessions WHERE user_id = ? ORDER BY updated_at DESC, rowid DESC",
         args: [userId],
       });
       return result.rows;
@@ -53,7 +59,7 @@ export function createTursoChatSessionRepository({ client }: { client: TursoClie
 
     async getMessages(sessionId: string) {
       const result = await client.execute({
-        sql: "SELECT * FROM chat_messages WHERE session_id = ? ORDER BY created_at ASC",
+        sql: "SELECT * FROM chat_messages WHERE session_id = ? ORDER BY created_at ASC, rowid ASC",
         args: [sessionId],
       });
       return result.rows;

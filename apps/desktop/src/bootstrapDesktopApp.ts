@@ -1,18 +1,22 @@
 import { formatRatingForPrompt, type AnswerProgress, type RecommendationFeedbackSubmission } from "../../../shared/schemas/src/contracts.js";
 import type { RecommendationResponse, SavedBand } from "./domain.js";
+import { getChatSessionId } from "./chatSessionStore.js";
 import type { ChatMessage, FollowedSearch } from "./chatClient.js";
 import {
   BandsearchHttpError,
   createChatClient,
   createInitialChatState,
   applyAssistantMessage,
+  buildLocalAssistantFallback,
 } from "./chatClient.js";
 import { createSavedBandActions } from "./savedBandActions.js";
-import { createPendingSearchStore, type PendingSearchStore } from "./pendingSearchStore.js";
+import { createPendingSearchStore, type PendingSearchStore, type PendingSearch } from "./pendingSearchStore.js";
 import type { AnswerEvent } from "../../../shared/schemas/src/contracts.js";
 
 type DesktopAppState = {
   messages: ChatMessage[];
+  showRestoreBar: boolean;
+  restoredFeedback: { eventId: string; context: Omit<RecommendationFeedbackSubmission, "feedbackType"> } | null;
   savedBands: SavedBand[];
   selectedArtistIds: string[];
   currentSessionId: string | null;
@@ -61,6 +65,7 @@ export function bootstrapDesktopApp({
   const chatClient = createChatClient({ apiBaseUrl, fetchImpl: fetchImpl ?? fetch, getToken, sleep });
   let state: DesktopAppState = {
     ...createInitialChatState(),
+    showRestoreBar: false, restoredFeedback: null,
     savedBands: [],
     selectedArtistIds: [],
     currentSessionId: null,
@@ -74,41 +79,46 @@ export function bootstrapDesktopApp({
 
   let pendingSelectedArtistIds: string[] = [];
   let currentSearch: CurrentSearch | null = null;
-  // Names the conversation to the API from its first message on, before any
-  // session is saved. A resumed one keeps its session's id.
-  let conversationId: string | null = null;
-  // Saving runs behind the conversation, one message after the other, and never
-  // delays an answer.
-  let saving: Promise<unknown> = Promise.resolve();
-  // The question saved to a session that has no saved answer yet, so a retry
-  // does not record it a second time. Keyed by session: a new chat must save it.
-  let persistedQuestion: { sessionId: string; query: string } | null = null;
+  let revision = 0;
+  let unansweredTurn: string | null = null;
 
-  // Created lazily on the first message rather than at app boot: creating one
-  // eagerly on every launch would leave orphaned empty sessions for anyone who
-  // opens the app and never chats, and would need a network round trip before
-  // the window can even render. Not memoized across calls: a failed or
-  // aborted attempt must be retried on the next message, not cached as a
-  // permanent "no session" result.
-  async function ensureSession(signal?: AbortSignal): Promise<string | null> {
-    if (state.currentSessionId) return state.currentSessionId;
-    try {
-      const created = await chatClient.createSession(undefined, signal);
-      state = { ...state, currentSessionId: created.session.id };
-      onSessionResolved?.(created.session.id);
-      return created.session.id;
-    } catch {
-      return null; // chat still works this run, just without persistence
-    }
+  function newChat() {
+    revision++;
+    const old = currentSearch;
+    currentSearch = null;
+    // Detach the follower. Only the explicit Stop action cancels a server job.
+    if (old?.jobId) old.controller.abort();
+    pendingSearch.clear();
+    unansweredTurn = null;
+    pendingSelectedArtistIds = [];
+    state = { ...state, currentSessionId: null, messages: [], pending: null,
+      showRestoreBar: false, restoredFeedback: null, selectedArtistIds: [] };
   }
 
-  // Persistence is best-effort: a failed write must not break the chat, so
-  // errors are swallowed rather than surfaced to the caller.
-  function save(task: (sessionId: string) => Promise<unknown>, signal?: AbortSignal) {
-    saving = saving.then(async () => {
-      const sessionId = await ensureSession(signal);
-      if (sessionId) await task(sessionId);
-    }).catch(() => {});
+  async function resumeSession(sessionId: string, showBar = false) {
+    const expected = revision;
+    const existing = await chatClient.getSession(sessionId);
+    if (!existing || expected !== revision) return false;
+    const messages: ChatMessage[] = existing.messages.map((m, i) => ({
+      id: m.id, role: m.role === "assistant" ? "assistant" : "user", content: m.role === "assistant" && !m.content.trim() && m.recommendations
+        ? buildLocalAssistantFallback(m.recommendations, existing.messages[i - 1]?.content) : m.content,
+      ...(m.recommendations && { recommendations: m.recommendations }),
+    }));
+    const last = messages.at(-1);
+    const prefix = sessionId + ":";
+    unansweredTurn = last?.role === "user" && last.id?.startsWith(prefix) && last.id.endsWith(":user")
+      ? last.id.slice(prefix.length, -":user".length) : null;
+    const index = existing.feedbackEventId ? existing.messages.findIndex((m) => m.eventId === existing.feedbackEventId) : -1;
+    const batch = existing.messages[index];
+    const query = existing.messages[index - 1]?.content;
+    state = { ...state, currentSessionId: existing.session.id, messages,
+      showRestoreBar: showBar && messages.length > 0,
+      restoredFeedback: batch?.eventId && query ? { eventId: batch.eventId, context: {
+        query, mode: batch.mode === "preference-aware" ? "preference-aware" : "fresh",
+        obscurityTarget: batch.obscurityTarget ?? null, bandNames: (batch.recommendations ?? []).map((r) => r.artist),
+      } } : null,
+    };
+    return true;
   }
 
   function showProgress(event: AnswerEvent) {
@@ -123,7 +133,7 @@ export function bootstrapDesktopApp({
    * forgotten once its answer or error was shown, or it was stopped; a
    * connection that did not come back keeps it, since the job runs on.
    */
-  async function runSearch(start: (signal: AbortSignal) => Promise<string>): Promise<RecommendationResponse> {
+  async function runSearch(start: (signal: AbortSignal) => Promise<string>, pending?: Omit<PendingSearch, "jobId">): Promise<RecommendationResponse> {
     const controller = new AbortController();
     const search: CurrentSearch = { jobId: null, controller, follow: null };
     currentSearch = search;
@@ -132,25 +142,27 @@ export function bootstrapDesktopApp({
       search.jobId = await start(controller.signal);
       // Stopped while the job was being started: it exists now, so stop it there too.
       if (controller.signal.aborted) void chatClient.stopSearch(search.jobId).catch(() => {});
-      search.follow = chatClient.followSearch(search.jobId, { signal: controller.signal, onEvent: showProgress });
+      if (currentSearch !== search) throw new DOMException("Chat changed", "AbortError");
+      if (pending && !controller.signal.aborted) pendingSearch.set({ ...pending, jobId: search.jobId });
+      search.follow = chatClient.followSearch(search.jobId, { signal: controller.signal, onEvent: (event) => { if (currentSearch === search) showProgress(event); } });
       const result = await search.follow.result;
+      if (currentSearch !== search) throw new DOMException("Chat changed", "AbortError");
       state = applyAssistantMessage(state, result);
-      const { content } = state.messages[state.messages.length - 1]!;
-      save(async (sessionId) => {
-        await chatClient.appendSessionMessage(sessionId, { role: "assistant", content }, controller.signal);
-        persistedQuestion = null;
-      }, controller.signal);
+      unansweredTurn = null;
       pendingSearch.clear();
       return result;
     } catch (error) {
+      if (currentSearch !== search) throw new DOMException("Chat changed", "AbortError");
       if ((error as Error).name === "AbortError") {
         state = { ...state, messages: (state.messages || []).slice(0, -1) };
       }
       if (!(error instanceof BandsearchHttpError && error.code === "search_disconnected")) pendingSearch.clear();
       throw error;
     } finally {
-      state = { ...state, pending: null };
-      if (currentSearch === search) currentSearch = null;
+      if (currentSearch === search) {
+        currentSearch = null;
+        state = { ...state, pending: null };
+      }
     }
   }
 
@@ -174,32 +186,32 @@ export function bootstrapDesktopApp({
     async startSession(title = "Untitled") {
       const result = await chatClient.createSession(title);
       state = { ...state, currentSessionId: result.session.id };
-      conversationId = result.session.id;
+      revision++;
       return result.session;
     },
     async listSessions() {
       const result = await chatClient.listSessions();
       return result.sessions;
     },
-    /**
-     * Hydrates the conversation from a previously persisted session id (e.g.
-     * one restored from local storage after an app restart). A missing or
-     * unreadable session is not an error — the caller keeps a blank chat and
-     * a fresh session gets created lazily on the next message.
-     */
-    async resumeSession(sessionId: string): Promise<boolean> {
-      const existing = await chatClient.getSession(sessionId).catch(() => null);
-      if (!existing) return false;
-      conversationId = existing.session.id;
-      state = {
-        ...state,
-        currentSessionId: existing.session.id,
-        messages: existing.messages.map((m) => ({
-          role: m.role === "assistant" ? "assistant" : "user",
-          content: m.content,
-        })),
-      };
-      return true;
+    resumeSession,
+    newChat,
+    clearAccountState() { newChat(); state = { ...state, savedBands: [] }; },
+    continueChat() { state = { ...state, showRestoreBar: false }; },
+    async restoreLastChat() {
+      if (state.currentSessionId || currentSearch) return;
+      const expected = revision;
+      const kept = pendingSearch.get();
+      // Pre-upgrade jobs kept their chat id separately on this device.
+      const sessionId = kept ? kept.chatId ?? getChatSessionId() : (await chatClient.listSessions()).sessions[0]?.id;
+      if (!sessionId || expected !== revision) return;
+      const bands = await chatClient.listPreferences();
+      if (expected !== revision) return;
+      state = { ...state, savedBands: bands };
+      await resumeSession(sessionId, !kept);
+      if (expected !== revision) return;
+      if (kept?.turnId && state.messages.some((m) => m.id === `${sessionId}:${kept.turnId}:assistant`)) {
+        pendingSearch.clear();
+      }
     },
     async requestRecommendations(query: string, mode = "fresh", obscurityTarget?: string) {
       const effectiveIds =
@@ -225,28 +237,17 @@ export function bootstrapDesktopApp({
         }
         return [];
       });
-      state = { ...state, messages: [...earlier, { role: "user", content: query }] };
-      conversationId ??= newConversationId();
-      const asked = conversationId;
-      return runSearch(async (signal) => {
-        save(async (sessionId) => {
-          if (persistedQuestion?.sessionId === sessionId && persistedQuestion.query === query) return;
-          await chatClient.appendSessionMessage(sessionId, { role: "user", content: query }, signal);
-          persistedQuestion = { sessionId, query };
-        }, signal);
-        const jobId = await chatClient.startSearch({
-          query,
-          mode,
-          priorityContext,
-          messages: conversationHistory,
-          selectedArtistIds: effectiveIds,
-          obscurityTarget,
-          conversationId: asked,
-          signal,
-        });
-        pendingSearch.set({ jobId, query, mode, ...(obscurityTarget ? { obscurityTarget } : {}) });
-        return jobId;
-      });
+      revision++;
+      const chatId = state.currentSessionId ?? newConversationId();
+      const turnId = earlier !== messages && unansweredTurn ? unansweredTurn : newConversationId();
+      unansweredTurn = turnId;
+      state = { ...state, currentSessionId: chatId, showRestoreBar: false, restoredFeedback: null,
+        messages: [...earlier, { role: "user", content: query }] };
+      onSessionResolved?.(chatId);
+      return runSearch((signal) => chatClient.startSearch({
+        query, mode, priorityContext, messages: conversationHistory, selectedArtistIds: effectiveIds,
+        obscurityTarget, chatId, turnId, signal,
+      }), { chatId, turnId, query, mode, ...(obscurityTarget && { obscurityTarget }) });
     },
     /** Reconnects an active follower, or picks up the saved job and its original question together. */
     resumeSearch() {
@@ -257,6 +258,8 @@ export function bootstrapDesktopApp({
       const kept = pendingSearch.get();
       if (!kept) return null;
       const { jobId, query, mode, obscurityTarget } = kept;
+      unansweredTurn = kept.turnId ?? null;
+      if (kept.chatId) state = { ...state, currentSessionId: kept.chatId };
       const messages = state.messages || [];
       const last = messages[messages.length - 1];
       if (last?.role !== "user" || last.content !== query) {

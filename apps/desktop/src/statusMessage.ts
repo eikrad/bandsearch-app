@@ -34,6 +34,11 @@ export function createStatusMessage({
 
   return {
     get: (): StatusMessage | null => current,
+    clear(): void {
+      if (timer !== null) clearTimeoutImpl(timer);
+      timer = null;
+      current = null;
+    },
     show(status: StatusMessage): void {
       current = status;
       if (timer !== null) clearTimeoutImpl(timer);
