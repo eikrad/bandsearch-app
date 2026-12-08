@@ -66,7 +66,8 @@ export function createChatsShell({
 
   async function load() {
     const current = ++loads;
-    state = { ...state, load: "loading" };
+    // A form left open does not come back with the screen; a save under way stays.
+    state = { ...state, load: "loading", renaming: state.renaming?.saving ? state.renaming : null };
     changed();
     try {
       const chats = await app.listSessions();

@@ -144,6 +144,43 @@ test("renaming a chat deleted on another device says it is gone and refreshes th
   await expect(page.locator(".chats-title")).toHaveText(["Shoegaze with drum machines"]);
 });
 
+test("moving the form to another chat puts the keyboard in that chat's name", async ({ page }) => {
+  await serveChats(page);
+  await page.goto("/");
+  await openChats(page);
+
+  await page.getByRole("button", { name: "Rename the chat “Shoegaze with drum machines”" }).click();
+  await page.getByRole("button", { name: "Rename the chat “Sparse slowcore”" }).click();
+
+  const input = page.getByRole("textbox", { name: "Name of the chat" });
+  await expect(input).toHaveValue("Sparse slowcore");
+  await expect(input).toBeFocused();
+});
+
+test("an Escape that only ends an input method's composition keeps the form open", async ({ page }) => {
+  await serveChats(page);
+  await page.goto("/");
+  await openChats(page);
+
+  await page.getByRole("button", { name: "Rename the chat “Sparse slowcore”" }).click();
+  const input = page.getByRole("textbox", { name: "Name of the chat" });
+  await input.dispatchEvent("keydown", { key: "Escape", isComposing: true });
+
+  await expect(input).toBeVisible();
+});
+
+test("leaving the Chats screen closes the rename form", async ({ page }) => {
+  await serveChats(page);
+  await page.goto("/");
+  await openChats(page);
+
+  await page.getByRole("button", { name: "Rename the chat “Sparse slowcore”" }).click();
+  await page.getByRole("button", { name: "Back to the chat" }).click();
+  await openChats(page);
+
+  await expect(page.getByRole("textbox", { name: "Name of the chat" })).toHaveCount(0);
+});
+
 test("the name is kept on the server, so it is there after a reload and on any device", async ({ page }) => {
   await page.goto("/");
   const token = await page.evaluate((key) => localStorage.getItem(key), AUTH_TOKEN_STORAGE_KEY);

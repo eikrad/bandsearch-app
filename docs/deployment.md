@@ -67,7 +67,10 @@ Apply pending migrations before deploying a new API version to Turso or a
 ledger-managed SQLite database. Migration
 `007_chat_cards.sql` adds storage for recommendation cards on chat messages.
 Migration `008_chat_renamed_at.sql` records which chat names the user chose
-(#374); without it the list of past chats fails on Turso.
+(#374); without it, on `turso` and `turso-sync` alike, the list of past chats
+fails, the last chat is not restored at launch, and renaming fails.
+Nothing runs migrations on Render, which deploys as soon as `main` moves, so run
+them before you merge `staging` into `main`.
 Run the migrations with the following command:
 
 ```bash
