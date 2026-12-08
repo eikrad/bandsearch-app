@@ -560,6 +560,74 @@ test("the job keeps its question and cards in its chat before reporting done", a
   });
 });
 
+test("deleting a chat stops its running search and forgets its finished one", async () => {
+  const held = heldPipeline();
+  await withServer(createApp({ recommendationPipeline: held.pipeline }), async (base) => {
+    const api = client(base);
+    const finished = await api.start({ chatId: "old-chat", query: "slowcore" });
+    held.answer();
+    assert.deepEqual(types((await api.follow(finished)).events), ["done"]);
+    const running = await api.start({ chatId: "old-chat", query: "more slowcore" });
+
+    assert.equal((await api.send("DELETE", "/sessions/old-chat")).status, 204);
+
+    assert.equal(held.listener().signal?.aborted, true);
+    assert.equal((await api.send("GET", `/recommendations/jobs/${running}`)).status, 404);
+    assert.equal((await api.send("GET", `/recommendations/jobs/${finished}`)).status, 404, "the held answer is gone too");
+    assert.equal((await api.send("GET", "/sessions/old-chat")).status, 404);
+  });
+});
+
+test("a search that finishes after its chat was deleted does not bring the chat back", async () => {
+  const held = heldPipeline(false);
+  await withServer(createApp({ recommendationPipeline: held.pipeline }), async (base) => {
+    const api = client(base);
+    await api.start({ chatId: "gone-chat", query: "slowcore" });
+    assert.equal((await api.send("DELETE", "/sessions/gone-chat")).status, 204);
+
+    held.answer();
+    await tick();
+
+    assert.equal((await api.send("GET", "/sessions/gone-chat")).status, 404);
+    assert.deepEqual((await api.send("GET", "/sessions")).data.sessions, []);
+  });
+});
+
+test("deleting a chat leaves other chats' and other users' searches running", async () => {
+  const held = heldPipeline();
+  const storage = createStorage();
+  try {
+    const app = createApp({ storage, recommendationPipeline: held.pipeline, runtimeConfig: { jwtSecret: "search-jobs-route-test-secret" } });
+    await withServer(app, async (base) => {
+      const register = async (email: string) =>
+        client(base, String((await client(base).send("POST", "/auth/register", { email, displayName: email, password: "pw" })).data.token));
+      const ana = await register("ana@example.com");
+      const bo = await register("bo@example.com");
+      const anasOld = await ana.start({ chatId: "ana-old", query: "slowcore" });
+      held.answer();
+      await ana.follow(anasOld);
+      const anasJob = await ana.start({ chatId: "ana-current", query: "sadcore" });
+      await tick();
+      const anasSignal = held.listener().signal;
+      const bosJob = await bo.start({ chatId: "bo-chat", query: "shoegaze" });
+      await tick();
+      const bosSignal = held.listener().signal;
+
+      assert.equal((await bo.send("DELETE", "/sessions/ana-current")).status, 404, "someone else's chat does not exist");
+      assert.equal(anasSignal?.aborted, false);
+      assert.equal((await ana.send("DELETE", "/sessions/ana-old")).status, 204);
+
+      assert.equal(anasSignal?.aborted, false);
+      assert.equal(bosSignal?.aborted, false);
+      assert.equal((await ana.send("GET", `/recommendations/jobs/${anasJob}`)).data.status, "running");
+      assert.equal((await bo.send("GET", `/recommendations/jobs/${bosJob}`)).data.status, "running");
+      assert.equal((await ana.send("GET", "/sessions/ana-current")).status, 200);
+    });
+  } finally {
+    await storage.close();
+  }
+});
+
 test("restarting a delivered turn replays its saved answer and legacy jobs leave chats alone", async () => {
   let calls = 0;
   await withServer(createApp({ recommendationPipeline: { recommend: async () => ({

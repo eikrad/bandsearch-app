@@ -19,7 +19,7 @@ import type { InviteService } from "../auth/inviteService.js";
 import type { ChatSessionRepository } from "../sessions/chatSessionRepository.js";
 import type { Invite } from "../auth/inviteRepository.js";
 import { createSearchJobs, type SearchJobsOptions } from "../searchJobs/searchJobs.js";
-import { describeRecommendationFailure, registerRecommendationRoutes } from "./recommendationRoutes.js";
+import { describeRecommendationFailure, ownerOf, registerRecommendationRoutes } from "./recommendationRoutes.js";
 
 // Augment Express Request to carry the authenticated user id set by authMiddleware.
 // eslint-disable-next-line @typescript-eslint/no-namespace
@@ -266,11 +266,21 @@ export function registerBandsearchRoutes(app: Express, ctx: BandsearchRouteConte
     });
   });
 
+  // The user's past chats (#373): only chats someone wrote in, newest first.
   app.get("/sessions", async (req, res) => {
     const sessions = await resolvedChatSessionRepository.listSessions(req.userId);
-    return res.status(200).json({
-      sessions: sessions.map((s) => ({ id: s.id, title: s.title, updatedAt: s.updated_at || s.updatedAt })),
-    });
+    return res.status(200).json({ sessions });
+  });
+
+  // Deletes the chat and its messages for good, and stops its search: a
+  // running one, and a finished one still held for collection, which holds
+  // its answer. A search that ends later finds no chat to write into.
+  app.delete("/sessions/:id", async (req, res) => {
+    if (!await resolvedChatSessionRepository.deleteSession(req.params.id, req.userId)) {
+      return sendError(res, 404, "not_found", "session not found");
+    }
+    searchJobs.forgetChat(ownerOf(req), req.params.id);
+    return res.status(204).end();
   });
 
   app.get("/sessions/:id", async (req, res) => {

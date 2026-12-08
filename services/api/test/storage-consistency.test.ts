@@ -17,7 +17,10 @@ const jwtSecret = "storage-consistency-test-secret";
 
 async function withApp(
   app: ReturnType<typeof createApp>,
-  run: (request: (method: string, route: string, body?: unknown, token?: string) => Promise<Record<string, unknown>>) => Promise<void>,
+  run: (
+    request: (method: string, route: string, body?: unknown, token?: string) => Promise<Record<string, unknown>>,
+    statusOf: (method: string, route: string, token?: string) => Promise<number>,
+  ) => Promise<void>,
 ) {
   const server = app.listen(0);
   await new Promise<void>((resolve) => server.once("listening", resolve));
@@ -34,6 +37,13 @@ async function withApp(
       assert.ok(response.ok, `${method} ${route}: ${response.status} ${JSON.stringify(result)}`);
       assertRecord(result);
       return result;
+    }, async (method, route, token) => {
+      const response = await fetch(`http://127.0.0.1:${address.port}${route}`, {
+        method,
+        headers: token ? { authorization: `Bearer ${token}` } : {},
+      });
+      await response.arrayBuffer();
+      return response.status;
     });
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
@@ -139,30 +149,107 @@ async function exerciseAccountLifecycle(storage: StorageRepositories) {
   });
 }
 
+/** Past chats (#373): the list a user picks from, and deleting one for good. */
+async function exerciseChatHistory(storage: StorageRepositories) {
+  const chats = storage.chatSessionRepository;
+  const app = createApp({ storage, runtimeConfig: { jwtSecret } });
+  await withApp(app, async (request, statusOf) => {
+    const account = await request("POST", "/auth/register", { email: "one@example.com", displayName: "One", password: "pw" });
+    const other = await request("POST", "/auth/register", { email: "two@example.com", displayName: "Two", password: "pw" });
+    const token = String(account.token);
+    const otherToken = String(other.token);
+    assertRecord(account.user);
+    assertRecord(other.user);
+    const userId = String(account.user.id);
+    const otherUserId = String(other.user.id);
+    const listedChats = async (as: string) => {
+      const listed = await request("GET", "/sessions", undefined, as);
+      assertArray(listed.sessions);
+      return listed.sessions.map((s) => { assertRecord(s); return [s.id, s.title]; });
+    };
+
+    // An older client: an "Untitled" chat created empty, then filled through the message route.
+    const legacy = await request("POST", "/sessions", {}, token);
+    assertRecord(legacy.session);
+    const legacyId = String(legacy.session.id);
+    const longQuestion = "Bands that sound like a rainy Sunday in a small harbour town, slow and sparse, please";
+    await request("POST", `/sessions/${legacyId}/messages`, { role: "user", content: longQuestion }, token);
+    await request("POST", `/sessions/${legacyId}/messages`, { role: "assistant", content: "Try Low." }, token);
+    // Chats nobody ever wrote in stay out of the list.
+    await request("POST", "/sessions", {}, token);
+    await request("POST", "/sessions", { title: "Named but empty" }, token);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    // A current client: the chat is created by its first question.
+    const question = { chatId: "chat-current", turnId: "t1", query: "more slowcore", userId };
+    assert.ok(await chats.writeTurn(question));
+    assert.ok(await chats.writeTurn(question, { content: "Try Bedhead", batch: { recommendations: [], mode: "fresh" } }));
+    assert.ok(await chats.writeTurn({ chatId: "chat-other", turnId: "t1", query: "shoegaze", userId: otherUserId }));
+
+    assert.deepEqual(await listedChats(token), [
+      ["chat-current", "more slowcore"],
+      [legacyId, "Bands that sound like a rainy Sunday in a small harbour…"],
+    ], "newest first, no empty chats, a legacy chat named from its first question");
+
+    // Someone else's chat, or one that does not exist, is not found and stays as it was.
+    assert.equal(await statusOf("DELETE", "/sessions/chat-other", token), 404);
+    assert.equal(await statusOf("DELETE", "/sessions/no-such-chat", token), 404);
+    assert.deepEqual(await listedChats(otherToken), [["chat-other", "shoegaze"]]);
+    assert.equal((await chats.getMessages("chat-other")).length, 1);
+
+    assert.equal(await statusOf("DELETE", "/sessions/chat-current", token), 204);
+    assert.equal(await statusOf("GET", "/sessions/chat-current", token), 404);
+    assert.deepEqual(await chats.getMessages("chat-current"), [], "its messages are gone with it");
+    assert.equal(await statusOf("DELETE", "/sessions/chat-current", token), 404, "deleted means gone");
+    assert.equal(await statusOf("DELETE", `/sessions/${legacyId}`, token), 204, "a legacy chat deletes the same way");
+    assert.deepEqual(await listedChats(token), []);
+
+    // An answer that arrives after the delete does not bring the chat back.
+    assert.equal(await chats.writeTurn(question, { content: "Late", batch: { recommendations: [], mode: "fresh" } }), false);
+    assert.deepEqual(await listedChats(token), []);
+    assert.equal(await statusOf("GET", "/sessions/chat-current", token), 404);
+    assert.deepEqual(await listedChats(otherToken), [["chat-other", "shoegaze"]]);
+  });
+}
+
 for (const backend of ["sqlite", "turso", "turso-sync"] as const) {
   test(`${backend} accounts export and erase the bands and chat history they actually use`, async (context) => withStorageDirectory(context.name, __filename, async (directory) => {
-    const databasePath = path.join(directory, "account.db");
-    // Cloud and replica schemas are normally installed by the operator. Exercise
-    // the real adapters locally with every migration, without cloud access.
-    if (backend === "turso") {
-      const client = createClient({ url: `file:${databasePath}` });
-      try { await applyMigrations(client); } finally { client.close(); }
-    } else if (backend === "turso-sync") {
-      const repositories = await createTursoSyncRepositories({ tursoSyncPath: databasePath });
-      try { await applyMigrations(repositories.client); } finally { await repositories.client.close(); }
-    }
-    const storage = await openStorage({
-      preferenceStore: backend,
-      databasePath,
-      tursoDatabaseUrl: backend === "turso" ? `file:${databasePath}` : undefined,
-      tursoSyncPath: databasePath,
-    });
+    const storage = await openBackend(backend, directory);
     try {
       await exerciseAccountLifecycle(storage);
     } finally {
       await storage.close();
     }
   }));
+}
+
+for (const backend of ["memory", "sqlite", "turso", "turso-sync"] as const) {
+  test(`${backend} lists a user's past chats and deletes one for good`, async (context) => withStorageDirectory(context.name, __filename, async (directory) => {
+    const storage = await openBackend(backend, directory);
+    try {
+      await exerciseChatHistory(storage);
+    } finally {
+      await storage.close();
+    }
+  }));
+}
+
+async function openBackend(backend: "memory" | "sqlite" | "turso" | "turso-sync", directory: string) {
+  const databasePath = path.join(directory, "account.db");
+  // Cloud and replica schemas are normally installed by the operator. Exercise
+  // the real adapters locally with every migration, without cloud access.
+  if (backend === "turso") {
+    const client = createClient({ url: `file:${databasePath}` });
+    try { await applyMigrations(client); } finally { client.close(); }
+  } else if (backend === "turso-sync") {
+    const repositories = await createTursoSyncRepositories({ tursoSyncPath: databasePath });
+    try { await applyMigrations(repositories.client); } finally { await repositories.client.close(); }
+  }
+  return openStorage({
+    preferenceStore: backend,
+    databasePath,
+    tursoDatabaseUrl: backend === "turso" ? `file:${databasePath}` : undefined,
+    tursoSyncPath: databasePath,
+  });
 }
 
 for (const override of ["userRepository", "chatSessionRepository"] as const) {
@@ -219,7 +306,8 @@ test("memory storage keeps accounts, invitations and sessions ephemeral even wit
   try {
     const user = await storage.userRepository.create({ email: "one@example.com", displayName: "One", passwordHash: "hash", recoveryCodeHash: "hash" });
     await storage.inviteRepository.create({ email: "two@example.com", codeHash: "invite", expiresAt: "2999-01-01" });
-    await storage.chatSessionRepository.createSession({ title: "Slowcore" }, user.id);
+    const session = await storage.chatSessionRepository.createSession({ title: "Slowcore" }, user.id);
+    await storage.chatSessionRepository.addMessage(String(session.id), { role: "user", content: "bands like Codeine" });
     assert.equal(await storage.userRepository.countUsers(), 1);
     assert.equal((await storage.inviteRepository.list()).length, 1);
     assert.equal((await storage.chatSessionRepository.listSessions(user.id)).length, 1);

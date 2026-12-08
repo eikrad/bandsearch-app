@@ -68,6 +68,54 @@ export function turnResult(row?: Record<string, unknown>) {
   return { assistantReply: String(row.content), recommendations: batch.recommendations, meta: batch.meta ?? {} };
 }
 
+/** The title of a chat made before chats were named from their first question. */
+export const UNTITLED = "Untitled";
+
+/** A chat in the user's list of past chats. */
+export type ListedChat = { id: string; title: string; updatedAt: string };
+
+/**
+ * The user's chats someone wrote in, newest first, each with its first
+ * question. Chats an older client created and never wrote in are left out.
+ */
+export function listChatsStatement(userId: string) {
+  return {
+    sql: `SELECT s.id, s.title, s.updated_at,
+            (SELECT m.content FROM chat_messages m WHERE m.session_id = s.id AND m.role = 'user'
+             ORDER BY m.created_at ASC, m.rowid ASC LIMIT 1) AS first_question
+          FROM chat_sessions s
+          WHERE s.user_id = ? AND EXISTS (SELECT 1 FROM chat_messages m WHERE m.session_id = s.id)
+          ORDER BY s.updated_at DESC, s.rowid DESC`,
+    args: [userId],
+  };
+}
+
+/** A chat still called "Untitled" is listed under its first question, named as a new chat would be. */
+export function listedChat(row: Record<string, unknown>): ListedChat {
+  const title = String(row.title ?? "");
+  const firstQuestion = typeof row.first_question === "string" ? titleFromQuestion(row.first_question) : "";
+  const untitled = title.trim() === "" || title === UNTITLED;
+  return {
+    id: String(row.id),
+    title: untitled ? firstQuestion || UNTITLED : title,
+    updatedAt: String(row.updated_at ?? row.updatedAt),
+  };
+}
+
+/**
+ * Deletes the owner's chat and its messages in one transaction. The last
+ * statement deletes the chat, so its change count says whether there was one.
+ */
+export function deleteChatStatements(chatId: string, userId: string) {
+  return [
+    {
+      sql: "DELETE FROM chat_messages WHERE session_id IN (SELECT id FROM chat_sessions WHERE id = ? AND user_id = ?)",
+      args: [chatId, userId],
+    },
+    { sql: "DELETE FROM chat_sessions WHERE id = ? AND user_id = ?", args: [chatId, userId] },
+  ];
+}
+
 /** The account export and the chat endpoint expose the same stored message. */
 export function storedMessage(row: Record<string, unknown>) {
   const batch: StoredBatch | null = typeof row.batch_json === "string" ? JSON.parse(row.batch_json) : null;

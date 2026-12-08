@@ -312,6 +312,40 @@ test("forgetting a user stops and drops their jobs", async () => {
   assert.equal(jobs.get(kept, "bo")?.status, "running");
 });
 
+test("forgetting a chat stops its running search and drops its finished ones; other chats and users keep theirs", async () => {
+  const { jobs } = jobsWithClock();
+  const answered = controllableWork();
+  const answeredId = jobs.start("ana", answered.work, "chat-1");
+  await answered.finish({ recommendations: [{ artist: "Fen" }] });
+  const otherChat = controllableWork();
+  const otherChatId = jobs.start("ana", otherChat.work, "chat-2");
+  await otherChat.finish({ recommendations: [] });
+  const running = controllableWork();
+  const runningId = jobs.start("ana", running.work, "chat-1");
+  const someoneElse = controllableWork();
+  const someoneElseId = jobs.start("bo", someoneElse.work, "chat-1");
+
+  jobs.forgetChat("ana", "chat-1");
+
+  assert.equal(running.signal().aborted, true);
+  assert.equal(jobs.get(runningId, "ana"), undefined);
+  assert.equal(jobs.get(answeredId, "ana"), undefined, "the held answer is dropped too");
+  assert.equal(jobs.get(otherChatId, "ana")?.status, "done");
+  assert.equal(someoneElse.signal().aborted, false);
+  assert.equal(jobs.get(someoneElseId, "bo")?.status, "running");
+});
+
+test("a job started without a chat is not forgotten with one", async () => {
+  const { jobs } = jobsWithClock();
+  const run = controllableWork();
+  const id = jobs.start("ana", run.work);
+
+  jobs.forgetChat("ana", "chat-1");
+
+  assert.equal(run.signal().aborted, false);
+  assert.equal(jobs.get(id, "ana")?.status, "running");
+});
+
 
 test("a full store refuses another owner before starting work but allows replacement", () => {
   const { jobs } = jobsWithClock({ maxJobs: 1 });

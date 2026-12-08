@@ -82,7 +82,15 @@ type ScopedSessionRepository = {
   createSession(input: { title?: string }, userId?: string): Promise<{ id: string }>;
   listSessions(userId?: string): Promise<unknown[]>;
   getSession(id: string, userId?: string): Promise<unknown>;
+  addMessage(id: string, message: { role: string; content: string }): Promise<unknown>;
 };
+
+/** Only chats someone wrote in are listed (#373). */
+async function startChat(repo: ScopedSessionRepository, title: string, userId: string) {
+  const session = await repo.createSession({ title }, userId);
+  await repo.addMessage(session.id, { role: "user", content: "slowcore" });
+  return session;
+}
 
 const sessionRepoFactories: Array<[string, () => ScopedSessionRepository]> = [
   ["in-memory sessions", memSessionRepo],
@@ -92,7 +100,7 @@ const sessionRepoFactories: Array<[string, () => ScopedSessionRepository]> = [
 for (const [label, makeRepo] of sessionRepoFactories) {
   test(`${label}: user A's sessions not visible to user B`, async () => {
     const repo = makeRepo();
-    await repo.createSession({ title: "Session A" }, USER_A);
+    await startChat(repo, "Session A", USER_A);
     assert.equal((await repo.listSessions(USER_B)).length, 0);
   });
 
@@ -104,8 +112,8 @@ for (const [label, makeRepo] of sessionRepoFactories) {
 
   test(`${label}: listSessions returns only own sessions`, async () => {
     const repo = makeRepo();
-    await repo.createSession({ title: "A" }, USER_A);
-    await repo.createSession({ title: "B" }, USER_B);
+    await startChat(repo, "A", USER_A);
+    await startChat(repo, "B", USER_B);
     assert.equal((await repo.listSessions(USER_A)).length, 1);
     assert.equal((await repo.listSessions(USER_B)).length, 1);
   });

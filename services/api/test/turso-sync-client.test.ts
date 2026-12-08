@@ -86,6 +86,41 @@ test("batch runs every statement in order and returns one result each", async ()
   });
 });
 
+test("a batch is one transaction: when a statement fails, none of it lands", async () => {
+  await withTempDir(async (dir) => {
+    const client = await localClient(dir);
+    await client.execute({ sql: "INSERT INTO bands VALUES (?, ?, ?)", args: ["b1", "Codeine", 5] });
+
+    await assert.rejects(client.batch([
+      { sql: "DELETE FROM bands WHERE id = ?", args: ["b1"] },
+      { sql: "INSERT INTO no_such_table VALUES (1)" },
+    ], "write"));
+
+    const after = await client.execute("SELECT name FROM bands");
+    assert.deepEqual(after.rows.map((row) => row.name), ["Codeine"]);
+    await client.execute({ sql: "INSERT INTO bands VALUES (?, ?, ?)", args: ["b2", "Low", 4] });
+    assert.equal((await client.execute("SELECT name FROM bands")).rows.length, 2, "the client keeps working after a rollback");
+    await client.close();
+  });
+});
+
+test("a statement sent while a batch runs does not join its transaction", async () => {
+  await withTempDir(async (dir) => {
+    const client = await localClient(dir);
+
+    const failing = client.batch([
+      { sql: "INSERT INTO bands VALUES (?, ?, ?)", args: ["b1", "Codeine", 5] },
+      { sql: "INSERT INTO no_such_table VALUES (1)" },
+    ], "write");
+    const alongside = client.execute({ sql: "INSERT INTO bands VALUES (?, ?, ?)", args: ["b2", "Low", 4] });
+    await assert.rejects(failing);
+    await alongside;
+
+    assert.deepEqual((await client.execute("SELECT name FROM bands")).rows.map((row) => row.name), ["Low"]);
+    await client.close();
+  });
+});
+
 // --- sync policy -----------------------------------------------------------
 
 function fakeSyncDatabase() {
