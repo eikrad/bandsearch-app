@@ -13,6 +13,7 @@
 import { CONVERSATION_MEMORY_HOURS, FEEDBACK_RETENTION_DAYS, SEARCH_JOB_KEEP_MINUTES } from "../../../../shared/schemas/src/contracts.js";
 
 import english from "../i18n/locales/en.json";
+import { CHAT_DELETION_UNDO_MS } from "../chatDeletions.js";
 
 export const LAST_UPDATED = "2026-12-08";
 
@@ -43,7 +44,7 @@ export const PRIVACY_POLICY: PolicySection[] = [
       "Your feedback on recommendations: when you react to a batch of recommendations (Spot on, Too mainstream, Wrong direction), your verdict is stored with your account, together with the search text, the settings you chose and the artists that were shown. Whoever operates the deployment reads it to improve recommendations.",
       "Pipeline telemetry: anonymous records of how a search performed, used to measure and improve recommendation quality. These carry no account identifier and cannot be traced back to you.",
       "On the desktop app, your API keys and login token are stored locally in your operating system's config directory, never on a server.",
-      "While you wait for an answer, the app keeps the question of a search it is still waiting for on your device, so it can pick the search up again if the system closes the app. It is removed once the answer or an error was shown, or you stopped the search.",
+      "While you wait for an answer, the app keeps the question of a search it is still waiting for on your device, with the chat it belongs to, so it can pick the search up again if the system closes the app or when you open that chat again. It is removed once the answer or an error was shown, you stopped the search, its chat was deleted or you signed out. At most 20 are kept; the oldest go first.",
     ],
   },
   {
@@ -80,7 +81,9 @@ export const PRIVACY_POLICY: PolicySection[] = [
       `Feedback on recommendations is deleted after ${FEEDBACK_RETENTION_DAYS} days, or earlier when you delete your account.`,
       `The bands a conversation found stay in the server's memory for up to ${CONVERSATION_MEMORY_HOURS} hours, so a follow-up can be answered without another search. They are not written to a database, and are gone earlier when you delete your account.`,
       `A search runs on the server even while the app is closed. Its answer waits in the server's memory for up to ${SEARCH_JOB_KEEP_MINUTES} minutes after it finished, for your app to collect it. It is never written to a database, and is gone earlier when you delete your account or the server restarts.`,
-      "Your account, taste profile and conversations are kept for as long as your account exists. When you delete your account, all of it is deleted with it, immediately and permanently.",
+      "Your account and taste profile are kept for as long as your account exists, and each conversation until you delete it or your account.",
+      `You can delete a single chat from the Chats list. Its messages and recommendation cards are deleted from the server permanently ${CHAT_DELETION_UNDO_MS / 1000} seconds later, the time you have to undo it, and its search is stopped; if the app is closed before then, the chat is kept. Deleting a chat does not reach what is kept apart from it: feedback you gave on its recommendations keeps its search text and the artists shown until it is deleted after ${FEEDBACK_RETENTION_DAYS} days or with your account, and the bands the conversation found and pipeline telemetry go on the schedules above.`,
+      "When you delete your account, all of it is deleted with it, immediately and permanently.",
     ],
   },
   {

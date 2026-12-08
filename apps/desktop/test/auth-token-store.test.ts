@@ -137,10 +137,10 @@ test("clearing authentication forgets the previous account's pending search", ()
   withLocalStorage(impl, () => {
     setAuthToken("account-a");
     const pending = createPendingSearchStore();
-    pending.set({ jobId: "private-job", query: "private question", mode: "fresh" });
+    pending.add({ jobId: "private-job", query: "private question", mode: "fresh" });
     clearAuthToken();
     setAuthToken("account-b");
-    assert.equal(pending.get(), null);
+    assert.deepEqual(pending.all(), []);
   });
 });
 
@@ -151,14 +151,14 @@ test("an invalid-token response clears the prior account's pending search", asyn
   try {
     const pending = createPendingSearchStore();
     setAuthToken("expired");
-    pending.set({ jobId: "private-job", query: "private question", mode: "fresh" });
+    pending.add({ jobId: "private-job", query: "private question", mode: "fresh" });
     const fetchWithAuth = createAuthAwareFetch(async () => Response.json({
       error: { code: "unauthorized", message: "invalid token" },
     }, { status: 401 }), clearAuthToken);
     const response = await fetchWithAuth("http://api.test/preferences");
     assert.equal(response.status, 401);
     assert.equal(getAuthToken(), null);
-    assert.equal(pending.get(), null);
+    assert.deepEqual(pending.all(), []);
   } finally {
     if (original) Object.defineProperty(globalThis, "localStorage", original);
     else Reflect.deleteProperty(globalThis, "localStorage");

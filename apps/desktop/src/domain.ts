@@ -60,7 +60,12 @@ export type ChatSession = {
   id: string;
   title: string;
   createdAt?: string;
+  /** When the chat last changed; the list of past chats is ordered by it (#373). */
+  updatedAt?: string;
 };
+
+/** How opening a past chat went (#373): it is on screen, the server no longer has it, or a later choice overtook it. */
+export type OpenChatResult = "opened" | "missing" | "overtaken";
 
 /** A message as it sits in the app's chat state. */
 export type ChatStateMessage = {

@@ -70,3 +70,16 @@ test("the privacy policy says how long a finished search waits on the server and
   assert.match(text, new RegExp(`answer waits in the server's memory for up to ${SEARCH_JOB_KEEP_MINUTES} minutes`));
   assert.match(text, /keeps the question of a search it is still waiting for/);
 });
+
+test("the privacy policy says what deleting a single chat removes, and what it leaves until its own end (#373)", () => {
+  const text = PRIVACY_POLICY.flatMap((s) => s.paragraphs).join("\n");
+  assert.doesNotMatch(text, /conversations are kept for as long as your account exists/, "a chat can now go before the account");
+  assert.match(text, /each conversation until you delete it or your account/);
+  assert.match(text, /delete a single chat from the Chats list/);
+  assert.match(text, /permanently 8 seconds later, the time you have to undo it/);
+  assert.match(text, /if the app is closed before then, the chat is kept/);
+  // The feedback row is not part of the chat: its query text outlives the chat.
+  assert.match(text, /feedback you gave on its recommendations keeps its search text and the artists shown until it is deleted after 90 days or with your account/);
+  assert.match(text, /with the chat it belongs to/);
+  assert.match(text, /its chat was deleted or you signed out/);
+});

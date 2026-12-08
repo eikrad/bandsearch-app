@@ -235,3 +235,38 @@ input {
 @media (max-width: 767px) {
   .chat-session-action { min-height: 44px; min-width: 44px; }
 }
+
+/* Chats: the list of past chats (#373). Every control is 44 px tall at any width. */
+.bandsearch-chats-view {
+  max-width: 760px; margin: 0 auto; padding: 32px; min-height: 100vh;
+  background: #0d0f14; color: #f0f4f8;
+}
+.chats-header { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; }
+.chats-heading { font-size: 15px; font-weight: 700; }
+.chats-back, .chats-delete, .chats-undo-btn, .chats-retry {
+  min-height: 44px; min-width: 44px; color: #c8d4e8; background: #161e2e;
+  border: 1px solid #243044; border-radius: 6px; font-size: 13px;
+}
+.chats-back { font-size: 18px; padding: 0; }
+.chats-delete { font-size: 16px; padding: 0; flex-shrink: 0; }
+.chats-undo-btn, .chats-retry { padding: 0 14px; }
+.chats-list, .chats-undo { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.chats-undo { margin-bottom: 16px; }
+.chats-item { display: flex; gap: 8px; align-items: stretch; }
+.chats-open {
+  flex: 1; min-width: 0; min-height: 44px; display: flex; flex-direction: column; align-items: flex-start;
+  gap: 2px; padding: 10px 12px; text-align: left; background: #111827; color: #f0f4f8;
+  border: 1px solid #1e2a3a; border-radius: 8px;
+}
+.chats-title { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.chats-date { font-size: 13px; color: #8896a8; }
+.chats-undo-row {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 6px 6px 6px 12px; border: 1px solid #1e2a3a; border-radius: 8px; background: #111827;
+}
+.chats-undo-text { font-size: 13px; color: #8896a8; overflow-wrap: anywhere; min-width: 0; flex: 1; }
+.chats-message { font-size: 14px; color: #8896a8; display: grid; gap: 12px; justify-items: start; }
+.chats-open:disabled, .chats-delete:disabled { opacity: 0.45; cursor: not-allowed; }
+@media (max-width: 767px) {
+  .bandsearch-chats-view { padding: 20px 16px; }
+}

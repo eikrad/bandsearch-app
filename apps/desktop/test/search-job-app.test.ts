@@ -20,13 +20,13 @@ const answer = (artist = "Fen") => ({
 });
 
 function memoryPendingSearch(initial: PendingSearch | null = null): PendingSearchStore & { current(): PendingSearch | null } {
-  let stored = initial;
-  return {
-    get: () => stored,
-    set: (search) => { stored = search; },
-    clear: () => { stored = null; },
-    current: () => stored,
-  };
+  let raw: string | null = initial ? JSON.stringify([initial]) : null;
+  const store = createPendingSearchStore(() => ({
+    getItem: () => raw,
+    setItem: (_key, value) => { raw = value; },
+    removeItem: () => { raw = null; },
+  }));
+  return { ...store, current: () => store.all()[0] ?? null };
 }
 
 type Follow = (jobId: string, attempt: number, signal: AbortSignal | null | undefined, url: string) => Response | Promise<Response>;
@@ -129,10 +129,10 @@ test("recovery follows the same saved job whose question it displays", async () 
   const { shell } = appWithJobServer({
     pendingSearch: {
       ...saved,
-      get() {
-        const job = saved.get();
+      all() {
+        const jobs = saved.all();
         saved.clear(); // Another window clears the saved id after this read.
-        return job;
+        return jobs;
       },
     },
     follow: (job) => job === "job-7" ? sseResponse([frame(answer(), 1)]) : jobNotFound(),
@@ -315,11 +315,11 @@ test("a stored search that is not one is ignored", () => {
     setItem: (key, value) => { values[key] = value; },
     removeItem: (key) => { delete values[key]; },
   }));
-  assert.equal(store.get(), null);
-  store.set({ jobId: "job-1", query: "slowcore", mode: "fresh" });
-  assert.deepEqual(store.get(), { jobId: "job-1", query: "slowcore", mode: "fresh" });
+  assert.deepEqual(store.all(), []);
+  store.add({ jobId: "job-1", query: "slowcore", mode: "fresh" });
+  assert.deepEqual(store.all(), [{ jobId: "job-1", query: "slowcore", mode: "fresh" }]);
   store.clear();
-  assert.equal(store.get(), null);
+  assert.deepEqual(store.all(), []);
 });
 
 for (const lateResponse of [false, true]) {

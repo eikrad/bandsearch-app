@@ -11,7 +11,10 @@ import { RegisterView, type RegisterViewProps } from "./RegisterView.js";
 import { ResetPasswordView } from "./ResetPasswordView.js";
 import { UpdateBanner, type UpdateBannerViewProps } from "./UpdateBanner.js";
 import { ConnectingView } from "./ConnectingView.js";
-import type { UpdateBannerHandlers, ConnectingHandlers, ConnectingViewProps } from "./viewTypes.js";
+import { ChatsView } from "./ChatsView.js";
+import type { UpdateBannerHandlers, ConnectingHandlers, ConnectingViewProps, ChatsViewProps } from "./viewTypes.js";
+import type { OpenChatResult } from "../domain.js";
+import type { StatusMessage } from "../statusMessage.js";
 import { openExternalLink } from "../openExternalLink.js";
 import { downloadJson } from "./downloadJson.js";
 import type { Route } from "../createHashRouter.js";
@@ -30,9 +33,11 @@ export type MountShell = {
   ): Promise<unknown> | unknown;
   cancelSearch?(): void;
   retryLastSearch?(): Promise<unknown> | void;
-  /** Picks up a search kept from before the app was stopped (ADR 0006). */
   newChat?(): void;
+  /** Shows a past chat (#373). */
+  openChat?(chatId: string): Promise<OpenChatResult>;
   continueChat?(): void;
+  /** Picks up a search kept from before the app was stopped (ADR 0006). */
   resumeSearch?(): Promise<unknown>;
   updateObscurityTarget?(target: string | undefined): unknown;
   submitFeedback?(feedbackType: string): Promise<unknown>;
@@ -69,6 +74,17 @@ type MountSavedShell = {
   subscribe?(listener: () => void): unknown;
 } | null;
 
+/** The Chats screen (#373); see createChatsShell. */
+type MountChatsShell = {
+  getViewProps(): ChatsViewProps;
+  getDeletionStatus?(): StatusMessage | null;
+  subscribe?(listener: () => void): unknown;
+  load(): Promise<unknown>;
+  openChat(id: string, open: (id: string) => Promise<OpenChatResult>): Promise<boolean>;
+  deleteChat(id: string): boolean;
+  undoDelete(id: string): void;
+} | null;
+
 function defaultContainerResolver(): HTMLElement {
   const browserDocument = globalThis.document as Document | undefined;
   const root = browserDocument?.getElementById("root");
@@ -80,6 +96,7 @@ export interface DesktopReactMountOptions {
   shell: MountShell;
   router?: MountRouter | null;
   savedArtistsShell?: MountSavedShell | null;
+  chatsShell?: MountChatsShell;
   getSettingsViewProps?: () => unknown;
   saveLlmApiKey?: (apiKey: string) => Promise<void>;
   saveBraveApiKey?: (apiKey: string) => Promise<void>;
@@ -111,6 +128,7 @@ export function createDesktopReactMount({
   shell,
   router = null,
   savedArtistsShell = null,
+  chatsShell = null,
   getSettingsViewProps = () => ({
     headerTitle: "Settings",
     headerSubtitle: "",
@@ -144,6 +162,8 @@ export function createDesktopReactMount({
 
   // Whether the saved screen has fetched since the route was last entered.
   let savedArtistsLoaded = false;
+  // The same for the Chats screen, which paints its loading state first.
+  let chatsLoaded = false;
   // Set by showUpdateBanner; null means no banner is showing.
   let updateBannerViewProps: UpdateBannerViewProps | null = null;
   // The last routed element, so the banner can be toggled on top of it without
@@ -177,11 +197,12 @@ export function createDesktopReactMount({
   // Which shell's view was last painted. A change a shell reports on its own
   // repaints only that shell's screen: re-rendering settings, for one, would
   // repeat its IPC just to clear a message nobody can see.
-  let shellOnScreen: "chat" | "saved" | null = null;
+  let shellOnScreen: "chat" | "saved" | "chats" | null = null;
 
   async function renderCurrent() {
     const route = router ? router.getRoute() : "home";
     if (route !== "saved") savedArtistsLoaded = false;
+    if (route !== "chats") chatsLoaded = false;
     shellOnScreen = null;
 
     if (route === "login") {
@@ -239,6 +260,19 @@ export function createDesktopReactMount({
       return viewProps;
     }
 
+    if (route === "chats" && chatsShell) {
+      // Loaded on every entry, as the list changes on other devices; the
+      // screen shows its loading state meanwhile and repaints when it arrives.
+      if (!chatsLoaded) {
+        chatsLoaded = true;
+        void chatsShell.load();
+      }
+      const viewProps = chatsShell.getViewProps();
+      shellOnScreen = "chats";
+      renderRoot(React.createElement(ChatsView as unknown as ViewComponentLike, { viewProps, handlers: chatsHandlers }));
+      return viewProps;
+    }
+
     if (route === "privacy") {
       renderRoot(
         React.createElement(PrivacyPolicyView as unknown as ViewComponentLike, {
@@ -264,7 +298,11 @@ export function createDesktopReactMount({
       return viewProps;
     }
 
-    const viewProps = shell.getViewProps();
+    const chatProps = shell.getViewProps() as Record<string, unknown>;
+    // A chat deletion that failed after the user left the Chats screen is
+    // reported here, until the shared status slot (#156) does it everywhere.
+    const deletionStatus = chatsShell?.getDeletionStatus?.();
+    const viewProps = !chatProps.actionStatus && deletionStatus ? { ...chatProps, actionStatus: deletionStatus } : chatProps;
     shellOnScreen = "chat";
     renderRoot(React.createElement(ChatAppView as unknown as ViewComponentLike, { viewProps, handlers }));
     return viewProps;
@@ -275,6 +313,9 @@ export function createDesktopReactMount({
   });
   savedArtistsShell?.subscribe?.(() => {
     if (shellOnScreen === "saved") void renderCurrent();
+  });
+  chatsShell?.subscribe?.(() => {
+    if (shellOnScreen === "chats" || shellOnScreen === "chat") void renderCurrent();
   });
 
   const handlers = {
@@ -377,6 +418,8 @@ export function createDesktopReactMount({
     onNavigateSettings: async () => {
       return go("settings");
     },
+    // Absent without a Chats screen, so the view does not render a button that goes nowhere.
+    onNavigateChats: chatsShell ? async () => go("chats") : undefined,
     onSaveTursoConfig: async (url: string, token: string) => {
       await saveTursoConfig(url, token);
       return renderCurrent();
@@ -442,6 +485,28 @@ export function createDesktopReactMount({
 
   // Outcome of the last export or deletion, shown in the privacy card.
   let accountStatus: { type: "success" | "error"; message: string } | null = null;
+
+  const chatsHandlers = {
+    onBack: () => enterApp(),
+    onOpen: async (id: string) => {
+      const opened = await chatsShell?.openChat(id, (chatId) => shell.openChat?.(chatId) ?? Promise.resolve("missing"));
+      return opened ? enterApp() : render();
+    },
+    onDelete: (id: string) => {
+      // The open chat makes way for an empty one at once; undo brings the
+      // deleted chat back to the list, not onto the screen.
+      if (chatsShell?.deleteChat(id)) shell.newChat?.();
+      return render();
+    },
+    onUndo: (id: string) => {
+      chatsShell?.undoDelete(id);
+      return render();
+    },
+    onRetry: async () => {
+      await chatsShell?.load();
+      return render();
+    },
+  };
 
   const privacyHandlers = {
     onBack: async () => {

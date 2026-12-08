@@ -493,9 +493,13 @@ Gate: #144 before the beta ships.
 - [ ] #154 — Chat screen: layout B (#334), 44 px card actions, full-screen
       Category/Note editor (#335).
 - [x] ✓ Done — #393: the search job stores the cards and the app restores the most recently updated chat across devices. Force-stop during and after a search verified on the OPPO test phone (2026-12-08). Past chats (#373) and renaming (#374) follow.
-- [ ] #373 — past chats: list, open and delete earlier chats. API done
-      (`DELETE /sessions/:id`, list without empty chats, legacy chats named
-      from their first question); the Chats screen in the app follows.
+- [x] ✓ Done — #373: past chats. API: `DELETE /sessions/:id`, list without
+      empty chats, legacy chats named from their first question. App: Chats
+      screen (`#/chats`) from the Chat header, open a chat with its cards,
+      delete with 8 s inline undo (on the Chats screen until the status slot,
+      #156), a search stays with its chat. Renaming (#374) is still open.
+- [ ] #374 — rename a chat by hand (chats are named from their first question
+      today).
 - [ ] #388 — Android CI, release signing and beta verification.
 - [x] ✓ Done — decide the [Android v1 test strategy](superpowers/plans/2026-08-30-android.md#android-v1-test-strategy) for #314.
 

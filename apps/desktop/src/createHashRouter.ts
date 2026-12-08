@@ -2,6 +2,7 @@
 export const ROUTES = {
   home: "#/",
   saved: "#/saved",
+  chats: "#/chats",
   settings: "#/settings",
   welcome: "#/welcome",
   login: "#/login",
