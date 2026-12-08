@@ -1,5 +1,53 @@
 # Changelog
 
+## [0.5.0](https://github.com/eikrad/bandsearch-app/compare/v0.4.6...v0.5.0) (2026-11-30)
+
+
+### ⚠ BREAKING CHANGES
+
+* **api:** a client hanging up no longer cancels its search. The search runs to its end (bounded by the pipeline's own budget and a 5 minute job backstop); Stop is DELETE /recommendations/jobs/:id. The old route has no way to stop a search early any more.
+* **api:** LLM_PROVIDER=gemini and GEMINI_API_KEY are no longer accepted. SCW_SECRET_KEY is required. Rolling back to Gemini means redeploying a release from before this change.
+
+### Features
+
+* **api:** answer in the language of the user's message ([c52bc63](https://github.com/eikrad/bandsearch-app/commit/c52bc63da9a910edfe232eab82a55772626ea2c1)), closes [#329](https://github.com/eikrad/bandsearch-app/issues/329)
+* **api:** build a local MusicBrainz artist extract from the JSON dump ([0906b06](https://github.com/eikrad/bandsearch-app/commit/0906b06bb32e6309b8d10d4d76e1b51f5ded9557))
+* **api:** keep a search in a job its owner can leave and rejoin ([e880a0a](https://github.com/eikrad/bandsearch-app/commit/e880a0a62da77c93b8ddf092ab3e63b38a65725e)), closes [#345](https://github.com/eikrad/bandsearch-app/issues/345)
+* **api:** publish the MusicBrainz extract weekly and probe it on Render ([0837236](https://github.com/eikrad/bandsearch-app/commit/0837236e67aabcfcd58c7b93526ae6eff6e5909f))
+* **api:** remember shown bands by artist identity ([7f54b31](https://github.com/eikrad/bandsearch-app/commit/7f54b31d5699e7947ff6023217449e3379e3959d)), closes [#366](https://github.com/eikrad/bandsearch-app/issues/366)
+* **api:** remove the Gemini rollback provider ([bd24fa2](https://github.com/eikrad/bandsearch-app/commit/bd24fa21b69f78a83a69ffb5cf7501c33816b3f8)), closes [#303](https://github.com/eikrad/bandsearch-app/issues/303)
+* **api:** run recommendations as search jobs the client can rejoin ([8896ba1](https://github.com/eikrad/bandsearch-app/commit/8896ba1b03983430347d5de3f1f0a887545f49eb)), closes [#345](https://github.com/eikrad/bandsearch-app/issues/345)
+* **api:** verify and deduplicate candidates by artist identity ([e102a28](https://github.com/eikrad/bandsearch-app/commit/e102a2825d2b46d255582cdf2602bf29f8639bd1)), closes [#366](https://github.com/eikrad/bandsearch-app/issues/366)
+* **api:** verify candidates against the local MusicBrainz extract first ([b07ac23](https://github.com/eikrad/bandsearch-app/commit/b07ac2300e005dc98f6889866d13b535078733cf))
+* deepen candidate pool rounds ([caf94ea](https://github.com/eikrad/bandsearch-app/commit/caf94ea55543dd279fc04e32f8ccd168e045ca88))
+* **desktop:** add i18n with English, German and Danish ([35d35a2](https://github.com/eikrad/bandsearch-app/commit/35d35a21b68437aebf7cc618f438be814081e547)), closes [#329](https://github.com/eikrad/bandsearch-app/issues/329)
+* **desktop:** choose the app's language in Settings ([7a84814](https://github.com/eikrad/bandsearch-app/commit/7a848147d1085fe50f54064a647e0ad9cae087cc)), closes [#329](https://github.com/eikrad/bandsearch-app/issues/329)
+* **desktop:** draft German and Danish with a glossary, review them by hand ([a8356e7](https://github.com/eikrad/bandsearch-app/commit/a8356e7a2aa1a87cf4c3b362d05968ce9ab63870)), closes [#329](https://github.com/eikrad/bandsearch-app/issues/329)
+* **desktop:** match saved bands by artist identity ([53ad152](https://github.com/eikrad/bandsearch-app/commit/53ad15298b8f4b3ba26b3fbdf9aaf56fbf5a978c)), closes [#366](https://github.com/eikrad/bandsearch-app/issues/366)
+* **desktop:** pick a search up again after the app was stopped ([828a851](https://github.com/eikrad/bandsearch-app/commit/828a8514c4cdc8b7c2e4bc6b61d8c849345717d6)), closes [#345](https://github.com/eikrad/bandsearch-app/issues/345)
+* **desktop:** read Settings, Saved Artists and error messages from the catalog ([07d7449](https://github.com/eikrad/bandsearch-app/commit/07d74490649ebdc728943cd4bdcae06399ae145f)), closes [#329](https://github.com/eikrad/bandsearch-app/issues/329)
+* **desktop:** read the sign-in, welcome and status screens from the catalog ([c1f3513](https://github.com/eikrad/bandsearch-app/commit/c1f3513e65f9f8d4b21f65aee45b6ec7f4abc6c3)), closes [#329](https://github.com/eikrad/bandsearch-app/issues/329)
+* **eval:** count anti-bands and overlap by artist identity ([0b4dedb](https://github.com/eikrad/bandsearch-app/commit/0b4dedbe877c6b3b74c57d937c12a82a1604d2c5)), closes [#366](https://github.com/eikrad/bandsearch-app/issues/366)
+* **schemas:** one rule for whether two mentions name the same artist ([e9f92c5](https://github.com/eikrad/bandsearch-app/commit/e9f92c5c9b52d26b36bd9988f7d9aca27eb14106)), closes [#366](https://github.com/eikrad/bandsearch-app/issues/366)
+* type recommendation evidence across eval seam ([4e343ca](https://github.com/eikrad/bandsearch-app/commit/4e343cae2f04d33671d05b4d996ef8878a39f9a3))
+
+
+### Bug Fixes
+
+* **api:** enforce the search job cap, close exhausted replays, redact job ids in logs ([952ff56](https://github.com/eikrad/bandsearch-app/commit/952ff562d3bf8763e3536b7f349e13306dfdce83)), closes [#345](https://github.com/eikrad/bandsearch-app/issues/345)
+* **api:** evaluate only finished search jobs and survive a failing eval write ([8c40530](https://github.com/eikrad/bandsearch-app/commit/8c405307b15cdbb84a52e61554951b5bfb515775)), closes [#345](https://github.com/eikrad/bandsearch-app/issues/345)
+* **api:** forget a finished search on time, not on the next request ([71f152c](https://github.com/eikrad/bandsearch-app/commit/71f152c5082b5a4cd626a9717ba783e859c2cd4d)), closes [#345](https://github.com/eikrad/bandsearch-app/issues/345)
+* **api:** give the ranker 20 s and log how long it takes ([8868956](https://github.com/eikrad/bandsearch-app/commit/886895664683ae4587ddccc623d17f0b629ae64d)), closes [#369](https://github.com/eikrad/bandsearch-app/issues/369)
+* **api:** judge with gemma-4-26b now that glm-5.2 is gone ([38dd70f](https://github.com/eikrad/bandsearch-app/commit/38dd70faa48e3023da5e0e3a4c3576c7a2ed64a8))
+* **api:** name the reply language before writing the recommendations ([58fd5f6](https://github.com/eikrad/bandsearch-app/commit/58fd5f69d4ec09944eb922776164a32328529482)), closes [#329](https://github.com/eikrad/bandsearch-app/issues/329)
+* **api:** read saved-band rows through one mapper ([e4be166](https://github.com/eikrad/bandsearch-app/commit/e4be1666994d0be80bad607720da744288814e20)), closes [#174](https://github.com/eikrad/bandsearch-app/issues/174)
+* **api:** split the MusicBrainz dump at line feeds only ([f2fb50c](https://github.com/eikrad/bandsearch-app/commit/f2fb50c73d1f28b743db251ab27df9a56adf41ee))
+* **ci:** let the weekly audit see a failing audit ([142fc0d](https://github.com/eikrad/bandsearch-app/commit/142fc0dd39bdce267a52814b0d858425643baa3a))
+* **desktop:** forget the pending search when the credentials go ([7d7e576](https://github.com/eikrad/bandsearch-app/commit/7d7e576444bb49fb62673f937bc02320b38cc398)), closes [#345](https://github.com/eikrad/bandsearch-app/issues/345)
+* **eval:** give each judge fixture its own band ([2bc3535](https://github.com/eikrad/bandsearch-app/commit/2bc3535aefa9826f648566221802d7834440ff89)), closes [#329](https://github.com/eikrad/bandsearch-app/issues/329)
+* **eval:** judge the reply language by naming it, cap evidence in code ([b0bb117](https://github.com/eikrad/bandsearch-app/commit/b0bb117d9871ea56a58493a5a421dbde96353eb0)), closes [#329](https://github.com/eikrad/bandsearch-app/issues/329)
+* **eval:** make the Danish language case unlike the German one ([bf96eba](https://github.com/eikrad/bandsearch-app/commit/bf96eba2b013841d600f0f3cc764030bab4085e3)), closes [#329](https://github.com/eikrad/bandsearch-app/issues/329)
+
 ## [0.4.6](https://github.com/eikrad/bandsearch-app/compare/v0.4.5...v0.4.6) (2026-11-23)
 
 
