@@ -669,7 +669,7 @@
   },
   "privacy.storedConversations": {
     "status": "draft",
-    "source": "f3c35d930a3d"
+    "source": "010c7d7f565d"
   },
   "chat.chats": {
     "status": "draft",
@@ -734,5 +734,41 @@
   "chats.status.openFailed": {
     "status": "draft",
     "source": "b359d39c3e3f"
+  },
+  "chats.rename": {
+    "status": "draft",
+    "source": "3064d79a295c"
+  },
+  "chats.renameLabel": {
+    "status": "draft",
+    "source": "3cb8a98624ee"
+  },
+  "chats.nameLabel": {
+    "status": "draft",
+    "source": "aee9273d0d84"
+  },
+  "chats.nameEmpty": {
+    "status": "draft",
+    "source": "9d18cb299064"
+  },
+  "chats.nameTooLong": {
+    "status": "draft",
+    "source": "bbff9d86eace"
+  },
+  "chats.save": {
+    "status": "draft",
+    "source": "1509f561f241"
+  },
+  "chats.saving": {
+    "status": "draft",
+    "source": "23e39291d613"
+  },
+  "chats.cancel": {
+    "status": "draft",
+    "source": "19766ed6ccb2"
+  },
+  "chats.status.renameFailed": {
+    "status": "draft",
+    "source": "0653957aa6a8"
   }
 }

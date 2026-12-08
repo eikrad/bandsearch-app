@@ -443,3 +443,35 @@ test("exporting account data requests the full export with the auth token", asyn
   const headers = calls[0].init?.headers as Record<string, string>;
   assert.equal(headers.authorization, "Bearer tok-123", "the export is authenticated");
 });
+
+test("renaming a chat sends the name with PATCH /sessions/:id and returns the chat as the server keeps it (#374)", async () => {
+  const calls: FetchCall[] = [];
+  const client = createChatClient({
+    apiBaseUrl: "http://localhost:3001",
+    fetchImpl: async (url, init) => {
+      calls.push({ url, init });
+      return jsonResponse({ session: { id: "chat/1", title: "Rainy Sunday", updatedAt: "2026-12-08T10:00:00Z" } });
+    },
+  });
+
+  const chat = await client.renameSession("chat/1", " Rainy Sunday ");
+
+  assert.equal(calls[0]?.url, "http://localhost:3001/sessions/chat%2F1");
+  assert.equal(calls[0]?.init?.method, "PATCH");
+  assert.deepEqual(parseJsonObject(String(calls[0]?.init?.body)), { title: " Rainy Sunday " });
+  assert.deepEqual(chat, { id: "chat/1", title: "Rainy Sunday", updatedAt: "2026-12-08T10:00:00Z" });
+});
+
+test("renaming a chat the server no longer has returns null; any other failure throws", async () => {
+  const gone = createChatClient({
+    apiBaseUrl: "http://localhost:3001",
+    fetchImpl: async () => errorResponse(404, { error: { code: "not_found", message: "session not found" } }),
+  });
+  assert.equal(await gone.renameSession("chat-1", "Doom"), null);
+
+  const failing = createChatClient({
+    apiBaseUrl: "http://localhost:3001",
+    fetchImpl: async () => errorResponse(500, { error: { code: "internal_error", message: "down" } }),
+  });
+  await assert.rejects(failing.renameSession("chat-1", "Doom"));
+});

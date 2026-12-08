@@ -243,13 +243,14 @@ input {
 }
 .chats-header { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; }
 .chats-heading { font-size: 15px; font-weight: 700; }
-.chats-back, .chats-delete, .chats-undo-btn, .chats-retry {
+.chats-back, .chats-delete, .chats-rename, .chats-rename-save, .chats-rename-cancel, .chats-undo-btn, .chats-retry {
   min-height: 44px; min-width: 44px; color: #c8d4e8; background: #161e2e;
   border: 1px solid #243044; border-radius: 6px; font-size: 13px;
 }
 .chats-back { font-size: 18px; padding: 0; }
 .chats-delete { font-size: 16px; padding: 0; flex-shrink: 0; }
-.chats-undo-btn, .chats-retry { padding: 0 16px; }
+.chats-undo-btn, .chats-retry, .chats-rename-save, .chats-rename-cancel { padding: 0 16px; }
+.chats-rename { padding: 0 12px; flex-shrink: 0; }
 .chats-list, .chats-undo { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .chats-undo { margin-bottom: 16px; }
 .chats-item { display: flex; gap: 8px; align-items: stretch; }
@@ -266,7 +267,20 @@ input {
 }
 .chats-undo-text { font-size: 13px; color: #8896a8; overflow-wrap: anywhere; min-width: 0; flex: 1; }
 .chats-message { font-size: 14px; color: #8896a8; display: grid; gap: 12px; justify-items: start; }
-.chats-open:disabled, .chats-delete:disabled { opacity: 0.45; cursor: not-allowed; }
+.chats-open:disabled, .chats-delete:disabled, .chats-rename:disabled,
+.chats-rename-save:disabled, .chats-rename-cancel:disabled { opacity: 0.45; cursor: not-allowed; }
+/* Renaming a chat (#374): the form takes the row's place and wraps at phone width. */
+.chats-rename-form {
+  flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  padding: 8px; background: #111827; border: 1px solid #1e2a3a; border-radius: 8px;
+}
+.chats-name-input {
+  flex: 1 1 200px; min-width: 0; min-height: 44px; padding: 0 12px; font-size: 16px;
+  background: #0b0e18; color: #f0f4f8; border: 1px solid #1e2a3a; border-radius: 6px;
+}
+.chats-name-input:focus { outline: none; border-color: #3a5070; box-shadow: 0 0 0 2px rgba(90,150,210,0.12); }
+.chats-rename-actions { display: flex; gap: 8px; }
+.chats-name-hint { flex-basis: 100%; margin: 0; font-size: 12px; color: #8896a8; }
 @media (max-width: 767px) {
   .bandsearch-chats-view { padding: 20px 16px; }
 }

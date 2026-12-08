@@ -397,6 +397,22 @@ export function createChatClient({
       return response.json() as Promise<{ sessions: ChatSession[] }>;
     },
 
+    /**
+     * Gives a chat the name the user chose (#374) and returns the chat as the
+     * server keeps it, or null when the server no longer has it.
+     */
+    async renameSession(sessionId: string, title: string): Promise<ChatSession | null> {
+      const response = await fetchImpl(`${baseUrl}/sessions/${encodeURIComponent(sessionId)}`, {
+        method: "PATCH",
+        headers: jsonHeaders(),
+        body: JSON.stringify({ title }),
+      });
+      if (response.status === 404) return null;
+      await ensureOk(response);
+      const data = await response.json() as { session: ChatSession };
+      return data.session;
+    },
+
     /** Deletes a chat for good (#373). One the server no longer has is already deleted. */
     async deleteSession(sessionId: string): Promise<void> {
       const response = await fetchImpl(`${baseUrl}/sessions/${encodeURIComponent(sessionId)}`, {

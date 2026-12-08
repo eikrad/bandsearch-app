@@ -41,6 +41,7 @@ function setup({
         { id: "a", title: "Slowcore", updatedAt: "2026-12-07T10:00:00Z" },
         { id: "b", title: "Shoegaze", updatedAt: "2026-12-08T10:00:00Z" },
       ],
+      renameSession: async (id: string, title: string) => { calls.push(`rename:${id}:${title}`); return { id, title }; },
       getState: () => ({ currentSessionId: current }),
       chatDeletions: deletions,
     },
@@ -121,4 +122,25 @@ test("a deletion that fails while the user is back in the chat is reported there
   await settle();
   assert.equal(name(), "ChatAppView");
   assert.match(String((props().viewProps.actionStatus as { message: string }).message), /Slowcore/);
+});
+
+test("Rename opens the form on the chat's row, Save keeps the new name, Cancel closes it, all on the Chats screen (#374)", async () => {
+  const { mount, router, calls, name, props } = setup({ current: "a" });
+  await mount.mount();
+  await props().handlers.onNavigateChats!();
+  await settle();
+  await props().handlers.onRename!("a");
+  assert.deepEqual(props().viewProps.renaming, { id: "a", saving: false });
+  await props().handlers.onRenameCancel!();
+  assert.equal(props().viewProps.renaming, null);
+
+  await props().handlers.onRename!("a");
+  await props().handlers.onRenameSave!("a", "Rainy Sunday");
+  await settle();
+  assert.ok(calls.includes("rename:a:Rainy Sunday"));
+  assert.equal(props().viewProps.renaming, null);
+  assert.deepEqual((props().viewProps.chats as Array<{ id: string; title: string }>).map((c) => c.title), ["Shoegaze", "Rainy Sunday"]);
+  assert.equal(router.getRoute(), "chats", "renaming, even the open chat, stays on the list");
+  assert.equal(name(), "ChatsView");
+  assert.equal(calls.includes("newChat"), false);
 });

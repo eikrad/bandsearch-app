@@ -3,17 +3,20 @@ import type { ChatSession, OpenChatResult } from "./domain.js";
 import type { ChatDeletions } from "./chatDeletions.js";
 import type { ChatsViewProps } from "./ui/viewTypes.js";
 import { createStatusMessage, type StatusMessage, type StatusMessageOptions } from "./statusMessage.js";
+import { parseChatTitle } from "../../../shared/schemas/src/chatTitle.js";
 
 /** The slice of the bootstrapped app the Chats screen drives. */
 export type ChatsShellCollaborator = {
   listSessions(): Promise<ChatSession[]>;
+  /** The chat as the server keeps it after the rename, or null when the server no longer has it (#374). */
+  renameSession(id: string, title: string): Promise<ChatSession | null>;
   getState(): { currentSessionId?: string | null };
   chatDeletions: ChatDeletions;
 };
 
 /**
- * The Chats screen (#373): the user's past chats, newest first, to open one or
- * delete it with undo. Every failure is reported in its status line, never
+ * The Chats screen (#373): the user's past chats, newest first, to open one,
+ * rename it (#374) or delete it with undo. Every failure is reported in its status line, never
  * thrown into a click handler.
  *
  * Deletions outlive the screen (they belong to the app), so a deletion that
@@ -32,13 +35,18 @@ export function createChatsShell({
   // A deletion's failure, kept apart: the chat screen shows it too.
   const deletionStatus = createStatusMessage(statusOptions);
   const listeners = new Set<() => void>();
-  let state: { load: ChatsViewProps["state"]; chats: ChatSession[]; openingId: string | null } = {
-    load: "loading",
-    chats: [],
-    openingId: null,
+  type State = {
+    load: ChatsViewProps["state"];
+    chats: ChatSession[];
+    openingId: string | null;
+    renaming: { id: string; saving: boolean } | null;
   };
+  const empty: State = { load: "loading", chats: [], openingId: null, renaming: null };
+  let state: State = empty;
   // Each load, so an answer for an earlier load or account does not overwrite a later one.
   let loads = 0;
+  // Each account, so a rename that answers after sign-out changes nothing.
+  let account = 0;
 
   function changed() {
     for (const listener of listeners) listener();
@@ -82,6 +90,7 @@ export function createChatsShell({
           .map((chat) => ({ id: chat.id, title: chat.title, updatedAt: chat.updatedAt ?? "" })),
         pendingDeletions: app.chatDeletions.undoable(),
         openingId: state.openingId,
+        renaming: state.renaming && state.chats.some((chat) => chat.id === state.renaming?.id) ? state.renaming : null,
         statusMessage: status.get() ?? deletionStatus.get(),
       };
     },
@@ -122,10 +131,71 @@ export function createChatsShell({
       changed();
       return false;
     },
+    /** Opens the rename form on the chat's row; one chat at a time. */
+    startRename(id: string) {
+      if (state.renaming?.saving) return;
+      status.clear();
+      state = { ...state, renaming: { id, saving: false } };
+      changed();
+    },
+    /** Closes the form unchanged, and with it the error of a save that failed. */
+    cancelRename() {
+      if (state.renaming?.saving) return;
+      status.clear();
+      state = { ...state, renaming: null };
+      changed();
+    },
+    /**
+     * Saves the name the user typed (#374). An invalid name is not sent (the
+     * form says why); a failed save keeps the form open with the error in the
+     * status line. True once the chat has its new name.
+     */
+    async renameChat(id: string, typed: string): Promise<boolean> {
+      const chat = state.chats.find((candidate) => candidate.id === id);
+      const parsed = parseChatTitle(typed);
+      if (!chat || !parsed.ok || state.renaming?.saving) return false;
+      if (parsed.title === chat.title) {
+        state = { ...state, renaming: null };
+        changed();
+        return true;
+      }
+      const asked = account;
+      state = { ...state, renaming: { id, saving: true } };
+      changed();
+      let renamed: ChatSession | null;
+      try {
+        renamed = await app.renameSession(id, parsed.title);
+      } catch {
+        if (asked !== account) return false;
+        state = { ...state, renaming: { id, saving: false } };
+        status.show({ type: "error", message: t("chats.status.renameFailed") });
+        changed();
+        return false;
+      }
+      if (asked !== account) return false;
+      state = { ...state, renaming: null };
+      if (!renamed) {
+        // Deleted elsewhere, perhaps on another device: the list is out of date.
+        status.show({ type: "error", message: t("chats.status.gone") });
+        await load();
+        return false;
+      }
+      const kept = renamed;
+      state = {
+        ...state,
+        chats: state.chats.map((candidate) => candidate.id === id
+          ? { ...candidate, title: kept.title, updatedAt: kept.updatedAt ?? candidate.updatedAt }
+          : candidate),
+      };
+      status.clear();
+      changed();
+      return true;
+    },
     /** Deletes a chat with undo. True when it is the chat on screen, which then has to make way for an empty one. */
     deleteChat(id: string): boolean {
       const chat = state.chats.find((candidate) => candidate.id === id);
       if (!chat) return false;
+      if (state.renaming?.id === id) state = { ...state, renaming: null };
       app.chatDeletions.schedule({ id: chat.id, title: chat.title });
       return app.getState().currentSessionId === id;
     },
@@ -135,9 +205,10 @@ export function createChatsShell({
     /** Another account: nothing of this one's chats stays on screen. */
     reset() {
       loads++;
+      account++;
       status.clear();
       deletionStatus.clear();
-      state = { load: "loading", chats: [], openingId: null };
+      state = empty;
       changed();
     },
   };

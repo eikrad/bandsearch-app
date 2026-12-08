@@ -86,3 +86,8 @@ test("the privacy policy says what deleting a single chat removes, and what it l
   // turso-sync deletes locally first; the cloud copy follows when it can be reached.
   assert.match(text, /synced cloud copy/);
 });
+
+test("the privacy policy says each chat's name is kept, the automatic one or the user's own (#374)", () => {
+  const text = PRIVACY_POLICY.flatMap((s) => s.paragraphs).join("\n");
+  assert.match(text, /chat's name: taken from its first question, or the one you gave it/);
+});

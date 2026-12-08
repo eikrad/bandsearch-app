@@ -97,9 +97,24 @@ They delete the slowcore chat: it leaves the list at once and “Deleted “Spar
 slowcore”. Undo” appears. Without Undo, the app deletes it on the server
 8 seconds later, even if they went back to the chat meanwhile.
 
+### Naming a chat
+
+The slowcore chat is listed as “Bands that sound like a rainy Sunday in a small
+harbour…”, cut from its first question. The listener taps “Rename” on its row;
+the row turns into a field holding that name, selected, with Save and Cancel.
+They type “Rainy Sunday” and press Enter: the row shows “Rainy Sunday” in the
+same place, and their phone lists it so too. Asking more in that chat later
+does not change the name.
+
 ### Do / Don't (past chats)
 
 - Do render a chat's name as text: it is whatever the user typed.
+- Do count a name's 60 characters as characters; don't use `maxlength`, which
+  counts an emoji twice.
+- Don't move a renamed chat to the top of the list; a rename is not a new
+  message.
+- Don't show the new name before the server kept it, and don't drop what the
+  user typed when saving fails.
 - Do keep a search with its chat; don't cancel it because the user looked at
   another chat.
 - Don't ask “Are you sure?” before deleting a chat; Undo is the safety net.
