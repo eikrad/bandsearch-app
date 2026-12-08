@@ -1,4 +1,5 @@
 import type { SavedBandTarget, CategoryNoteUpdates } from "../savedBandActions.js";
+import type { OpenChatResult } from "../domain.js";
 import type { ChatViewProps } from "../chatRenderAdapter.js";
 import type { ChatHandlers } from "./viewTypes.js";
 import * as React from "react";
@@ -12,6 +13,7 @@ type ActionStatus = StatusMessage | null;
 interface CreateDesktopReactShellOptions {
   renderAdapter: {
     onNewChat?: () => void;
+    onOpenChat?: (chatId: string) => Promise<OpenChatResult>;
     onContinueChat?: () => void;
     onModeChange: (mode: string) => unknown;
     onSubmitQuery: (query: string) => unknown;
@@ -83,6 +85,12 @@ export function createDesktopReactShell({
       return { ...base, actionStatus: status.get() };
     },
     newChat: handlers.onNewChat,
+    /** Shows a past chat (#373); the last chat's status line does not come along. */
+    async openChat(chatId: string): Promise<OpenChatResult> {
+      const result = await renderAdapter.onOpenChat?.(chatId) ?? "missing";
+      if (result === "opened") status.clear();
+      return result;
+    },
     continueChat: handlers.onContinueChat,
     async updateMode(mode: string) {
       return handlers.onModeChange(mode);

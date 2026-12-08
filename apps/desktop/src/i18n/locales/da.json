@@ -1,7 +1,8 @@
 {
   "chat": {
     "newChat": "Ny chat",
-    "continueChat": "Fortsæt denne chat"
+    "continueChat": "Fortsæt denne chat",
+    "chats": "Chats"
   },
   "common": {
     "cancel": "Annuller",
@@ -208,5 +209,24 @@
   "privacy": {
     "storedConversations": "Dine samtaler: de chat-sessioner og beskedudvekslinger, du har med assistenten, herunder anbefalingskortene, der vises i hver chat.",
     "lastUpdated": "Sidst opdateret {{date}}"
+  },
+  "chats": {
+    "title": "Chats",
+    "back": "Tilbage til chatten",
+    "loading": "Indlæser dine chats…",
+    "loadFailed": "Dine chats kunne ikke indlæses.",
+    "retry": "Prøv igen",
+    "empty": "Ingen chats endnu. Dit første spørgsmål i chatten starter en.",
+    "opening": "Åbner…",
+    "delete": "Slet",
+    "deleteLabel": "Slet chatten “{{title}}”",
+    "deleted": "Slettet “{{title}}”.",
+    "undo": "Fortryd",
+    "undoLabel": "Fortryd sletning af “{{title}}”",
+    "status": {
+      "deleteFailed": "“{{title}}” kunne ikke slettes, så den er tilbage i dine chats.",
+      "gone": "Denne chat findes ikke længere.",
+      "openFailed": "Kunne ikke åbne denne chat. Tjek din forbindelse og prøv igen."
+    }
   }
 }

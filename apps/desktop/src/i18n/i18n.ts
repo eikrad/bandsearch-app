@@ -129,6 +129,13 @@ export function formatDate(isoDate: string): string {
   return new Intl.DateTimeFormat(currentLanguage(), { dateStyle: "long", timeZone: "UTC" }).format(new Date(`${isoDate}T00:00:00Z`));
 }
 
+/** A moment (ISO timestamp) as a date and time in the current language and the user's time zone; empty when it is not one. */
+export function formatDateTime(isoTimestamp: string): string {
+  const moment = new Date(isoTimestamp);
+  if (!isoTimestamp || Number.isNaN(moment.getTime())) return "";
+  return new Intl.DateTimeFormat(currentLanguage(), { dateStyle: "medium", timeStyle: "short" }).format(moment);
+}
+
 /** A count with the current language's digit grouping. */
 export function formatNumber(value: number): string {
   return new Intl.NumberFormat(currentLanguage()).format(value);

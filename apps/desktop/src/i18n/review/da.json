@@ -670,5 +670,69 @@
   "privacy.storedConversations": {
     "status": "draft",
     "source": "f3c35d930a3d"
+  },
+  "chat.chats": {
+    "status": "draft",
+    "source": "ef5b4049bb36"
+  },
+  "chats.title": {
+    "status": "draft",
+    "source": "ef5b4049bb36"
+  },
+  "chats.back": {
+    "status": "draft",
+    "source": "d3a4824104cb"
+  },
+  "chats.loading": {
+    "status": "draft",
+    "source": "1b52c1b1da30"
+  },
+  "chats.loadFailed": {
+    "status": "draft",
+    "source": "0cde76bf593b"
+  },
+  "chats.retry": {
+    "status": "draft",
+    "source": "d8b8392e2c54"
+  },
+  "chats.empty": {
+    "status": "draft",
+    "source": "aef2d2edb0af"
+  },
+  "chats.opening": {
+    "status": "draft",
+    "source": "c926c2c50e65"
+  },
+  "chats.delete": {
+    "status": "draft",
+    "source": "e2d0a54968ea"
+  },
+  "chats.deleteLabel": {
+    "status": "draft",
+    "source": "77dc8b103741"
+  },
+  "chats.deleted": {
+    "status": "draft",
+    "source": "3093f180f061"
+  },
+  "chats.undo": {
+    "status": "draft",
+    "source": "a8283ade3185"
+  },
+  "chats.undoLabel": {
+    "status": "draft",
+    "source": "161b52bdb6d6"
+  },
+  "chats.status.deleteFailed": {
+    "status": "draft",
+    "source": "a68914dc65af"
+  },
+  "chats.status.gone": {
+    "status": "draft",
+    "source": "535d22bda410"
+  },
+  "chats.status.openFailed": {
+    "status": "draft",
+    "source": "b359d39c3e3f"
   }
 }

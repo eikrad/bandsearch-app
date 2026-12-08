@@ -397,6 +397,16 @@ export function createChatClient({
       return response.json() as Promise<{ sessions: ChatSession[] }>;
     },
 
+    /** Deletes a chat for good (#373). One the server no longer has is already deleted. */
+    async deleteSession(sessionId: string): Promise<void> {
+      const response = await fetchImpl(`${baseUrl}/sessions/${encodeURIComponent(sessionId)}`, {
+        method: "DELETE",
+        headers: jsonHeaders(),
+      });
+      if (response.status === 404) return;
+      await ensureOk(response);
+    },
+
     async getSession(sessionId: string) {
       const response = await fetchImpl(`${baseUrl}/sessions/${encodeURIComponent(sessionId)}`, {
         method: "GET",

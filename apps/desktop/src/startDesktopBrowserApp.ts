@@ -3,6 +3,7 @@ import { bootstrapDesktopApp, bootstrapDesktopReactApp } from "./index.js";
 import { keepApiAwake } from "./keepApiAwake.js";
 import { createHashRouter } from "./createHashRouter.js";
 import { createSavedArtistsShell } from "./createSavedArtistsShell.js";
+import { createChatsShell } from "./createChatsShell.js";
 import { createDesktopSettingsController } from "./desktopSettings.js";
 import { shouldOfferWelcomeScreen } from "./firstRunOnboarding.js";
 import { getAuthToken, setAuthToken, clearAuthToken } from "./authTokenStore.js";
@@ -206,6 +207,7 @@ export async function startDesktopBrowserApp({
     getToken: () => getAuthToken(),
   });
   const savedArtistsShell = createSavedArtistsShell({ app });
+  const chatsShell = createChatsShell({ app });
   const initialViewport = resolveInitialViewport(viewport);
 
   const w = browserWindow();
@@ -225,6 +227,7 @@ export async function startDesktopBrowserApp({
     actionHandlers,
     router,
     savedArtistsShell,
+    chatsShell,
     getSettingsViewProps: async () => ({ ...(await settings.getSettingsViewProps()), accountsEnabled: session.accountsEnabled() }),
     onExportAccountData: async () => {
       const result = await authClient.exportAccountData();
@@ -267,7 +270,10 @@ export async function startDesktopBrowserApp({
   let restoration: Promise<void> | undefined;
   resetChatForAccount = () => {
     restoration = undefined;
+    // Kept searches and chat deletions still in their undo window belong to
+    // the account that is leaving; none of them may reach the next one.
     app.clearAccountState?.();
+    chatsShell.reset();
     void reactApp.handlers?.onNewChat?.();
   };
   const resumeSearch = async () => {

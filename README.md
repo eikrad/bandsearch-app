@@ -16,6 +16,7 @@ Bandsearch is a chat-style desktop app (Linux, Windows, macOS) backed by a Node.
 - **Holds a conversation** — follow-ups like "more" or "heavier" are answered from bands the chat already found, within seconds; bands already shown are not repeated.
 - **Remembers your taste** — save bands, rate them, add categories and notes, and group them; preference-aware searches take your saved bands into account.
 - **Reopens your latest chat** with its messages and recommendation cards, even on another device signed into the same account. New chat starts fresh when you ask its first question.
+- **Keeps your past chats** — the Chats list shows each one with its date; open one to see it as it was, cards included, or delete it (with 8 seconds to undo). A search stays with the chat it was asked in while you look at another.
 - **Keeps searching when you leave** — return to chat to pick up the same search. If the search was lost, Retry asks the question again with your current settings.
 - **Speaks your language** — the app's screens are in English, German or Danish, and the chat replies in the language you write in.
 - **Your data, your choice** — SQLite by default, Turso for cloud sync; export or delete your account from Settings.

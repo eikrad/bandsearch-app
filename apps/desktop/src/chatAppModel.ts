@@ -1,4 +1,5 @@
 import type {
+  OpenChatResult,
   RecommendationItem,
   RecommendationMeta,
   RecommendationResponse,
@@ -55,6 +56,8 @@ export type ChatAppCollaborator = {
   };
   subscribe?(listener: () => void): () => void;
   newChat?(): void;
+  /** Shows a past chat (#373). */
+  openChat?(chatId: string): Promise<OpenChatResult>;
   continueChat?(): void;
   cancelSearch?(): void;
   /** Returns a result to present only when picking up a saved job (ADR 0006). */
@@ -157,18 +160,36 @@ export function createChatAppModel({ app }: { app: ChatAppCollaborator }) {
     }
   }
 
+  /** What this model knows of the chat on screen goes with it: a late answer from it is ignored. */
+  function leaveChat() {
+    generation++;
+    loadingState = false;
+    lastQuery = "";
+    lastBatch = null;
+    lastMeta = { modeUsed: mode, usedPreferenceContext: false };
+    searchFailed = false;
+    feedbackDismissed = false;
+  }
+
   return {
     showRestoreBar() { return !!app.getState().showRestoreBar; },
     continueChat() { app.continueChat?.(); },
     newChat() {
-      generation++;
-      loadingState = false;
-      lastQuery = "";
-      lastBatch = null;
-      lastMeta = { modeUsed: mode, usedPreferenceContext: false };
-      searchFailed = false;
-      feedbackDismissed = false;
+      leaveChat();
       app.newChat?.();
+    },
+    /**
+     * Shows a past chat (#373). The chat on screen stays as it is when the
+     * other one cannot be shown; the chat already on screen is not loaded again.
+     */
+    async openChat(chatId: string): Promise<OpenChatResult> {
+      if (app.getState().currentSessionId === chatId) {
+        app.continueChat?.();
+        return "opened";
+      }
+      const result = await app.openChat?.(chatId) ?? "missing";
+      if (result === "opened") leaveChat();
+      return result;
     },
     setMode(next: string) {
       mode = next === "preference-aware" ? "preference-aware" : "fresh";

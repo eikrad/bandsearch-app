@@ -311,11 +311,67 @@ missing in German or Danish falls back to English.
 
 At launch the app opens the account’s most recently updated chat, including its
 cards. “Continue this chat” dismisses the restore bar. “New chat” in the bar or
-header opens an empty composer. The first question creates the chat. A pending
-search reopens its own chat directly. Starting a new chat leaves that job
-attached to its original conversation. Saved states and ratings reflect the
-current library. Only the newest batch with a retained feedback record can be
-judged again. The past-chat list is tracked in #373.
+header opens an empty composer. The first question creates the chat; there are
+no empty chats. A pending search reopens its own chat directly, but only the
+user's newest search decides: one a newer search replaced never does. Saved
+states and ratings reflect the current library. Only the newest batch with a
+retained feedback record can be judged again.
+
+**A search belongs to the chat it was asked in** (#373). Switching to another
+chat or to New chat leaves it running on the server; opening its chat again
+shows its progress line while it runs, and its answer once it is done. Nothing
+of one chat's search ever appears in another chat. Asking in another chat
+replaces the running search (one search per user, #345); its own chat then shows
+the ordinary inline error “This search was stopped, perhaps by a newer search on
+another device. Retry to ask again.” with Retry, which asks again in that chat.
+Stop ends a search without an error, as before. Deleting a chat stops its
+search.
+
+### Past chats (Chats screen)
+
+Decided on #373 (owner, #352, 2026-11-24). Renaming a chat is #374, not built.
+
+- **Entry:** a “Chats” button beside “New chat” in the Chat header, styled like
+  it (`chat-session-action`, 44 px tall on mobile). It opens the Chats screen
+  on its own route (`#/chats`). How the header fits 360 px is #154's (not
+  built).
+- **Header:** a `←` button (44 × 44 px, top-left, labelled “Back to the chat”)
+  and the title “Chats”. `←` returns to the chat as it was left. Like every
+  screen today it navigates forward to the chat; the history order of
+  “Mobile navigation” is #156's.
+- **List:** every chat with something in it, newest change first, no search.
+  Each row is one 44 px button that opens the chat: its name (14 px / 600,
+  `textPrimary`) over the date and time of its last change in the UI language
+  (13 px, `textSecondary`), and beside it a `×` delete button (44 × 44 px,
+  tooltip “Delete”, labelled “Delete the chat “name””). Names are the user's
+  text: rendered as text only, wrapping, never truncated into a sideways
+  scroll. Page padding 32 px desktop / 16 px mobile, max width 760 px.
+- **States:** “Loading your chats…” until the list arrives (loaded again on
+  every visit); “No chats yet. Your first question in the chat starts one.”;
+  on failure, “Your chats could not be loaded.” as an alert with “Try again”.
+- **Opening** shows the chat's stored messages and cards, as at launch. While
+  it loads, the row reads “Opening…” and the list waits. A chat that is gone
+  (deleted on another device) says “This chat no longer exists.” and the list
+  reloads; a failed load says “Could not open this chat. Check your connection
+  and try again.” Both stay on the Chats screen. Opening the chat already on
+  screen returns to it unchanged.
+- **Deleting:** no confirmation dialog. The chat leaves the list at once and a
+  row “Deleted “name”. Undo” appears above the list, one per deleted chat, for
+  8 seconds. Only then does the app delete it on the server, whether or not the
+  user is still on the screen. Undo puts it back in the list. A deletion the
+  server refuses brings the chat back with the error ““name” could not be
+  deleted, so it is back in your chats.”, shown on the Chats screen and, if the
+  user is there by then, on the Chat screen. Deleting the chat on screen leaves
+  an empty new chat at once; Undo returns it to the list, not to the screen.
+  A chat in its undo window is never reopened at launch. If the app is closed
+  within the window, the chat is kept. Signing out drops pending deletions (the
+  chats are kept) and the searches kept on the device, so nothing reaches the
+  next account.
+
+> **Not built yet (#156):** the undo row belongs in the shared status slot
+> above the tab bar (“Mobile navigation”). Until that slot exists it is shown
+> on the Chats screen only, and a deletion that fails is reported on the Chats
+> and Chat screens only.
 
 ### Recommendation quality states
 - If deterministic fallback is used, show a small fallback indicator.
@@ -453,9 +509,10 @@ Settings → Chat → Saved Artists — is part of this requirement, not a follo
 ### Mobile navigation (locked)
 
 > **Not yet built** — tracked in #156 (frame, non-chat screens), #154 (Chat
-> screen), #391 (portrait) and #394 (WebView floor). No view renders a tab bar,
-> back arrow or bottom action bar today; the header still has the two small
-> "Settings" / "Saved" buttons. This section is the target.
+> screen), #391 (portrait) and #394 (WebView floor). No view renders a tab bar
+> or bottom action bar today, and only the Chats screen has its back arrow
+> (#373); the header still has the two small "Settings" / "Saved" buttons.
+> This section is the target.
 
 Decided in the 2026-09-28 grilling session for #156. This text is the spec;
 the [mockup](https://claude.ai/artifact/GanWpZoaWJxPyn4nCFpNKQ) is a private,
@@ -502,7 +559,8 @@ non-authoritative illustration.
   header) is the only navigation those screens get: Register → Login,
   ResetPassword → Login, PrivacyPolicy → Settings. Welcome and Connecting keep
   their own existing flows (Skip/Continue; the "Try again" retry button from
-  the Connecting State spec above) and get no back arrow.
+  the Connecting State spec above) and get no back arrow. The Chats screen
+  (#373) is an edge screen too: Chats → Chat, built.
 - **Selection bar at the bottom.** `SavedArtistsView`'s selection exists for
   one purpose — picking style references — and its bar has one action, "Use
   as style reference" (`SelectionBar`). On mobile that bar ("N selected · Use

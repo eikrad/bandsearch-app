@@ -964,6 +964,11 @@ export function ChatAppView({ viewProps, handlers }: { viewProps: ChatViewProps;
           "div",
           { style: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px" } },
           React.createElement("button", { type: "button", className: "action-btn chat-session-action", onClick: newChat }, t("chat.newChat")),
+          handlers.onNavigateChats && React.createElement(
+            "button",
+            { type: "button", className: "action-btn chat-session-action", onClick: handlers.onNavigateChats },
+            t("chat.chats"),
+          ),
           React.createElement(
             "button",
             {

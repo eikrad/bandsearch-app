@@ -24,6 +24,8 @@ export type ChatHandlers = {
   onFeedbackDismiss?(): unknown;
   onNavigateSaved?(): unknown;
   onNavigateSettings?(): unknown;
+  /** Opens the list of past chats (#373). */
+  onNavigateChats?(): unknown;
   onStop?(): unknown;
   onRetry?(): unknown;
   onOpenLink?(url: string): unknown;
@@ -76,6 +78,27 @@ export type SavedArtistsHandlers = {
   onAutoGroup?(): unknown;
   onExport?(): unknown;
   onImportFile?(file: File): unknown;
+};
+
+/** Everything the Chats screen renders (#373). Titles are the user's own text. */
+export type ChatsViewProps = {
+  /** `loading` until the list arrived, `failed` when it could not be loaded. */
+  state: "loading" | "ready" | "failed";
+  /** Newest first; chats being deleted are left out. `updatedAt` is an ISO timestamp. */
+  chats: Array<{ id: string; title: string; updatedAt: string }>;
+  /** Chats deleted within their undo window, newest first. */
+  pendingDeletions: Array<{ id: string; title: string }>;
+  /** The chat being opened, while it loads. */
+  openingId: string | null;
+  statusMessage?: StatusMessage | null;
+};
+
+export type ChatsHandlers = {
+  onBack?(): unknown;
+  onOpen?(id: string): unknown;
+  onDelete?(id: string): unknown;
+  onUndo?(id: string): unknown;
+  onRetry?(): unknown;
 };
 
 export type WelcomeHandlers = {

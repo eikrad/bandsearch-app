@@ -21,7 +21,7 @@ export type ChatScreenModel = Pick<
   | "cancelSearch"
   | "resumeSearch"
   | "submitFeedback"
-> & Partial<Pick<ChatAppModel, "showRestoreBar" | "newChat" | "continueChat">>;
+> & Partial<Pick<ChatAppModel, "showRestoreBar" | "newChat" | "openChat" | "continueChat">>;
 
 const MODE_OPTIONS = [
   { value: "fresh", label: "Fresh search" },
@@ -137,6 +137,7 @@ export function createChatRenderAdapter({
       currentViewport = normalizeViewport(next);
     },
     onNewChat: () => chat.newChat?.(),
+    onOpenChat: async (chatId: string) => (await chat.openChat?.(chatId)) ?? "missing",
     onContinueChat: () => chat.continueChat?.(),
     onModeChange(mode: string) {
       chat.setMode(mode);

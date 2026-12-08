@@ -1,7 +1,8 @@
 {
   "chat": {
     "newChat": "New chat",
-    "continueChat": "Continue this chat"
+    "continueChat": "Continue this chat",
+    "chats": "Chats"
   },
   "common": {
     "cancel": "Cancel",
@@ -208,5 +209,24 @@
   "privacy": {
     "storedConversations": "Your conversations: the chat sessions and messages you exchange with the assistant, including the recommendation cards shown in each chat.",
     "lastUpdated": "Last updated {{date}}"
+  },
+  "chats": {
+    "title": "Chats",
+    "back": "Back to the chat",
+    "loading": "Loading your chats…",
+    "loadFailed": "Your chats could not be loaded.",
+    "retry": "Try again",
+    "empty": "No chats yet. Your first question in the chat starts one.",
+    "opening": "Opening…",
+    "delete": "Delete",
+    "deleteLabel": "Delete the chat “{{title}}”",
+    "deleted": "Deleted “{{title}}”.",
+    "undo": "Undo",
+    "undoLabel": "Undo deleting “{{title}}”",
+    "status": {
+      "deleteFailed": "“{{title}}” could not be deleted, so it is back in your chats.",
+      "gone": "This chat no longer exists.",
+      "openFailed": "Could not open this chat. Check your connection and try again."
+    }
   }
 }

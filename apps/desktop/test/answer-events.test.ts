@@ -185,7 +185,7 @@ function liveChat() {
       }
       return jsonResponse({ session: { id: "s" }, message: {} });
     },
-    pendingSearch: { get: () => null, set: () => {}, clear: () => {} },
+    pendingSearch: { all: () => [], add: () => {}, remove: () => {}, removeChat: () => {}, clear: () => {} },
   });
   const chat = createChatAppModel({ app });
   let notified = 0;

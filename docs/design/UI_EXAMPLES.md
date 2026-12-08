@@ -84,6 +84,27 @@ desktop, their latest chat opens with the question, reply and Bedhead card
 showing its current saved state. “Continue this chat” keeps the thread on
 screen. “New chat” clears it and leaves the previous conversation on the server.
 
+### Going back to an earlier chat
+
+A listener asked about slowcore last week and about drum-machine shoegaze
+today, where a search is still running. They tap “Chats”: the list shows
+“Shoegaze with drum machines” above “Sparse slowcore”, each with its date. They
+open the slowcore chat; its question, reply and Bedhead card appear, Bedhead
+showing its current rating. Back in the shoegaze chat, the running search shows
+its progress line again, and its answer when it is done.
+
+They delete the slowcore chat: it leaves the list at once and “Deleted “Sparse
+slowcore”. Undo” appears. Without Undo, the app deletes it on the server
+8 seconds later, even if they went back to the chat meanwhile.
+
+### Do / Don't (past chats)
+
+- Do render a chat's name as text: it is whatever the user typed.
+- Do keep a search with its chat; don't cancel it because the user looked at
+  another chat.
+- Don't ask “Are you sure?” before deleting a chat; Undo is the safety net.
+- Don't delete on the server before the undo window has passed.
+
 ## Error State Example
 
 ### Do
