@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.5.1](https://github.com/eikrad/bandsearch-app/compare/v0.5.0...v0.5.1) (2026-12-08)
+
+
+### Features
+
+* **desktop:** use the turntable b as the app icon and favicon ([3bdb7b7](https://github.com/eikrad/bandsearch-app/commit/3bdb7b73d8e42309e598e96685c1484e2f8cd5a3))
+* restore the latest chat with its recommendation cards ([8d7c3af](https://github.com/eikrad/bandsearch-app/commit/8d7c3af26fe6a71f7b9d3a764c86562911654c4d)), closes [#393](https://github.com/eikrad/bandsearch-app/issues/393)
+
+
+### Bug Fixes
+
+* **api:** make migrate target the database the command names ([6c66382](https://github.com/eikrad/bandsearch-app/commit/6c66382410e75e67fd66e27e3628cee6f07a48b2)), closes [#382](https://github.com/eikrad/bandsearch-app/issues/382)
+* **desktop:** send the settings commands the argument shape Tauri expects ([1941827](https://github.com/eikrad/bandsearch-app/commit/1941827ad30ec90dfe9845097d6333882eb01da7)), closes [#386](https://github.com/eikrad/bandsearch-app/issues/386)
+* **security:** patch runtime dependencies and harden release workflows ([8dd166f](https://github.com/eikrad/bandsearch-app/commit/8dd166f92b555a8297abbc84ce98be5ed8c84cff)), closes [#405](https://github.com/eikrad/bandsearch-app/issues/405)
+
 ## [0.5.0](https://github.com/eikrad/bandsearch-app/compare/v0.4.6...v0.5.0) (2026-11-30)
 
 
