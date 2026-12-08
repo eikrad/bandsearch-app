@@ -1,4 +1,4 @@
-import { storedMessage } from "../sessions/chatTurn.js";
+import { storedMessage, UNTITLED } from "../sessions/chatTurn.js";
 import { CHAT_TITLE_MAX_LENGTH, parseChatTitle } from "../../../../shared/schemas/src/chatTitle.js";
 import type { Express, RequestHandler } from "express";
 import { createClient as createLibsqlClient } from "@libsql/client";
@@ -256,7 +256,12 @@ export function registerBandsearchRoutes(app: Express, ctx: BandsearchRouteConte
   });
 
   app.post("/sessions", async (req, res) => {
-    const title = typeof req.body?.title === "string" ? req.body.title.trim() : "Untitled";
+    // A given name obeys the rename's rule (#374); a blank one is no name.
+    const parsed = parseChatTitle(req.body?.title);
+    if (!parsed.ok && parsed.reason === "too_long") {
+      return sendError(res, 400, "validation_error", `title must have at most ${CHAT_TITLE_MAX_LENGTH} characters`);
+    }
+    const title = parsed.ok ? parsed.title : UNTITLED;
     const session = await resolvedChatSessionRepository.createSession({ title }, req.userId);
     return res.status(201).json({
       session: {

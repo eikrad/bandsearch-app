@@ -77,7 +77,8 @@ function RenameForm({
       onFocus: (event: React.FocusEvent<HTMLInputElement>) => event.currentTarget.select(),
       onChange: (event: React.ChangeEvent<HTMLInputElement>) => setDraft(event.currentTarget.value),
       onKeyDown: (event: React.KeyboardEvent<HTMLInputElement>) => {
-        if (event.key === "Escape" && !saving) {
+        // An Escape that ends an input method's composition is not a cancel.
+        if (event.key === "Escape" && !event.nativeEvent.isComposing && !saving) {
           event.preventDefault();
           handlers.onRenameCancel?.();
         }
@@ -106,23 +107,27 @@ function ChatRow({
   opening,
   busy,
   renaming,
+  formOpen,
   handlers,
 }: {
   chat: ChatsViewProps["chats"][number];
   opening: boolean;
   busy: boolean;
   renaming: { saving: boolean } | null;
+  /** Some row, this one or another, shows the rename form. */
+  formOpen: boolean;
   handlers: ChatsHandlers;
 }) {
   const date = formatDateTime(chat.updatedAt);
-  // Back from the form, focus returns to Rename, where the keyboard left off.
+  // Back from the form, focus returns to Rename, where the keyboard left off;
+  // not when the form moved to another row, whose input has it.
   const renameButton = React.useRef<HTMLButtonElement | null>(null);
   const isRenaming = renaming !== null;
   const wasRenaming = React.useRef(isRenaming);
   React.useEffect(() => {
-    if (wasRenaming.current && !isRenaming) renameButton.current?.focus();
+    if (wasRenaming.current && !isRenaming && !formOpen) renameButton.current?.focus();
     wasRenaming.current = isRenaming;
-  }, [isRenaming]);
+  }, [isRenaming, formOpen]);
   if (renaming) {
     return React.createElement(
       "li",
@@ -205,6 +210,7 @@ function ChatsBody({ viewProps, handlers }: { viewProps: ChatsViewProps; handler
         opening: viewProps.openingId === chat.id,
         busy,
         renaming: viewProps.renaming?.id === chat.id ? { saving: viewProps.renaming.saving } : null,
+        formOpen: viewProps.renaming !== null,
         handlers,
       }),
     ),

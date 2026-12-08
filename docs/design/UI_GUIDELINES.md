@@ -363,7 +363,9 @@ following the #334 prototype).
   text, `inputBg` / `inputBorder`, the input-area focus ring), filled with the
   current name, focused and selected; then Save and Cancel (44 px). Enter
   saves, Escape or Cancel closes the form unchanged, and focus returns to the
-  row's Rename. One chat is renamed at a time. The name follows the rule
+  row's Rename. One chat is renamed at a time: Rename on another row moves the
+  form there, input focused. Leaving the screen closes the form. An Escape that
+  only ends an input method's composition does not. The name follows the rule
   automatic names follow (`shared/schemas/src/chatTitle.ts`): spaces trimmed,
   line breaks and runs of white space made one space, control and
   text-direction characters dropped, then 1–60 characters, counted as

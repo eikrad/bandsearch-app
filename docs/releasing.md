@@ -54,6 +54,10 @@ either re-run the failed jobs or delete the draft and its tag and release again.
 
 Until you merge the release PR, it keeps collecting whatever lands on `main`.
 
+Before merging `staging` into `main`, check for new files in
+`services/api/migrations/` and
+[apply them to Turso](deployment.md): Render deploys the new API at once.
+
 ## Test builds
 
 Actions → **Build desktop installers** → Run workflow, with a tag such as `v0.4.1-test`,

@@ -286,3 +286,29 @@ test("a rename that answers after the user signed out changes nothing", async ()
   assert.deepEqual(shell.getViewProps().chats, []);
   assert.equal(shell.getViewProps().renaming, null);
 });
+
+test("loading the list again, as on coming back to the screen, closes a form left open", async () => {
+  const { shell } = setup();
+  await shell.load();
+  shell.startRename("a");
+
+  const loading = shell.load();
+
+  assert.equal(shell.getViewProps().renaming, null, "closed before the first paint, not once the list arrives");
+  await loading;
+});
+
+test("loading the list again keeps a name that is still being saved on its row", async () => {
+  let finish: (chat: ChatSession) => void = () => {};
+  const { shell } = setup({ rename: () => new Promise((resolve) => { finish = resolve; }) });
+  await shell.load();
+  shell.startRename("a");
+  const saving = shell.renameChat("a", "Doom");
+
+  await shell.load();
+
+  assert.deepEqual(shell.getViewProps().renaming, { id: "a", saving: true });
+  finish({ id: "a", title: "Doom" });
+  await saving;
+});
+

@@ -63,6 +63,20 @@ test("POST /sessions creates a new chat session", async () => {
   stringField(session, "createdAt");
 });
 
+test("POST /sessions keeps a given name by the same rule as a rename (#374)", async () => {
+  const app = createApp();
+  const create = (title: unknown) => makeRequest(app, "/sessions", { method: "POST", body: { title } });
+
+  const messy = await create("  Rainy\n\u202eSunday ");
+  assert.equal(messy.status, 201);
+  assert.equal(stringField(recordField(messy.data, "session"), "title"), "Rainy Sunday");
+
+  assert.equal((await create("x".repeat(61))).status, 400);
+
+  const blank = await create("   ");
+  assert.equal(stringField(recordField(blank.data, "session"), "title"), "Untitled");
+});
+
 test("GET /sessions returns list of sessions", async () => {
   const app = createApp();
   // Create a session first; only chats someone wrote in are listed (#373)
