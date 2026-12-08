@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { TursoClient } from "../turso/tursoClient.js";
 
 import {
-  deleteChatStatements, listChatsStatement, listedChat, turnResult, turnStatements, UNTITLED, type ChatQuestion, type StoredBatch,
+  deleteChatStatements, listChatsStatement, listedChat, renameChatStatement, renamedChatStatement, turnResult, turnStatements, UNTITLED, type ChatQuestion, type StoredBatch,
 } from "./chatTurn.js";
 
 const DEFAULT_USER = "anonymous";
@@ -28,6 +28,12 @@ export function createTursoChatSessionRepository({ client }: { client: TursoClie
     async listSessions(userId = DEFAULT_USER) {
       const result = await client.execute(listChatsStatement(userId));
       return result.rows.map(listedChat);
+    },
+
+    async renameSession(id: string, title: string, userId = DEFAULT_USER) {
+      const [renamed, read] = await client.batch([renameChatStatement(id, userId, title), renamedChatStatement(id, userId)], "write");
+      const row = read!.rows[0];
+      return renamed!.rowsAffected > 0 && row ? listedChat(row) : null;
     },
 
     async deleteSession(id: string, userId = DEFAULT_USER) {

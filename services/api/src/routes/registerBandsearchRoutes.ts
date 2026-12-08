@@ -1,4 +1,5 @@
 import { storedMessage } from "../sessions/chatTurn.js";
+import { CHAT_TITLE_MAX_LENGTH, parseChatTitle } from "../../../../shared/schemas/src/chatTitle.js";
 import type { Express, RequestHandler } from "express";
 import { createClient as createLibsqlClient } from "@libsql/client";
 import type { RecommendationPipelineResult } from "../completeRecommendationTurn.js";
@@ -270,6 +271,23 @@ export function registerBandsearchRoutes(app: Express, ctx: BandsearchRouteConte
   app.get("/sessions", async (req, res) => {
     const sessions = await resolvedChatSessionRepository.listSessions(req.userId);
     return res.status(200).json({ sessions });
+  });
+
+  // Names the chat as the user chose (#374). The name is the user's text: it
+  // is checked and kept on one line, and the server keeps it on every device.
+  // Only the owner's chat is found; a rename never creates one, and it does
+  // not count as a change to the chat (`updatedAt` stays).
+  app.patch("/sessions/:id", async (req, res) => {
+    const parsed = parseChatTitle(req.body?.title);
+    if (!parsed.ok) {
+      const message = parsed.reason === "too_long"
+        ? `title must be at most ${CHAT_TITLE_MAX_LENGTH} characters`
+        : "title must be non-empty text";
+      return sendError(res, 400, "validation_error", message);
+    }
+    const session = await resolvedChatSessionRepository.renameSession(req.params.id, parsed.title, req.userId);
+    if (!session) return sendError(res, 404, "not_found", "session not found");
+    return res.status(200).json({ session });
   });
 
   // Deletes the chat and its messages for good, and stops its search: a
