@@ -276,10 +276,11 @@ export function registerBandsearchRoutes(app: Express, ctx: BandsearchRouteConte
   // running one, and a finished one still held for collection, which holds
   // its answer. A search that ends later finds no chat to write into.
   app.delete("/sessions/:id", async (req, res) => {
-    if (!await resolvedChatSessionRepository.deleteSession(req.params.id, req.userId)) {
-      return sendError(res, 404, "not_found", "session not found");
-    }
+    const deleted = await resolvedChatSessionRepository.deleteSession(req.params.id, req.userId);
+    // Also without a chat to delete: it may be gone already while a search of
+    // the caller's still runs in it. Only the caller's own jobs can match.
     searchJobs.forgetChat(ownerOf(req), req.params.id);
+    if (!deleted) return sendError(res, 404, "not_found", "session not found");
     return res.status(204).end();
   });
 

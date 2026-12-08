@@ -80,7 +80,7 @@ export function createChatsShell({
           // Newest first, as the API lists them; kept so here too, whatever the order that arrived.
           .sort((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""))
           .map((chat) => ({ id: chat.id, title: chat.title, updatedAt: chat.updatedAt ?? "" })),
-        pendingDeletions: app.chatDeletions.pending(),
+        pendingDeletions: app.chatDeletions.undoable(),
         openingId: state.openingId,
         statusMessage: status.get() ?? deletionStatus.get(),
       };

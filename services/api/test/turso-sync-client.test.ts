@@ -131,6 +131,7 @@ function fakeSyncDatabase() {
     failPush() { pushFails = true; },
     db: {
       exec: async () => {},
+      transactionAsync: () => ({ immediate: async () => {} }),
       prepare: async () => ({
         all: async () => [],
         run: async () => ({ changes: 0, lastInsertRowid: 0 }),
@@ -170,6 +171,30 @@ test("a read does not push", async () => {
   await client.execute("SELECT * FROM bands");
 
   assert.deepEqual(fake.calls.filter((c) => c === "push"), []);
+  await client.close();
+});
+
+// Offline is the expected state: a push waiting for the network holds up nothing else.
+test("a read is answered while a push is still waiting for the network", async () => {
+  const fake = fakeSyncDatabase();
+  let release = () => {};
+  let started = () => {};
+  const pushing = new Promise<void>((resolve) => { started = resolve; });
+  fake.db.push = () => new Promise<void>((resolve) => { release = resolve; started(); });
+  const client = await createTursoSyncClient({
+    path: "unused.db",
+    url: "libsql://example.turso.io",
+    connectImpl: async () => fake.db,
+  });
+
+  const write = client.execute({ sql: "INSERT INTO bands VALUES (?, ?, ?)", args: ["b1", "Codeine", 5] });
+  await pushing;
+  const read = client.execute("SELECT * FROM bands").then(() => "read");
+  const first = await Promise.race([read, new Promise((resolve) => setTimeout(() => resolve("blocked"), 200))]);
+  release();
+  await Promise.all([write, read]);
+
+  assert.equal(first, "read");
   await client.close();
 });
 

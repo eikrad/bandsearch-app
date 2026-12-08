@@ -311,7 +311,7 @@ test("a deletion the server refuses keeps the chat's search", async () => {
   const { app } = server({ chats: { a: slowcoreChat() }, pendingSearch, deleteStatus: () => 500, follow: () => jobNotFound() });
   app.chatDeletions.schedule({ id: "a", title: "Slowcore" });
   await settle(20);
-  assert.equal(keptForChat(pendingSearch, "a")?.jobId, "j1");
+  assert.equal(keptForChat(pendingSearch, "a", null)?.jobId, "j1");
   assert.equal(app.chatDeletions.isPending("a"), false);
 });
 

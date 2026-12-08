@@ -12,13 +12,19 @@ import type { TursoClient, TursoResult, TursoRow, TursoStatement } from "./turso
 // dependency is confined to this one module: everything above it talks to the
 // `TursoClient` interface, and the remote client still satisfies that too.
 
-/** The slice of `@tursodatabase/sync`'s Database this client drives. */
-type SyncDatabase = {
-  exec(sql: string): Promise<void>;
+/** What a statement runs on: the database, or an open transaction of it. */
+type SyncConnection = {
   prepare(sql: string): Promise<{
     all(...args: unknown[]): Promise<TursoRow[]>;
     run(...args: unknown[]): Promise<{ changes: number; lastInsertRowid: number | bigint }>;
   }>;
+};
+
+/** The slice of `@tursodatabase/sync`'s Database this client drives. */
+type SyncDatabase = SyncConnection & {
+  exec(sql: string): Promise<void>;
+  /** Owns the connection from BEGIN to COMMIT: other statements wait, and a throw rolls back. */
+  transactionAsync(run: (transaction: SyncConnection) => Promise<void>): { immediate(): Promise<void> };
   push(): Promise<void>;
   pull(): Promise<boolean>;
   close(): Promise<void>;
@@ -112,23 +118,12 @@ export async function createTursoSyncClient({
   const db = await open({ path, url, authToken });
   const syncEnabled = Boolean(url);
 
-  // One connection serves every request, so a batch's transaction would take
-  // in whatever statement another request sends meanwhile. Statements and
-  // batches therefore take turns.
-  let turn: Promise<unknown> = Promise.resolve();
-  function exclusively<T>(run: () => Promise<T>): Promise<T> {
-    const result = turn.then(run);
-    turn = result.catch(() => {});
-    return result;
-  }
-
   // Offline is the expected state, not an error: the write is already durable
   // locally, so a failed exchange is logged and retried on the next one.
   async function trySync(step: "push" | "pull"): Promise<void> {
     if (!syncEnabled) return;
     try {
-      // Never in the middle of another request's batch.
-      await exclusively<unknown>(() => step === "push" ? db.push() : db.pull());
+      await (step === "push" ? db.push() : db.pull());
     } catch (error) {
       logger.warn({
         level: "warn",
@@ -138,8 +133,8 @@ export async function createTursoSyncClient({
     }
   }
 
-  async function runStatement({ sql, args = [] }: TursoStatement): Promise<TursoResult> {
-    const stmt = await db.prepare(sql);
+  async function runStatement({ sql, args = [] }: TursoStatement, connection: SyncConnection = db): Promise<TursoResult> {
+    const stmt = await connection.prepare(sql);
     if (returnsRows(sql)) {
       const rows = await stmt.all(...args);
       return { rows, rowsAffected: 0 };
@@ -163,7 +158,7 @@ export async function createTursoSyncClient({
   return {
     async execute(statement) {
       const normalized = normalize(statement);
-      const result = await exclusively(() => runStatement(normalized));
+      const result = await runStatement(normalized);
       if (isWrite(normalized.sql)) await trySync("push");
       return result;
     },
@@ -171,18 +166,10 @@ export async function createTursoSyncClient({
     // All or nothing, as `@libsql/client` runs a batch.
     async batch(statements) {
       const normalized = statements.map(normalize);
-      const results = await exclusively(async () => {
-        await db.exec("BEGIN");
-        try {
-          const done: TursoResult[] = [];
-          for (const statement of normalized) done.push(await runStatement(statement));
-          await db.exec("COMMIT");
-          return done;
-        } catch (error) {
-          await db.exec("ROLLBACK").catch(() => {});
-          throw error;
-        }
-      });
+      const results: TursoResult[] = [];
+      await db.transactionAsync(async (transaction) => {
+        for (const statement of normalized) results.push(await runStatement(statement, transaction));
+      }).immediate();
       if (normalized.some((statement) => isWrite(statement.sql))) await trySync("push");
       return results;
     },

@@ -68,7 +68,7 @@ test("the privacy policy says how long a finished search waits on the server and
   // ADR 0006: an answer waits in the server's memory for the app to collect it,
   // and the app keeps the question of a search it is waiting for.
   assert.match(text, new RegExp(`answer waits in the server's memory for up to ${SEARCH_JOB_KEEP_MINUTES} minutes`));
-  assert.match(text, /keeps the question of a search it is still waiting for/);
+  assert.match(text, /keeps the question of each search whose answer you have not seen yet/);
 });
 
 test("the privacy policy says what deleting a single chat removes, and what it leaves until its own end (#373)", () => {
@@ -81,5 +81,8 @@ test("the privacy policy says what deleting a single chat removes, and what it l
   // The feedback row is not part of the chat: its query text outlives the chat.
   assert.match(text, /feedback you gave on its recommendations keeps its search text and the artists shown until it is deleted after 90 days or with your account/);
   assert.match(text, /with the chat it belongs to/);
-  assert.match(text, /its chat was deleted or you signed out/);
+  assert.match(text, /you delete its chat on this device or you sign out/);
+  assert.match(text, /deleted on another device/);
+  // turso-sync deletes locally first; the cloud copy follows when it can be reached.
+  assert.match(text, /synced cloud copy/);
 });
