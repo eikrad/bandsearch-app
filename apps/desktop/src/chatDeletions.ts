@@ -66,6 +66,7 @@ export function createChatDeletions({
       const entry = { chat, timer: null as TimerHandle | null };
       entry.timer = setTimeoutImpl(() => {
         entry.timer = null;
+        emit({ type: "changed" });
         void send(chat);
       }, undoMs);
       pending = [entry, ...pending];
@@ -85,6 +86,10 @@ export function createChatDeletions({
     /** The chats being deleted, newest first. */
     pending(): DeletedChat[] {
       return pending.map((entry) => entry.chat);
+    },
+    /** Those the server has not been asked about yet, so Undo still works. */
+    undoable(): DeletedChat[] {
+      return pending.filter((entry) => entry.timer !== null).map((entry) => entry.chat);
     },
     /** Forgets every pending deletion without deleting anything: on sign-out, so nothing reaches another account. */
     clear() {

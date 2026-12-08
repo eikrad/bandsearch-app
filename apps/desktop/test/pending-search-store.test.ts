@@ -27,10 +27,10 @@ test("each chat keeps its own search; a newer search supersedes the others", () 
   store.add({ jobId: "job-1", chatId: "a", turnId: "t1", query: "slowcore", mode: "fresh" });
   store.add({ jobId: "job-2", chatId: "b", turnId: "t2", query: "shoegaze", mode: "fresh" });
 
-  assert.equal(keptForChat(store, "a")?.jobId, "job-1");
-  assert.equal(keptForChat(store, "a")?.superseded, true);
-  assert.equal(keptForChat(store, "b")?.jobId, "job-2");
-  assert.equal(keptForChat(store, "b")?.superseded, undefined);
+  assert.equal(keptForChat(store, "a", null)?.jobId, "job-1");
+  assert.equal(keptForChat(store, "a", null)?.superseded, true);
+  assert.equal(keptForChat(store, "b", null)?.jobId, "job-2");
+  assert.equal(keptForChat(store, "b", null)?.superseded, undefined);
   assert.equal(keptAtLaunch(store)?.chatId, "b");
 });
 
@@ -49,7 +49,7 @@ test("a superseded search never decides which chat opens at launch, even once th
   store.add({ jobId: "job-2", chatId: "b", query: "shoegaze", mode: "fresh" });
   store.remove("job-2");
   assert.equal(keptAtLaunch(store), null);
-  assert.equal(keptForChat(store, "a")?.jobId, "job-1", "still re-attached when its chat is opened");
+  assert.equal(keptForChat(store, "a", null)?.jobId, "job-1", "still re-attached when its chat is opened");
 });
 
 test("a chat's searches go when the chat is deleted, and all of them on clear", () => {
@@ -68,16 +68,18 @@ test("the one search an older app version kept is read as the newest, belonging 
   const { storage } = memoryStorage({ bandsearch_pending_search: JSON.stringify({ jobId: "job-7", query: "slowcore", mode: "fresh" }) });
   const store = createPendingSearchStore(() => storage);
   assert.deepEqual(keptAtLaunch(store), { jobId: "job-7", query: "slowcore", mode: "fresh" });
-  assert.equal(keptForChat(store, null)?.jobId, "job-7");
-  assert.equal(keptForChat(store, "any-chat")?.jobId, "job-7", "picked up by the chat the app restored for it");
+  assert.equal(keptForChat(store, "its-chat", "its-chat")?.jobId, "job-7", "picked up by the chat that app had open");
+  assert.equal(keptForChat(store, "another-chat", "its-chat"), null, "never shown in another chat");
+  assert.equal(keptForChat(store, null, "its-chat"), null, "New chat stays empty");
+  assert.equal(keptForChat(store, null, null)?.jobId, "job-7", "with no chat remembered it is picked up as before");
 });
 
 test("a chat with no search of its own does not pick up another chat's", () => {
   const { storage } = memoryStorage();
   const store = createPendingSearchStore(() => storage);
   store.add({ jobId: "job-1", chatId: "a", query: "slowcore", mode: "fresh" });
-  assert.equal(keptForChat(store, null), null, "New chat stays empty");
-  assert.equal(keptForChat(store, "b"), null);
+  assert.equal(keptForChat(store, null, null), null, "New chat stays empty");
+  assert.equal(keptForChat(store, "b", null), null);
 });
 
 test("entries that are not a search are dropped, and the list stays short", () => {

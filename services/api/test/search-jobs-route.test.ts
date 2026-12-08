@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 
 import { createApp } from "../src/app.js";
 import { createStorage } from "../src/storage/createStorage.js";
+import { createInMemoryChatSessionRepository } from "../src/sessions/chatSessionRepository.js";
 import type { TurnListener } from "../src/agent/conversation/conversationService.js";
 import type { EvalEventContext } from "../src/eval/evalWorker.js";
 import { assertRecord } from "./helpers/typeAssertions.js";
@@ -575,6 +576,21 @@ test("deleting a chat stops its running search and forgets its finished one", as
     assert.equal((await api.send("GET", `/recommendations/jobs/${running}`)).status, 404);
     assert.equal((await api.send("GET", `/recommendations/jobs/${finished}`)).status, 404, "the held answer is gone too");
     assert.equal((await api.send("GET", "/sessions/old-chat")).status, 404);
+  });
+});
+
+test("deleting a chat that is already gone still stops the search the user runs in it", async () => {
+  const held = heldPipeline();
+  const chats = createInMemoryChatSessionRepository();
+  await withServer(createApp({ recommendationPipeline: held.pipeline, chatSessionRepository: chats }), async (base) => {
+    const api = client(base);
+    const running = await api.start({ chatId: "raced-chat", query: "slowcore" });
+    await chats.deleteSession("raced-chat");
+
+    assert.equal((await api.send("DELETE", "/sessions/raced-chat")).status, 404);
+
+    assert.equal(held.listener().signal?.aborted, true);
+    assert.equal((await api.send("GET", `/recommendations/jobs/${running}`)).status, 404);
   });
 });
 

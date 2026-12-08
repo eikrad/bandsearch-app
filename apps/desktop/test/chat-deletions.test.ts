@@ -64,7 +64,7 @@ test("a deleted chat is pending at once and deleted on the server only after the
   await timers.advance(1);
   assert.deepEqual(deleted, ["a"]);
   assert.equal(deletions.isPending("a"), false);
-  assert.deepEqual(events.map((e) => e.type), ["changed", "deleted"]);
+  assert.deepEqual(events.map((e) => e.type), ["changed", "changed", "deleted"]);
 });
 
 test("undo keeps the chat and nothing reaches the server", async () => {
@@ -140,4 +140,16 @@ test("a deletion that a sign-out overtook reports nothing to the next account", 
   fail(new Error("unauthorized"));
   await timers.advance(0);
   assert.equal(events.length, before);
+});
+
+test("once the server has been asked there is nothing left to undo, but the chat stays out of view", async () => {
+  let answer = () => {};
+  const { deletions, timers, events } = setup(() => new Promise<void>((resolve) => { answer = resolve; }));
+  deletions.schedule(slowcore);
+  assert.deepEqual(deletions.undoable(), [slowcore]);
+  await timers.advance(CHAT_DELETION_UNDO_MS);
+  assert.deepEqual(deletions.undoable(), []);
+  assert.equal(deletions.isPending("a"), true);
+  assert.deepEqual(events.map((e) => e.type), ["changed", "changed"], "the screen hears that Undo is gone");
+  answer();
 });

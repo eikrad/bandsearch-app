@@ -142,7 +142,7 @@ export function bootstrapDesktopApp({
     state = { ...state, currentSessionId: chat.id, messages: chat.messages,
       showRestoreBar: showBar && chat.messages.length > 0, restoredFeedback: chat.restoredFeedback };
     // A kept search whose answer the chat already holds finished while nobody followed it.
-    const kept = keptForChat(pendingSearch, chat.id);
+    const kept = keptForChat(pendingSearch, chat.id, getChatSessionId());
     if (kept?.turnId && chat.messages.some((m) => m.id === `${chat.id}:${kept.turnId}:assistant`)) {
       pendingSearch.remove(kept.jobId);
     }
@@ -335,7 +335,7 @@ export function bootstrapDesktopApp({
         currentSearch.follow?.reconnect();
         return null;
       }
-      const kept = keptForChat(pendingSearch, state.currentSessionId);
+      const kept = keptForChat(pendingSearch, state.currentSessionId, getChatSessionId());
       if (!kept) return null;
       const { jobId, query, mode, obscurityTarget } = kept;
       unansweredTurn = kept.turnId ?? null;

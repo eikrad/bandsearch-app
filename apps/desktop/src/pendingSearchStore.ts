@@ -40,7 +40,7 @@ export type PendingSearchStore = {
 const PENDING_SEARCH_KEY = "bandsearch_pending_search";
 
 /** Enough for every chat a user plausibly leaves a search in; older ones are dropped first. */
-const MAX_KEPT = 20;
+export const MAX_KEPT_SEARCHES = 20;
 
 type KeyValueStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
@@ -87,7 +87,7 @@ export function createPendingSearchStore(
   function write(entries: PendingSearch[]) {
     try {
       if (entries.length === 0) storage()?.removeItem(PENDING_SEARCH_KEY);
-      else storage()?.setItem(PENDING_SEARCH_KEY, JSON.stringify(entries.slice(0, MAX_KEPT)));
+      else storage()?.setItem(PENDING_SEARCH_KEY, JSON.stringify(entries.slice(0, MAX_KEPT_SEARCHES)));
     } catch { /* the search still runs; it just cannot be picked up after a restart */ }
   }
   return {
@@ -115,13 +115,14 @@ export function createPendingSearchStore(
 }
 
 /**
- * The search kept for `chatId`: its own, or the one an older app kept without
- * a chat, which belongs to whichever chat the app restored for it.
+ * The search kept for `chatId`: its own, or the one an app from before #393
+ * kept without a chat, which belongs to the chat that app remembered
+ * (`legacyChatId`); when it remembered none, to the chat that asks.
  */
-export function keptForChat(store: PendingSearchStore, chatId: string | null): PendingSearch | null {
+export function keptForChat(store: PendingSearchStore, chatId: string | null, legacyChatId: string | null): PendingSearch | null {
   const all = store.all();
   return (chatId !== null && all.find((entry) => entry.chatId === chatId))
-    || all.find((entry) => entry.chatId === undefined && !entry.superseded)
+    || ((legacyChatId === null || chatId === legacyChatId) && all.find((entry) => entry.chatId === undefined && !entry.superseded))
     || null;
 }
 
