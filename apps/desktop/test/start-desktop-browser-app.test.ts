@@ -138,7 +138,7 @@ test("startDesktopBrowserApp picks mobile viewport when matchMedia matches narro
 async function startWithUpdateDeps(
   overrides: {
     updateDismissalStorage?: UpdateDismissalStorage;
-    invokeTauri?: (cmd: string, args?: Record<string, string>) => Promise<unknown>;
+    invokeTauri?: (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
   } = {},
 ) {
   let listener: ((payload: UpdateAvailablePayload) => void) | undefined;
@@ -460,7 +460,7 @@ test("a search kept from before is picked up at launch and whenever the app is s
     await startDesktopBrowserApp({
       invokeTauri: async (cmd) => cmd === "llm_config_status" ? { hasStoredKey: true, onboardingComplete: true } : {},
       updateDismissalStorage: fakeUpdateStorage(),
-      fetchImpl: async () => jsonResponse({ enabled: false, userCount: 0 }),
+      fetchImpl: async (url) => jsonResponse(String(url).endsWith("/sessions") ? { sessions: [] } : { enabled: false, userCount: 0 }),
       deps: {
         bootstrapDesktopApp: (options) => bootstrapDesktopApp(options),
         bootstrapDesktopReactApp: () => fakeReactApp({
@@ -470,6 +470,7 @@ test("a search kept from before is picked up at launch and whenever the app is s
         }),
       },
     });
+    await new Promise<void>((resolve) => setImmediate(resolve));
     assert.equal(resumed, 1, "at launch, on the chat");
 
     document.visibilityState = "hidden";
@@ -478,6 +479,7 @@ test("a search kept from before is picked up at launch and whenever the app is s
 
     document.visibilityState = "visible";
     for (const listener of listeners.visibilitychange ?? []) listener();
+    await new Promise<void>((resolve) => setImmediate(resolve));
     assert.equal(resumed, 2, "again once shown");
   } finally {
     globalThis.window = prevWindow;

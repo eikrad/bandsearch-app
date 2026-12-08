@@ -130,6 +130,8 @@ export type RecommendationRequest = {
   obscurityTarget?: string;
   /** The conversation this message continues, so the API can answer from what it already found. */
   conversationId?: string;
+  chatId?: string;
+  turnId?: string;
   signal?: AbortSignal;
 };
 
@@ -140,7 +142,7 @@ function recommendationBody({
   messages = [],
   selectedArtistIds = [],
   obscurityTarget,
-  conversationId,
+  conversationId, chatId, turnId,
 }: Omit<RecommendationRequest, "signal">): Record<string, unknown> {
   const body: Record<string, unknown> = { query, mode };
   if (priorityContext) body.priorityContext = priorityContext;
@@ -151,6 +153,8 @@ function recommendationBody({
   }
   if (selectedArtistIds.length > 0) body.selectedArtistIds = selectedArtistIds;
   if (obscurityTarget) body.obscurityTarget = obscurityTarget;
+  if (chatId) body.chatId = chatId;
+  if (turnId) body.turnId = turnId;
   if (conversationId) body.conversationId = conversationId;
   return body;
 }
@@ -402,7 +406,8 @@ export function createChatClient({
       await ensureOk(response);
       return response.json() as Promise<{
         session: ChatSession;
-        messages: Array<{ id: string; role: string; content: string; createdAt: string }>;
+        feedbackEventId?: string;
+        messages: Array<{ id: string; role: string; content: string; createdAt: string; recommendations?: RecommendationItem[]; mode?: string; obscurityTarget?: string | null; eventId?: string }>;
       }>;
     },
 
@@ -485,6 +490,7 @@ export function createChatClient({
 export type ChatClient = ReturnType<typeof createChatClient>;
 
 export type ChatMessage = {
+  id?: string;
   role: "user" | "assistant";
   content: string;
   recommendations?: RecommendationItem[];

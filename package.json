@@ -5,7 +5,7 @@
   "description": "Bandsearch monorepo foundation",
   "license": "Apache-2.0",
   "engines": {
-    "node": ">=26.12.1"
+    "node": ">=26.14.0"
   },
   "devEngines": {
     "packageManager": {
@@ -47,10 +47,10 @@
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
     "@types/jsonwebtoken": "^9.0.10",
-    "@types/node": "^26.6.4",
+    "@types/node": "^26.6.11",
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.3.0",
-    "eslint": "^10.8.1",
+    "eslint": "^10.16.0",
     "globals": "^17.7.0",
     "husky": "^9.1.7",
     "jiti": "^2.7.0",

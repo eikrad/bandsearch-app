@@ -1,3 +1,4 @@
+import { t } from "../i18n/i18n.js";
 import type { CardViewProps, ChatViewProps, MessageViewProps } from "../chatRenderAdapter.js";
 import type { CategoryNoteUpdates } from "../savedBandActions.js";
 import type { ChatHandlers } from "./viewTypes.js";
@@ -910,6 +911,11 @@ function MessageThread({ messages, theme, isMobile, handlers, assistantCardsMode
 }
 
 export function ChatAppView({ viewProps, handlers }: { viewProps: ChatViewProps; handlers: ChatHandlers }) {
+  const queryInputRef = React.useRef<HTMLInputElement>(null);
+  const newChat = () => {
+    if (queryInputRef.current) queryInputRef.current.value = "";
+    handlers.onNewChat?.();
+  };
   const theme = getTheme(viewProps.modeValue);
   const isMobile = viewProps.viewport === "mobile";
   const searchInFlight = viewProps.isLoading === true;
@@ -956,7 +962,8 @@ export function ChatAppView({ viewProps, handlers }: { viewProps: ChatViewProps;
         ),
         React.createElement(
           "div",
-          { style: { display: "flex", alignItems: "center", gap: "8px" } },
+          { style: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px" } },
+          React.createElement("button", { type: "button", className: "action-btn chat-session-action", onClick: newChat }, t("chat.newChat")),
           React.createElement(
             "button",
             {
@@ -997,6 +1004,10 @@ export function ChatAppView({ viewProps, handlers }: { viewProps: ChatViewProps;
             onModeChange: handlers.onModeChange,
           }),
         ),
+      ),
+      viewProps.showRestoreBar && React.createElement("div", { className: "chat-restore-bar" },
+        React.createElement("button", { type: "button", className: "action-btn chat-session-action", onClick: handlers.onContinueChat }, t("chat.continueChat")),
+        React.createElement("button", { type: "button", className: "action-btn chat-session-action", onClick: newChat }, t("chat.newChat")),
       ),
       React.createElement("hr", { style: { border: "none", borderTop: `1px solid ${theme.border}`, margin: "0" } }),
     ),
@@ -1139,6 +1150,7 @@ export function ChatAppView({ viewProps, handlers }: { viewProps: ChatViewProps;
           },
         },
         React.createElement("input", {
+          ref: queryInputRef,
           name: "query",
           type: "text",
           placeholder: viewProps.queryPlaceholder,

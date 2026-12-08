@@ -1,0 +1,99 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { resolve } from "node:path";
+import Database from "better-sqlite3";
+
+import { applyPending, resolveMigrationTarget, sqliteMigrationBackend } from "../scripts/migrationRunner.js";
+import { createSqliteChatSessionRepository } from "../src/sessions/chatSessionRepository.js";
+import { listMigrations } from "../scripts/migrationFiles.js";
+
+const ROOT = "/repo";
+const quiet = () => {};
+
+// --- choosing the database ---
+
+test("migrate without --turso targets the local SQLite file even when a Turso URL is configured", () => {
+  const target = resolveMigrationTarget({
+    argv: [],
+    env: { TURSO_DATABASE_URL: "libsql://prod.example", TURSO_AUTH_TOKEN: "t" },
+    rootDir: ROOT,
+  });
+  assert.deepEqual(target, { kind: "sqlite", path: resolve(ROOT, "bandsearch.db") });
+});
+
+test("migrate uses the server's DATABASE_PATH, resolved against the repo root", () => {
+  const target = resolveMigrationTarget({ argv: [], env: { DATABASE_PATH: "data/local.db" }, rootDir: ROOT });
+  assert.deepEqual(target, { kind: "sqlite", path: resolve(ROOT, "data/local.db") });
+});
+
+test("migrate --turso targets the configured Turso database", () => {
+  const target = resolveMigrationTarget({
+    argv: ["--turso"],
+    env: { TURSO_DATABASE_URL: "libsql://prod.example", TURSO_AUTH_TOKEN: "t" },
+    rootDir: ROOT,
+  });
+  assert.deepEqual(target, { kind: "turso", url: "libsql://prod.example", authToken: "t" });
+});
+
+test("migrate --turso without a Turso URL refuses instead of migrating SQLite", () => {
+  assert.throws(
+    () => resolveMigrationTarget({ argv: ["--turso"], env: {}, rootDir: ROOT }),
+    /TURSO_DATABASE_URL/,
+  );
+});
+
+test("migrate still refuses a Postgres configuration", () => {
+  assert.throws(
+    () => resolveMigrationTarget({ argv: [], env: { DATABASE_URL: "postgres://x" }, rootDir: ROOT }),
+    /Postgres/,
+  );
+});
+
+// --- running the migrations ---
+
+function ledger(db: Database.Database): string[] {
+  return (db.prepare("SELECT filename FROM schema_migrations ORDER BY filename").all() as { filename: string }[]).map(
+    (r) => r.filename,
+  );
+}
+
+test("a fresh database receives every migration once, and a second run applies nothing", async () => {
+  const db = new Database(":memory:");
+  const all = listMigrations().map((m) => m.filename);
+
+  assert.deepEqual(await applyPending(sqliteMigrationBackend(db, "test"), quiet), all);
+  assert.deepEqual(ledger(db), all);
+  assert.deepEqual(await applyPending(sqliteMigrationBackend(db, "test"), quiet), []);
+});
+
+test("an existing database without a migration ledger is refused and left untouched", async () => {
+  // The shape the SQLite adapters leave behind: schema brought up at boot,
+  // no ledger. Replaying 003 here would rebuild saved_bands without note_edited.
+  const db = new Database(":memory:");
+  db.exec(`
+    CREATE TABLE saved_bands (id TEXT PRIMARY KEY, note TEXT NOT NULL DEFAULT '', note_edited INTEGER NOT NULL DEFAULT 0);
+    INSERT INTO saved_bands (id, note, note_edited) VALUES ('b1', 'my words', 1);
+  `);
+
+  await assert.rejects(applyPending(sqliteMigrationBackend(db, "test"), quiet), /no migration ledger/);
+
+  const row = db.prepare("SELECT note_edited FROM saved_bands WHERE id = 'b1'").get() as { note_edited: number };
+  assert.equal(row.note_edited, 1);
+  const ledgerTable = db.prepare("SELECT name FROM sqlite_master WHERE name = 'schema_migrations'").get();
+  assert.equal(ledgerTable, undefined);
+});
+
+test("opening a ledger-managed SQLite database also records the chat card upgrade", async () => {
+  const db = new Database(":memory:");
+  const backend = sqliteMigrationBackend(db, "test");
+  const upgrade = "007_chat_cards.sql";
+  db.exec("CREATE TABLE schema_migrations (filename TEXT PRIMARY KEY, applied_at TEXT NOT NULL)");
+  for (const migration of listMigrations().filter((m) => m.filename < upgrade)) {
+    db.exec(migration.sql);
+    await backend.recordApplied(migration.filename);
+  }
+  createSqliteChatSessionRepository({ db });
+  assert.ok(ledger(db).includes(upgrade));
+  await applyPending(backend, quiet);
+  db.close();
+});

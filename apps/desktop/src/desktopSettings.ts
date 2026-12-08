@@ -31,7 +31,7 @@ async function defaultProbeTursoConnection(url: string, token: string): Promise<
 }
 
 export interface DesktopSettingsControllerOptions {
-  invokeTauri?: (cmd: string, args?: Record<string, string>) => Promise<unknown>;
+  invokeTauri?: (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
   probeTursoConnection?: (url: string, token: string) => Promise<ProbeResult>;
 }
 
@@ -165,7 +165,7 @@ export function createDesktopSettingsController(options: DesktopSettingsControll
 
     if (typeof invokeTauri === "function") {
       try {
-        await invokeTauri("save_llm_api_key", { apiKey: trimmed });
+        await invokeTauri("save_llm_api_key", { req: { apiKey: trimmed } });
         llmStatus = {
           type: "success",
           text: t("settings.status.keySaved"),
@@ -199,7 +199,7 @@ export function createDesktopSettingsController(options: DesktopSettingsControll
 
     if (typeof invokeTauri === "function") {
       try {
-        await invokeTauri("save_brave_api_key", { apiKey: trimmed });
+        await invokeTauri("save_brave_api_key", { req: { apiKey: trimmed } });
         braveStatus = {
           type: "success",
           text: t("settings.status.braveKeySaved"),
@@ -240,7 +240,7 @@ export function createDesktopSettingsController(options: DesktopSettingsControll
 
     if (typeof invokeTauri === "function") {
       try {
-        await invokeTauri("save_turso_config", { databaseUrl: url, authToken: token });
+        await invokeTauri("save_turso_config", { req: { databaseUrl: url, authToken: token } });
         tursoStatus = { type: "success", text: t("settings.status.tursoSaved") };
       } catch (e) {
         const err = e as { message?: string };
@@ -282,7 +282,7 @@ export function createDesktopSettingsController(options: DesktopSettingsControll
 
     if (typeof invokeTauri === "function") {
       try {
-        await invokeTauri("save_api_endpoint_url", { url: trimmed });
+        await invokeTauri("save_api_endpoint_url", { req: { url: trimmed } });
         apiEndpointStatus = { type: "success", text: successText };
       } catch (e) {
         const err = e as { message?: string };

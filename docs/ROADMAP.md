@@ -477,16 +477,27 @@ no callbacks fire — [Chromium 487255](https://issues.chromium.org/issues/40417
 and "responsive layout review" understated the work — only `ChatAppView` has any
 mobile handling, the other seven views have none.
 
-- [ ] #159 — platform-conditional API endpoint default (compiled-in production
-      URL, Settings override kept so self-hosting works). Confirmed
-      2026-09-28: the production URL is `https://bandsearch-api.onrender.com`
-      (not `bandsearch.onrender.com`, which the Settings placeholder, several
-      tests and this doc's Phase 9.4 example used until #224).
-- [ ] #156 — mobile layout for the seven views that have none; largest item.
-      Navigation decided: bottom tab bar (Chat/Saved/Settings only, back-arrow
-      on edge screens), Settings stays single-scroll, Saved Artists' style-
-      reference selection bar moves to the bottom — see the spec and
-      `docs/design/UI_GUIDELINES.md`'s Mobile Navigation section.
+**v1 build order** (#314 handoff, 2026-11-30; all `ready-for-agent`, none built;
+details in the spec's [Build order](superpowers/plans/2026-08-30-android.md#build-order)).
+Gate: #144 before the beta ships.
+
+- [ ] #390 — Android Tauri shell (crate split, `cfg(desktop)` module, panic logger).
+- [ ] #159 — hosted API by default (production URL compiled in, Settings
+      override kept), Connecting screen at once instead of an ~80 s blank page.
+- [ ] #391 — manifest, network and backup rules, portrait lock.
+- [ ] #392 — exports through the native file chooser (desktop too).
+- [ ] #394 — update message when Android System WebView is too old (floor M144).
+- [ ] #156 — app frame and non-chat screens at 360 px: tab bar, insets, back
+      order, status slot, Settings Account — see `docs/design/UI_GUIDELINES.md`'s
+      Mobile Navigation section.
+- [ ] #154 — Chat screen: layout B (#334), 44 px card actions, full-screen
+      Category/Note editor (#335).
+- [x] ✓ Done — #393: the search job stores the cards and the app restores the most recently updated chat across devices. Force-stop during and after a search verified on the OPPO test phone (2026-12-08). Past chats (#373) and renaming (#374) follow.
+- [ ] #388 — Android CI, release signing and beta verification.
+- [x] ✓ Done — decide the [Android v1 test strategy](superpowers/plans/2026-08-30-android.md#android-v1-test-strategy) for #314.
+
+**After v1:**
+
 - [ ] #157 — microphone button + Settings toggle. **Engine changed 2026-10-06:**
       `whisper-large-v3` on Scaleway, reached through a new endpoint on our API,
       instead of Android's `SpeechRecognizer` (which sends audio to Google on
@@ -500,13 +511,7 @@ mobile handling, the other seven views have none.
       has no TTS model, Android's local `TextToSpeech` is the likely route, and
       reading result cards aloud would sound bad, so a short spoken summary is
       the realistic shape. Not before #157 has shipped.
-- [ ] #158 — own F-Droid repository; this also closes the update path, since
-      `tauri-plugin-updater` does not support Android. Release mechanics
-      decided: rides the same release-please pipeline and tag as desktop,
-      `versionCode` is Tauri's default (derived from semver), F-Droid metadata reused from
-      README.md/CHANGELOG.md — see the spec and `docs/releasing.md`.
-- [ ] Android CI: `minSdkVersion` 29, single production keystore in GitHub
-      Actions secrets, pinned NDK version in the release workflow
+- [ ] #158 — own F-Droid repository after v1 ships as a signed GitHub release APK.
 
 Resolved 2026-09-28 (grilling session, see the spec): offline behaviour uses
 the existing paths only (`ConnectingView` at launch, the chat error banner
@@ -761,6 +766,10 @@ a failed retry, a stopped retry, and a retried failure that succeeds.
 
 ### 15. Recommendation feedback reaches the operator (#307, #306) ✓ Done
 
+- ✓ Done — Recommendation batch completion now lives in
+  `completeRecommendationTurn.ts`. Both recommendation endpoints share its
+  feedback ID, eval submission and public reply through the same search job.
+
 Implementation complete on `feature/recommendation-feedback`; integration into
 `staging` is pending. Promotion to `main` is handled by the repository owner.
 
@@ -843,3 +852,10 @@ anti-band "The Cure". The verifier also folded ä to a, which is wrong.
 - Open: a band saved without an ID takes a card's MusicBrainz ID only after
   the user confirms it is the same band; rows merge when the user already has
   that ID (#367).
+
+### 18. Desktop search job recovery ✓ Done
+
+Desktop bootstrap handles returning to chat while a job is starting, being
+followed, or waiting on the device. It reads a saved job once and gives the
+chat model its question, original settings, and result together. Retry starts
+a new search with the current settings.

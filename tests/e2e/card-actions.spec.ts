@@ -183,3 +183,44 @@ test("editing only a note before the collection loads preserves stored categorie
     note: "My new listening note.", noteEdited: true,
   });
 });
+
+test("a phone-sized reload restores the server chat and both restore actions work", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  const session = { id: "latest-from-another-device", title: "Slowcore" };
+  const writes: string[] = [];
+  page.on("request", (req) => {
+    if (req.method() === "POST" && req.url().includes("/sessions")) writes.push(req.url());
+  });
+  let rating = 2;
+  await page.route("**/preferences", (route) => route.fulfill({ json: { savedBands: [
+    { id: "saved-1", name: "Bedhead", musicbrainzArtistId: "artist-1", rating },
+  ] } }));
+  await page.route("**/sessions", (route) => route.fulfill({ json: { sessions: [session] } }));
+  await page.route("**/sessions/latest-from-another-device", (route) => route.fulfill({ json: {
+    session, messages: [
+      { id: "q", role: "user", content: "Sparse guitars" },
+      { id: "a", role: "assistant", content: "Try Bedhead.", recommendations: [{ artist: "Bedhead", why: "Interlocking guitars", musicbrainzArtistId: "artist-1" }] },
+    ],
+  } }));
+  await page.goto("/");
+  const bar = page.locator(".chat-restore-bar");
+  await expect(bar).toBeVisible();
+  await expect(page.getByRole("button", { name: "Clear rating, currently 2 of 5" })).toBeVisible();
+  rating = 4;
+  await page.reload();
+  await expect(page.locator("article").getByRole("button", { name: "Saved", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Clear rating, currently 4 of 5" })).toBeVisible();
+  await expect(page.locator("article")).toContainText("Interlocking guitars");
+  await expect(page.locator(".message-user")).toHaveText("Sparse guitars");
+  await bar.getByRole("button", { name: "Continue this chat" }).click();
+  await expect(bar).toHaveCount(0);
+  await expect(page.locator("article")).toContainText("Bedhead");
+  await page.getByRole("button", { name: "New chat" }).click();
+  await expect(page.locator("article")).toHaveCount(0);
+  await page.reload();
+  await page.locator("input[name=query]").fill("unfinished");
+  await bar.getByRole("button", { name: "New chat" }).click();
+  await expect(page.locator("input[name=query]")).toHaveValue("");
+  await expect(page.locator(".message-user")).toHaveCount(0);
+  expect(writes).toEqual([]);
+});

@@ -77,6 +77,13 @@ Example content structure:
 - Meta label reflects mode used.
 - Fallback indicator appears only when deterministic fallback is active.
 
+### Returning on another device
+
+A listener asked for slowcore on their phone and later saved Bedhead. On
+desktop, their latest chat opens with the question, reply and Bedhead card
+showing its current saved state. “Continue this chat” keeps the thread on
+screen. “New chat” clears it and leaves the previous conversation on the server.
+
 ## Error State Example
 
 ### Do
@@ -116,6 +123,6 @@ Example content structure:
 
 ### Mobile (Phase 7, Android)
 - Keep field order unchanged.
-- Collapse **only** Category, Note and Copy into a compact sheet/menu. Rating stars and Save stay inline.
+- Category and Note open behind `···` as a full-screen editor (#335; not yet built, #154). Rating stars, Save and Copy stay inline.
 - Every interactive control is at least 44 × 44 px.
 - Preserve readability first; let the action row wrap rather than shrinking targets.

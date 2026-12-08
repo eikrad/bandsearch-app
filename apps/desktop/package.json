@@ -20,7 +20,7 @@
   "dependencies": {
     "@tauri-apps/api": "^2.11.1",
     "@tauri-apps/plugin-opener": "^2.7.0",
-    "i18next": "^27.2.5",
+    "i18next": "^27.2.10",
     "react": "^19.2.7",
     "react-dom": "^19.2.7"
   },

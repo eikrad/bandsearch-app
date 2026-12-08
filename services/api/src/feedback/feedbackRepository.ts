@@ -37,6 +37,8 @@ export const FEEDBACK_REPLACE_SQL = "DELETE FROM recommendation_feedback WHERE e
 export const FEEDBACK_LIST_SQL =
   "SELECT * FROM recommendation_feedback WHERE created_at >= ? ORDER BY created_at ASC, rowid ASC";
 
+export const FEEDBACK_EXISTS_SQL = "SELECT 1 FROM recommendation_feedback WHERE event_id = ? AND user_id IS ? AND created_at >= ? LIMIT 1";
+
 export const FEEDBACK_PURGE_SQL = "DELETE FROM recommendation_feedback WHERE created_at < ?";
 
 export function feedbackInsertArgs(row: RecommendationFeedbackRow) {
@@ -74,6 +76,9 @@ export function createInMemoryFeedbackRepository(): RecommendationFeedbackReposi
   let rows: RecommendationFeedbackRow[] = [];
   const copy = (row: RecommendationFeedbackRow) => ({ ...row, bandNames: [...row.bandNames] });
   return {
+    async hasRecord(eventId, userId, since) {
+      return rows.some((r) => r.eventId === eventId && r.userId === userId && r.createdAt >= since);
+    },
     async upsert(row) {
       rows = rows.filter((r) => !(r.eventId === row.eventId && r.userId === row.userId));
       rows.push(copy(row));
@@ -108,6 +113,9 @@ export function createSqliteFeedbackRepository({ db }: { db: Database }): Recomm
   });
 
   return {
+    async hasRecord(eventId, userId, since) {
+      return !!db.prepare(FEEDBACK_EXISTS_SQL).get(eventId, userId, since);
+    },
     async upsert(row) {
       replace(row);
     },

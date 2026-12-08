@@ -4,6 +4,95 @@ Weekly dependency and health checks for the Bandsearch application.
 
 ---
 
+## 2026-12-07 — expanded security review (#405)
+
+The scheduled audit ran on `main` at `9c78074`. The table compares committed lockfiles against the same advisory sources. The release row describes the source tag used to build the installer. Render's live runtime and installed binaries were outside this check.
+
+| Source | Node pin | npm findings, all / production | RustSec vulnerabilities |
+|---|---|---|---|
+| Latest published desktop, v0.4.6 (`360ca11`) | 26.12.1 | 2 / 0 | 4 (`cookie`, `url`, two in `serde_json`) |
+| `main` (`9c78074`) | 26.12.1 | 2 / 0 | 2 in `serde_json` |
+| `staging` (`accecd7`) before this change | 26.12.1 | 0 / 0 | 2 in `serde_json` |
+| #405 branch | 26.14.0 | 0 / 0 | 0 |
+
+- The npm findings were critical `cross-spawn` and low `minimatch`, both in the development dependency tree. Render now uses `npm ci` so its production install consumes the audited lockfile. A separate clean production install loaded Express, tsx and the native SQLite module.
+- API, CI and future desktop sidecars now select Node 26.14.0, the latest 26.x LTS at review time. It includes the November HTTP/2 and TLS security fixes that a package audit does not check. [Node security release](https://nodejs.org/en/blog/release/v26.13.1)
+- `serde_json` moved from 1.0.154 to 1.0.157. RustSec database `3fb8d8a` reported two findings before the update and zero after it. Five unmaintained crates remain (`chrono`, `proc-macro-error`, `zbus_names`, `zvariant` and `zvariant_derive`). A sixth warning concerns unsound iterator implementations in `glib` 0.18.5. [RawValue advisory](https://rustsec.org/advisories/RUSTSEC-2026-0649) · [Stack overflow advisory](https://rustsec.org/advisories/RUSTSEC-2026-0650) · [glib advisory](https://rustsec.org/advisories/RUSTSEC-2024-0429)
+- Of 37 direct npm packages, 34 match the registry's latest stable tag after the LangChain Core, LangGraph, i18next and typescript-eslint updates. The remaining three are the Tauri JS API and CLI, plus TypeScript. TypeScript 7.0.2 is outside typescript-eslint 8.75.0's supported peer range. [TypeScript PR #396](https://github.com/eikrad/bandsearch-app/pull/396)
+- A full `cargo update --dry-run` proposed resolving 250 packages, including the Tauri platform migration. This patch updates the vulnerable crate on the current Tauri line. The project's declared Rust minimum (1.77) also predates Tauri's declared minimum (1.90). The Linux build used Rust 1.100.
+- The locked Python project has no third-party packages. A separate Python 3.13 environment with the CI tools (`pip`, `ruff`, `black`, `pip-audit`) passed `pip-audit --local` across 34 installed distributions.
+- All external Actions in the seven workflows now use upstream commit hashes. Release jobs limit token permissions, scope the release PR credential to the steps that need it, and pass only the signing secrets to the installer workflow. Release jobs run without dependency caches. The weekly audit keys its scanner cache by OS, architecture and scanner version. Dependabot tracks Action versions on `staging`. GitHub reports branch protection on `main` and `staging`, secret scanning and push protection enabled, and zero open secret alerts. Dependabot alerts and automated security updates are disabled. Code scanning's default setup is unconfigured.
+- `actionlint` passed. The final offline `zizmor` scan reported one low finding about the relative path of the same-repository reusable release workflow. The caller deliberately builds with the workflow from the same commit. Gitleaks scanned 702 commits reachable from the reviewed refs. Its single match was the public advisory ID GHSA-x5fp-wj9c-mxmx in a historical maintenance entry.
+- **Verification on Linux.** Node 26.14.0 and npm 11.21.3 passed lint, typecheck, all 1,844 workspace tests, the desktop web build and 19 Chromium E2E tests. The native desktop build and all 28 Rust tests passed with the locked dependencies.
+- **Release exposure.** GitHub still serves v0.4.6 as latest. The v0.5.0 draft predates these fixes and its Linux build job failed. A new signed release from corrected source and a Render deployment are needed to deliver the runtime fixes. [Release run](https://github.com/eikrad/bandsearch-app/actions/runs/46425068077)
+- **Desktop follow-ups.** Tauri 2.13 needs the three-platform installer and permission checks described in the 2026-12-02 entry. It changes the Linux GUI stack and removes the `glib` and `proc-macro-error` warnings. The desktop CSP and updater consent/error handling also have open tickets. [CSP #333](https://github.com/eikrad/bandsearch-app/issues/333) · [Updater #332](https://github.com/eikrad/bandsearch-app/issues/332)
+
+---
+
+## 2026-12-02
+
+### Checks performed
+- `git fetch origin`; branch `claude/eloquent-volta-c12sgw` created from `origin/staging` (`ccdd56f`). Open PRs at the start of the run: Dependabot #400 (`i18next` 27.2.10), #399 (`@tursodatabase/sync` 0.7.2 -> 0.8.4), #398 (`@types/node` 26.6.11), #397 (`eslint` 10.16.0), #396 (`typescript` 6 -> 7), and the owner's #383 (`fix(api)`: migrate target). They were **not duplicated**: `i18next`, `@types/node`, `eslint` (with its own `@eslint/*` dependencies), `@tursodatabase/sync` and `typescript` were left out of this week's update. #383 was not touched.
+- GitHub Actions: all feature-PR CI runs since last week are green; Weekly Security Audit (2026-11-30, `main`) passed. **The Release run for v0.5.0 (2026-11-30) failed**, see "Broken" below.
+- Toolchain as last week: Node 26.12.1 (from `.nvmrc`) and npm 11.20.0 (what CI uses), installed in a scratch directory; a local copy of that Node as the stand-in for the gitignored `binaries/node-*` sidecar. Rust 1.97, cargo-audit 0.23.0 (installed fresh).
+- Baseline (before changes) `npm ci` + `npm run ci` (lint + typecheck + test) - **green**: desktop 565/565, api 1088/1088, eval 121/121, schemas 57/57. **Nothing broken on `staging`.**
+- Security: `npm audit`, `cargo audit --file apps/desktop/src-tauri/Cargo.lock`, `pip-audit` on the `uv export` requirements (empty: `dependencies = []`). Outdated survey: `npm outdated` (root and per workspace), crates.io for the Tauri crates.
+- Playwright E2E run locally: Playwright 1.65.2 expects Chromium build 1255, the CDN is blocked, so the pre-installed build 1243 was linked in its place in a scratch `PLAYWRIGHT_BROWSERS_PATH` (nothing under `/opt` changed). `npm run test:e2e` with the CI dummy keys: 19/19 passed.
+
+### Broken
+- **v0.5.0 is still an unpublished draft.** In the Release run of 2026-11-30 ([run 46425068077](https://github.com/eikrad/bandsearch-app/actions/runs/46425068077)) the Windows and macOS builds passed, but the `build (ubuntu-latest)` job failed after compiling and signing all three Linux bundles, while uploading them: `##[error]other side closed`. That is a network error on GitHub's side, not a code problem. Because one build failed, the `publish` job was skipped, so the release stays a draft and the in-app updater still offers v0.4.6. The draft already holds the Windows and macOS assets, `latest.json`, the `.deb` with its signature and the `.rpm` without its signature; the AppImage is missing. **Owner action:** re-run the failed job (Actions -> the run -> "Re-run failed jobs"); if the upload then trips over assets that already exist, delete the partial Linux assets from the draft first, or delete the draft and tag and release again (`docs/releasing.md`). Not done here: re-running the release would publish it, which is the owner's decision.
+
+### Fixes applied
+- **Security (npm, `package-lock.json` only, `npm update cross-spawn`)**: `cross-spawn` 7.0.6 -> 7.1.2 fixes GHSA-ghv9-86vm-4v8m (**critical**: command injection on Windows when spawning batch files; affects `>=7.0.0 <7.1.0`, published after the 2026-11-30 weekly audit ran). It comes in only through `eslint` (`cross-spawn@^7.0.6`, so no `eslint` bump needed), i.e. dev tooling, but the CI matrix runs lint on Windows. `npm audit`: 1 critical -> **0**.
+- **Soundness (Rust, `Cargo.lock` only, `cargo update -p pin-project-lite`)**: `pin-project-lite` 0.2.17 -> 0.2.19. 0.2.17 (and 0.2.18) were **yanked** this week; 0.2.19 (published 2026-12-02) fixes the macro accepting `project_replace` together with `PinnedDrop`, which could break the drop guarantee. Transitive via `tokio`, `futures-util`, the async crates.
+- **Safe npm updates** (`npm update <names>`, `package-lock.json` only, `package.json` ranges unchanged):
+  - LangChain: `@langchain/langgraph` 1.7.5 -> 1.7.6, `@langchain/openai` 1.8.5 -> 1.8.6 (needs `@langchain/core` `^1.5.1`, which is installed; `npm ls` shows one deduped `@langchain/core` 1.5.1). Transitive: `openai` 7.64.0 -> 7.68.0, `langsmith` 0.14.0 -> 0.14.3, `@cfworker/json-schema` 4.1.7, `js-base64` 3.9.8.
+  - API: `ws` 8.23.1, `ip-address` 10.7.7.
+  - Dev tooling: `@playwright/test` / `playwright` / `playwright-core` 1.65.1 -> 1.65.2 (same Chromium build 1255), `globals` 17.14.0 -> 17.15.0, `minimatch` 11.0.10, `brace-expansion` 5.1.2, `flatted` 3.5.1.
+- `allowScripts` unchanged: no package with an install script changed version; `npm ci` with npm 11.20.0 is silent.
+- After all changes, with npm 11.20.0: `npm ci`, `npm run ci` (desktop 565/565, api 1088/1088, eval 121/121, schemas 57/57), `npm run build --workspace @bandsearch/desktop`, E2E 19/19, `cargo build --locked` and `cargo test --locked` (28/28) all green. The Rust build did not change `gen/schemas`.
+
+### Deferred (minor, not major): Tauri 2.13
+`tauri` 2.13.0 (with `tauri-build` / `tauri-plugin` 2.8.0, `tauri-utils` 2.11.0) and `@tauri-apps/api` / `@tauri-apps/cli` 2.13.0 were released on 2026-11-28. It is semver-compatible and was tried locally (`cargo update -p tauri --precise 2.13.0 -p tauri-plugin -p tauri-build` plus the JS packages): Linux `cargo build` and `cargo test` (28/28) passed. It was **not applied**, because it is more than a routine bump:
+- It replaces the whole Linux GUI binding stack: `gtk`/`gdk`/`atk` 0.18 -> 0.19, `glib`/`gio`/`cairo-rs` 0.18 -> 0.22, `webkit2gtk` 2.0 -> 3.1, `soup3` 0.5 -> 0.9, `wry` 0.57 -> 0.58, `tao` 0.37 -> 0.38, `tray-icon` 0.27, `muda` 0.22 (87 lockfile entries change).
+- It widens what `core:default` grants the window (the app's capability uses `core:default`): new `core:path:allow-resolve-external-bin` and more tray commands in the defaults; new `core:app` profile permissions appear (not granted). The regenerated `gen/schemas/` would have to be committed with it.
+- CI does not compile the Rust crate, so Windows and macOS would first be built by the release workflow; and v0.5.0 is not out yet (above).
+- Upside: it removes the unsound `glib` 0.18 (RUSTSEC-2024-0429) and unmaintained `proc-macro-error` (RUSTSEC-2024-0370) warnings from `cargo audit`.
+Suggestion: once v0.5.0 is published, move Tauri JS and Rust to 2.13 together in a dedicated PR and check it with a test build (`docs/releasing.md`, "Test builds") on all three platforms.
+
+### Dependabot PRs (open, not duplicated)
+| PR | Change | CI | Assessment |
+|---|---|---|---|
+| #400 | `i18next` 27.2.9 -> 27.2.10 | green | Patch; safe to merge. |
+| #398 | `@types/node` 26.6.10 -> 26.6.11 | green | Types only, patch; safe to merge. |
+| #397 | `eslint` 10.15.0 -> 10.16.0 | green | Dev tooling, minor; safe to merge. Its `cross-spawn` range is unchanged, so this PR's security fix does not depend on it. |
+| #399 | `@tursodatabase/sync` 0.7.2 -> 0.8.4 | green | Pre-1.0 minor (breaking by semver convention); also changes the range in `services/api/package.json`. The tests replace `connect` with a fake database (`services/api/test/turso-sync-client.test.ts`), so green CI does not exercise the real package against a Turso server. Needs owner review and a manual sync check. |
+| #396 | `typescript` 6.0.3 -> 7.0.2 | **red** | Major. `npm ci` fails with `ERESOLVE`: `typescript-eslint` 8.74.0 (latest) requires `typescript` `>=4.8.4 <6.1.0`. Cannot merge until `typescript-eslint` supports 7.x (only `8.74.1-alpha` canaries so far). |
+All of them and this PR edit `package-lock.json`; whichever merges later may need a rebase (Dependabot does that itself).
+
+### Security audit results
+| Ecosystem | Tool | Result |
+|---|---|---|
+| npm | `npm audit` | **1 critical at baseline, new**: `cross-spawn` 7.0.6 (GHSA-ghv9-86vm-4v8m) -> **0**. |
+| Python | `pip-audit` | nothing to audit (`dependencies = []`); "No known vulnerabilities found", exit 0. |
+| Rust | `cargo audit` | 0 vulnerabilities. **New warning**: `pin-project-lite` 0.2.17 yanked -> fixed (0.2.19). Informational warnings unchanged (transitive, no fix within Tauri 2.12): unmaintained `chrono` (RUSTSEC-2026-0543), `proc-macro-error`, `zbus_names`, `zvariant`, `zvariant_derive`; unsound `glib` 0.18. Tauri 2.13 would remove the `glib` and `proc-macro-error` ones (see above). |
+
+### Other observations
+- `cargo clippy` `needless_borrow` at `apps/desktop/src-tauri/src/main.rs:626` (`build_app_menu(&app.handle())`) is still there. No workflow runs clippy. Unchanged.
+- `apps/desktop/src-tauri/Cargo.toml` still declares `rust-version = "1.77"` (the Tauri crates need 1.90). Unchanged; owner's call.
+- The weekly audit still caches `cargo-audit` under a key without a version. Unchanged.
+- `pnpm-lock.yaml` is no longer in the repository (last week's note about #205 is resolved).
+- Still worth doing before or with the next release: a test build that installs an update from the previous release, to confirm the in-app update flow end to end.
+
+### Majors / not fixable - flagged, NOT applied
+| Package | Current | Latest | Why held back |
+|---|---|---|---|
+| `typescript` | 6.0.3 | 7.0.2 | Major. `typescript-eslint` 8.74.0 (newest stable) still requires `typescript` `<6.1.0`; Dependabot #396 fails CI for that reason. Wait for a stable `typescript-eslint` that accepts 7.x. |
+| `@tursodatabase/sync` (`services/api`) | 0.7.2 | 0.8.4 | Pre-1.0 minor bump (breaking by semver convention); open as Dependabot #399 with green CI, needs owner review of the sync API. |
+| `tauri` and Tauri crates | 2.12.7 | 3.0.0-alpha.6 | Pre-release of the next major only; nothing to do. (2.13.0 is available but deferred, see above.) |
+
+---
+
 ## 2026-11-25
 
 ### Checks performed

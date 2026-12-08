@@ -1,3 +1,4 @@
+import { storedMessage } from "../sessions/chatTurn.js";
 import type { SavedBand } from "../preferences/preferenceRepository.js";
 import { rowToSavedBand } from "../preferences/savedBandRow.js";
 import type { RecommendationFeedbackRow } from "../feedback/recommendationFeedback.js";
@@ -71,7 +72,7 @@ export type ExportedChatSession = {
   title: string;
   createdAt: string;
   updatedAt: string;
-  messages: { id: string; role: string; content: string; createdAt: string }[];
+  messages: ReturnType<typeof storedMessage>[];
 };
 
 export type ExportedGroup = { id: string; name: string; memberIds: string[] };
@@ -186,12 +187,7 @@ export function createSqliteUserDataStore({ db }: { db: import("better-sqlite3")
           updatedAt: String(s.updated_at),
           messages: messages
             .filter((m) => String(m.session_id) === String(s.id))
-            .map((m) => ({
-              id: String(m.id),
-              role: String(m.role),
-              content: String(m.content),
-              createdAt: String(m.created_at),
-            })),
+            .map(storedMessage),
         }));
       }
 

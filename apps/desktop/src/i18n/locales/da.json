@@ -1,4 +1,8 @@
 {
+  "chat": {
+    "newChat": "Ny chat",
+    "continueChat": "Fortsæt denne chat"
+  },
   "common": {
     "cancel": "Annuller",
     "loading": "Indlæser…",
@@ -202,6 +206,7 @@
     "searchDisconnected": "Forbindelsen til serveren blev afbrudt. Din søgning kører videre dér; Bandsearch genoptager den, når du vender tilbage til appen."
   },
   "privacy": {
+    "storedConversations": "Dine samtaler: de chat-sessioner og beskedudvekslinger, du har med assistenten, herunder anbefalingskortene, der vises i hver chat.",
     "lastUpdated": "Sidst opdateret {{date}}"
   }
 }

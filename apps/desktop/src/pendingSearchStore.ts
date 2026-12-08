@@ -6,6 +6,8 @@
  */
 export type PendingSearch = {
   jobId: string;
+  chatId?: string;
+  turnId?: string;
   query: string;
   mode: string;
   obscurityTarget?: string;
@@ -26,9 +28,9 @@ function parse(raw: string | null): PendingSearch | null {
   try {
     const value: unknown = JSON.parse(raw);
     if (typeof value !== "object" || value === null) return null;
-    const { jobId, query, mode, obscurityTarget } = value as Record<string, unknown>;
+    const { jobId, query, mode, obscurityTarget, chatId, turnId } = value as Record<string, unknown>;
     if (typeof jobId !== "string" || !jobId || typeof query !== "string" || typeof mode !== "string") return null;
-    return { jobId, query, mode, ...(typeof obscurityTarget === "string" ? { obscurityTarget } : {}) };
+    return { jobId, query, mode, ...(typeof chatId === "string" && { chatId }), ...(typeof turnId === "string" && { turnId }), ...(typeof obscurityTarget === "string" ? { obscurityTarget } : {}) };
   } catch {
     return null;
   }

@@ -15,7 +15,8 @@ Bandsearch is a chat-style desktop app (Linux, Windows, macOS) backed by a Node.
 - **Lets you choose how obscure** — *Cult Following*, *Underground* or *Truly Obscure*, each a range of Last.fm listeners.
 - **Holds a conversation** — follow-ups like "more" or "heavier" are answered from bands the chat already found, within seconds; bands already shown are not repeated.
 - **Remembers your taste** — save bands, rate them, add categories and notes, and group them; preference-aware searches take your saved bands into account.
-- **Keeps searching when you leave** — a search runs on the server; close the app and it picks the answer up when you come back.
+- **Reopens your latest chat** with its messages and recommendation cards, even on another device signed into the same account. New chat starts fresh when you ask its first question.
+- **Keeps searching when you leave** — return to chat to pick up the same search. If the search was lost, Retry asks the question again with your current settings.
 - **Speaks your language** — the app's screens are in English, German or Danish, and the chat replies in the language you write in.
 - **Your data, your choice** — SQLite by default, Turso for cloud sync; export or delete your account from Settings.
 
@@ -44,11 +45,13 @@ flowchart TD
     Rank --> Answer["Recommendations<br/>with sources"]
 ```
 
+Each recommendation batch gets an ID so feedback and quality scores can refer to the same set of bands. An answer in words carries no batch ID.
+
 The full pipeline, its state and its limits are described in [docs/architecture/ARCHITECTURE.md](docs/architecture/ARCHITECTURE.md).
 
 ## Quick start
 
-You need **Node.js 26.12.1+** (see `.nvmrc`), npm, a [Scaleway Generative APIs](https://www.scaleway.com/en/generative-apis/) key and a [Brave Search API](https://brave.com/search/api/) key.
+You need **Node.js 26.14.0+** (see `.nvmrc`), npm, a [Scaleway Generative APIs](https://www.scaleway.com/en/generative-apis/) key and a [Brave Search API](https://brave.com/search/api/) key.
 
 ```bash
 git clone https://github.com/eikrad/bandsearch-app
@@ -104,6 +107,7 @@ docs/             architecture, decisions, guides and roadmap
 | [docs/architecture/ARCHITECTURE.md](docs/architecture/ARCHITECTURE.md) | How the system works |
 | [docs/evaluation.md](docs/evaluation.md) | Measuring recommendation quality |
 | [docs/releasing.md](docs/releasing.md) | Versions, releases and in-app updates |
+| [Android v1 test strategy](docs/superpowers/plans/2026-08-30-android.md#android-v1-test-strategy) | Planned checks for the Android closed beta |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | What is done and what comes next |
 | [CONTEXT.md](CONTEXT.md) | Glossary of the project's terms |
 

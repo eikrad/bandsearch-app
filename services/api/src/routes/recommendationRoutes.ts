@@ -8,11 +8,12 @@ import { answerStreamFor, openAnswerStream, wantsEventStream } from "../http/ans
 import { sendError } from "../http/errors.js";
 import { writeStructuredLog } from "../http/structuredLog.js";
 import type { EvalWorker } from "../eval/evalWorker.js";
-import type { PipelineDiagnostics } from "../eval/evalRepository.js";
+import { completeRecommendationTurn } from "../completeRecommendationTurn.js";
 import { SearchJobCapacityError, type SearchJobFailure, type SearchJobs, type SearchJobWork } from "../searchJobs/searchJobs.js";
 import type { BandsearchRouteContext } from "./registerBandsearchRoutes.js";
 
 export type RecommendationRouteDeps = {
+  sessions: BandsearchRouteContext["resolvedChatSessionRepository"];
   appVersion: string;
   /** Counts searches started; following or polling one does not. */
   recommendationsLimiter: RequestHandler;
@@ -26,6 +27,7 @@ export type RecommendationRouteDeps = {
 
 /** What the client is told about a failed recommendation. */
 function recommendationFailure(error: unknown, code: string): SearchJobFailure {
+  if (code === "chat_unavailable") return { status: 404, code, message: "chat unavailable" };
   if (code === "recommendation_initializing") {
     return { status: 503, code, message: "recommendation pipeline is initializing" };
   }
@@ -71,7 +73,7 @@ export function registerRecommendationRoutes(app: Express, deps: RecommendationR
   const { appVersion, recommendationsLimiter, searchJobLimiter, searchJobs, pipeline, evalWorker, logger } = deps;
 
   /** Validates the request and starts its search; null once it has answered with a 400. */
-  function startSearch(req: Request, res: Response): string | null {
+  function startSearch(req: Request, res: Response, persistChat = false): string | null {
     const validation = validateRecommendationRequest(req.body);
     if (validation.ok === false) {
       sendError(res, 400, "validation_error", validation.error);
@@ -83,10 +85,23 @@ export function registerRecommendationRoutes(app: Express, deps: RecommendationR
       logFn({ component: "prompt_safety", event: "prompt_safety_truncate", fields: validation.truncated });
     }
 
-    const sessionId = typeof req.body?.sessionId === "string" ? req.body.sessionId : null;
+    const chatId: unknown = persistChat ? req.body.chatId : undefined;
+    const turnId: unknown = req.body.turnId ?? randomUUID();
+    if (chatId !== undefined && ![chatId, turnId].every((id) => typeof id === "string" && /^[a-zA-Z0-9_-]{1,100}$/.test(id))) {
+      sendError(res, 400, "validation_error", "invalid chat or turn id");
+      return null;
+    }
+    const question = typeof chatId === "string" ? { chatId, turnId: String(turnId), query: validation.query, userId: req.userId } : null;
+    const sessionId = question?.chatId ?? (typeof req.body?.sessionId === "string" ? req.body.sessionId : null);
     const userId = req.userId;
     const work: SearchJobWork = async ({ emit, signal }) => {
       if (!pipeline) throw new Error("recommendation pipeline is not configured");
+      if (question) {
+        const existing = await deps.sessions.writeTurn(question);
+        if (!existing) throw Object.assign(new Error("chat unavailable"), { code: "chat_unavailable" });
+        if (existing !== true) return existing;
+      }
+      signal.throwIfAborted();
       const pipelineResult = await pipeline.recommend({
         query: validation.query,
         mode: validation.mode,
@@ -95,7 +110,7 @@ export function registerRecommendationRoutes(app: Express, deps: RecommendationR
         messages: validation.messages,
         userId,
         obscurityTarget: validation.obscurityTarget,
-        conversationId: validation.conversationId,
+        conversationId: question?.chatId ?? validation.conversationId,
       }, {
         signal,
         onProgress: (progress) => emit({ type: "progress", progress }),
@@ -105,47 +120,23 @@ export function registerRecommendationRoutes(app: Express, deps: RecommendationR
       // A pipeline may resolve even after cancellation or the job deadline.
       signal.throwIfAborted();
 
-      const { pipelineDiagnostics, ...publicMeta } = (pipelineResult.meta ?? {}) as Record<string, unknown>;
-      // Every batch gets an id: feedback refers to it, and eval (when enabled)
-      // records the batch under the same id. An answer in words is no batch.
-      const eventId = publicMeta.turn === "answer" ? undefined : randomUUID();
-      if (evalWorker && eventId) {
-        void evalWorker.processEvent({
-          eventId,
-          query: validation.query,
-          mode: validation.mode,
-          sessionId,
-          userId,
-          obscurityTarget: validation.obscurityTarget ?? null,
-          pipelineVersion: appVersion,
-          pipelineDiagnostics: (pipelineDiagnostics as PipelineDiagnostics | undefined) ?? {
-            braveHitCount: 0,
-            extractedCandidateCount: 0,
-            verifiedCount: 0,
-            reflectionTriggered: false,
-            searchBudgetUsed: 0,
-          },
-          recommendations: pipelineResult.recommendations,
-        }).catch(() => {
-          // Eval is best-effort: keep the answer and never log upstream payloads.
-          const logError = logger?.error ?? ((obj) => writeStructuredLog("error", obj));
-          logError({ component: "recommendations", event: "recommendation_eval_failed", eventId });
-        });
-      }
-
-      // EU AI Act Art. 50(2): layered provenance for the generated prose. The
-      // model id arrives with the pipeline's public meta as `model`.
-      const provenance = {
-        aiGenerated: true,
-        generatedAt: new Date().toISOString(),
+      const response = completeRecommendationTurn(pipelineResult, {
+        query: validation.query,
+        mode: validation.mode,
+        sessionId,
+        userId,
+        obscurityTarget: validation.obscurityTarget,
         pipelineVersion: appVersion,
-      };
-
-      return {
-        recommendations: pipelineResult.recommendations,
-        assistantReply: pipelineResult.assistantReply ?? "",
-        meta: { ...publicMeta, ...provenance, ...(eventId ? { eventId } : {}) },
-      };
+      }, { evalWorker, logError: logger?.error });
+      if (question) {
+        const saved = await deps.sessions.writeTurn(question, {
+          content: response.assistantReply,
+          batch: { recommendations: response.recommendations, mode: validation.mode, obscurityTarget: validation.obscurityTarget, eventId: response.meta.eventId, meta: response.meta },
+        });
+        if (!saved) throw Object.assign(new Error("chat unavailable"), { code: "chat_unavailable" });
+        if (saved !== true) return saved;
+      }
+      return response;
     };
     try {
       return searchJobs.start(ownerOf(req), work);
@@ -160,7 +151,7 @@ export function registerRecommendationRoutes(app: Express, deps: RecommendationR
   // search runs on whether or not anyone follows it, so a phone that sleeps
   // and comes back finds its answer.
   app.post("/recommendations/jobs", recommendationsLimiter, (req, res) => {
-    const jobId = startSearch(req, res);
+    const jobId = startSearch(req, res, true);
     if (!jobId) return;
     res.setHeader("location", `/recommendations/jobs/${jobId}`);
     return res.status(202).json({ jobId });

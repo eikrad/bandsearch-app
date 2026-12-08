@@ -1,6 +1,7 @@
+import { storedMessage } from "../sessions/chatTurn.js";
 import type { Express, RequestHandler } from "express";
 import { createClient as createLibsqlClient } from "@libsql/client";
-import type { Recommendation } from "../../../../shared/schemas/src/contracts.js";
+import type { RecommendationPipelineResult } from "../completeRecommendationTurn.js";
 
 import { buildSavedBandContext } from "../savedBandContext.js";
 import type { TurnListener } from "../agent/conversation/conversationService.js";
@@ -62,11 +63,7 @@ export type BandsearchRouteContext = {
   resolvedArtistImageClient: { getArtistImageUrl: (name: string) => Promise<string | null> };
   resolvedChatSessionRepository: ChatSessionRepository;
   resolvedRecommendationPipeline?: {
-    recommend: (req: Record<string, unknown>, listener?: TurnListener) => Promise<{
-      recommendations: Recommendation[];
-      assistantReply?: string;
-      meta?: unknown;
-    }>;
+    recommend: (req: Record<string, unknown>, listener?: TurnListener) => Promise<RecommendationPipelineResult>;
     forgetUser?: (userId: string) => void;
   };
   getRecommendationReadiness?: (() => Record<string, unknown>) | null;
@@ -279,15 +276,13 @@ export function registerBandsearchRoutes(app: Express, ctx: BandsearchRouteConte
   app.get("/sessions/:id", async (req, res) => {
     const session = await resolvedChatSessionRepository.getSession(req.params.id, req.userId);
     if (!session) return sendError(res, 404, "not_found", "session not found");
-    const messages = await resolvedChatSessionRepository.getMessages(req.params.id);
+    const messages = (await resolvedChatSessionRepository.getMessages(req.params.id)).map(storedMessage);
+    const latest = [...messages].reverse().find((message) => message.recommendations?.length);
+    const feedbackEventId = latest?.eventId && await recommendationFeedback.hasRecord(latest.eventId, req.userId ?? null)
+      ? latest.eventId : undefined;
     return res.status(200).json({
       session: { id: session.id, title: session.title, createdAt: session.created_at || session.createdAt },
-      messages: messages.map((m) => ({
-        id: m.id,
-        role: m.role,
-        content: m.content,
-        createdAt: m.created_at || m.createdAt,
-      })),
+      messages, feedbackEventId,
     });
   });
 
@@ -322,6 +317,7 @@ export function registerBandsearchRoutes(app: Express, ctx: BandsearchRouteConte
     recommendationsLimiter,
     searchJobLimiter,
     searchJobs,
+    sessions: resolvedChatSessionRepository,
     pipeline: resolvedRecommendationPipeline,
     evalWorker,
     logger,

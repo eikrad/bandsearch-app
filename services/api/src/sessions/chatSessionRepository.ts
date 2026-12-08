@@ -1,9 +1,12 @@
 import { randomUUID } from "node:crypto";
 import type { Database } from "better-sqlite3";
 
+import { messageId, titleFromQuestion, turnResult, turnStatements, type ChatQuestion, type StoredBatch } from "./chatTurn.js";
+
 const DEFAULT_USER = "anonymous";
 
 export type ChatSessionRepository = {
+  writeTurn(question: ChatQuestion, answer?: { content: string; batch: StoredBatch }): Promise<ReturnType<typeof turnResult>>;
   createSession(input: { title: string }, userId?: string): Promise<Record<string, unknown>>;
   listSessions(userId?: string): Promise<Record<string, unknown>[]>;
   getSession(id: string, userId?: string): Promise<Record<string, unknown> | null>;
@@ -12,7 +15,7 @@ export type ChatSessionRepository = {
 };
 
 type Session = { id: string; userId: string; title: string; createdAt: string; updatedAt: string };
-type Message = { id: string; sessionId: string; role: string; content: string; createdAt: string };
+type Message = { batch_json?: string; id: string; sessionId: string; role: string; content: string; createdAt: string };
 
 function withoutUserId({ userId: _uid, ...rest }: Session) {
   void _uid;
@@ -24,6 +27,27 @@ export function createInMemoryChatSessionRepository() {
   const messages: Message[] = [];
 
   return {
+    async writeTurn(question: ChatQuestion, answer?: { content: string; batch: StoredBatch }) {
+      const { chatId, query, userId = DEFAULT_USER } = question;
+      const now = new Date().toISOString();
+      let session = sessions.find((s) => s.id === chatId);
+      if (!session && !answer) {
+        session = { id: chatId, userId, title: titleFromQuestion(query), createdAt: now, updatedAt: now };
+        sessions.push(session);
+      }
+      if (!session || session.userId !== userId) return false;
+      const role = answer ? "assistant" : "user";
+      const id = messageId(question, role);
+      const content = answer?.content ?? query;
+      const existing = messages.find((m) => m.id === id);
+      if (existing) {
+        if (!answer && existing.content !== content) return false;
+        return turnResult(messages.find((m) => m.id === messageId(question, "assistant")) ?? existing);
+      }
+      messages.push({ id, sessionId: chatId, role, content, createdAt: now, ...(answer && { batch_json: JSON.stringify(answer.batch) }) });
+      session.updatedAt = now;
+      return true;
+    },
     async createSession({ title = "Untitled" } = {}, userId = DEFAULT_USER) {
       const now = new Date().toISOString();
       const session: Session = { id: randomUUID(), userId, title, createdAt: now, updatedAt: now };
@@ -32,7 +56,7 @@ export function createInMemoryChatSessionRepository() {
     },
     async listSessions(userId = DEFAULT_USER) {
       return sessions
-        .filter((s) => s.userId === userId)
+        .filter((s) => s.userId === userId).reverse()
         .map(withoutUserId)
         .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
     },
@@ -62,7 +86,9 @@ function addColumnIfMissing(db: Database, table: string, column: string, definit
   const cols = db.prepare(`PRAGMA table_info(${table})`).all() as PragmaTableRow[];
   if (!cols.some((c) => c.name === column)) {
     db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+    return true;
   }
+  return false;
 }
 
 type SessionRow = {
@@ -101,7 +127,25 @@ export function createSqliteChatSessionRepository({ db }: { db: Database }) {
   `);
   addColumnIfMissing(db, "chat_sessions", "user_id", "TEXT NOT NULL DEFAULT 'anonymous'");
 
+  db.transaction(() => {
+    if (!addColumnIfMissing(db, "chat_messages", "batch_json", "TEXT")) return;
+    // A server-created file upgrades itself. A file created by the CLI also
+    // tracks the upgrade so its next migrate command can safely continue.
+    if (db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations'").get()) {
+      db.prepare("INSERT INTO schema_migrations (filename, applied_at) VALUES (?, ?)").run("007_chat_cards.sql", new Date().toISOString());
+    }
+  })();
+  const writeTurn = db.transaction((question: ChatQuestion, answer?: { content: string; batch: StoredBatch }) => {
+    const statements = turnStatements(question, answer);
+    const check = statements.pop()!;
+    for (const statement of statements) db.prepare(statement.sql).run(...statement.args);
+    return turnResult(db.prepare(check.sql).get(...check.args) as Record<string, unknown> | undefined);
+  });
+
   return {
+    async writeTurn(question: ChatQuestion, answer?: { content: string; batch: StoredBatch }) {
+      return writeTurn(question, answer);
+    },
     async createSession({ title = "Untitled" } = {}, userId = DEFAULT_USER) {
       const id = randomUUID();
       const now = new Date().toISOString();
@@ -111,7 +155,7 @@ export function createSqliteChatSessionRepository({ db }: { db: Database }) {
       return db.prepare(`SELECT * FROM chat_sessions WHERE id = ?`).get(id) as SessionRow;
     },
     async listSessions(userId = DEFAULT_USER) {
-      return db.prepare(`SELECT * FROM chat_sessions WHERE user_id = ? ORDER BY updated_at DESC`).all(userId) as SessionRow[];
+      return db.prepare(`SELECT * FROM chat_sessions WHERE user_id = ? ORDER BY updated_at DESC, rowid DESC`).all(userId) as SessionRow[];
     },
     async getSession(id: string, userId = DEFAULT_USER) {
       return (db.prepare(`SELECT * FROM chat_sessions WHERE id = ? AND user_id = ?`).get(id, userId) as SessionRow | undefined) ?? null;
@@ -127,7 +171,7 @@ export function createSqliteChatSessionRepository({ db }: { db: Database }) {
     },
     async getMessages(sessionId: string) {
       return db.prepare(
-        `SELECT * FROM chat_messages WHERE session_id = ? ORDER BY created_at ASC`,
+        `SELECT * FROM chat_messages WHERE session_id = ? ORDER BY created_at ASC, rowid ASC`,
       ).all(sessionId) as MessageRow[];
     },
   };

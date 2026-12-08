@@ -15,8 +15,7 @@ on:
     branches: [main]
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 concurrency:
   group: release-please
@@ -30,7 +29,7 @@ jobs:
       tag_name: ${{ steps.release.outputs.tag_name }}
       release_id: ${{ steps.release_id.outputs.id }}
     steps:
-      - uses: googleapis/release-please-action@v5
+      - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
         id: release
         with:
           # A PAT, not GITHUB_TOKEN: pull requests opened with GITHUB_TOKEN do not
@@ -42,27 +41,33 @@ jobs:
       - name: Read the draft release's id
         id: release_id
         if: steps.release.outputs.release_created
+        env:
+          UPLOAD_URL: ${{ steps.release.outputs.upload_url }}
         run: |
           # upload_url looks like https://uploads.github.com/repos/o/r/releases/<id>/assets{?name,label}
-          echo "id=$(sed -E 's#.*/releases/([0-9]+)/assets.*#\1#' <<< '${{ steps.release.outputs.upload_url }}')" >> "$GITHUB_OUTPUT"
+          echo "id=$(sed -E 's#.*/releases/([0-9]+)/assets.*#\1#' <<< "$UPLOAD_URL")" >> "$GITHUB_OUTPUT"
 
       # release-please edits the version files but not the lockfiles, which also
       # record the workspace versions.
       - name: Check out the release PR
         if: steps.release.outputs.pr
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ fromJSON(steps.release.outputs.pr).headBranchName }}
-          token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
-      - uses: actions/setup-node@v7
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: steps.release.outputs.pr
         with:
           node-version-file: .nvmrc
-      - uses: dtolnay/rust-toolchain@stable
+          package-manager-cache: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         if: steps.release.outputs.pr
-      - uses: astral-sh/setup-uv@v7
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         if: steps.release.outputs.pr
+        with:
+          enable-cache: false
       - name: Sync lockfiles with the new version
+        id: lockfiles
         if: steps.release.outputs.pr
         run: |
           npm install --package-lock-only --ignore-scripts
@@ -75,32 +80,43 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -am "chore: sync lockfiles with the release version"
-          git push
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+      - name: Push updated lockfiles to the release PR
+        if: steps.lockfiles.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+        run: git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push
 
   build:
+    permissions:
+      contents: write
     needs: release-please
     if: needs.release-please.outputs.release_created
     uses: ./.github/workflows/release.yml
     with:
       tag: ${{ needs.release-please.outputs.tag_name }}
       release_id: ${{ needs.release-please.outputs.release_id }}
-    secrets: inherit
+    secrets:
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
 
   publish:
     needs: [release-please, build]
     runs-on: ubuntu-latest
+    env:
+      RELEASE_TAG: ${{ needs.release-please.outputs.tag_name }}
     steps:
       - name: Publish the release as latest
         env:
           GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
         run: |
-          gh release edit "${{ needs.release-please.outputs.tag_name }}" \
+          gh release edit "$RELEASE_TAG" \
             --repo "${{ github.repository }}" --draft=false --prerelease=false --latest
       - name: Open a PR to merge the release back into staging
         env:
           GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
         run: |
           gh pr create --repo "${{ github.repository }}" --base staging --head main \
-            --title "chore: merge release ${{ needs.release-please.outputs.tag_name }} back into staging" \
-            --body "Brings the version bump and CHANGELOG of ${{ needs.release-please.outputs.tag_name }} from main into staging." \
+            --title "chore: merge release $RELEASE_TAG back into staging" \
+            --body "Brings the version bump and CHANGELOG of $RELEASE_TAG from main into staging." \
             || echo "A back-merge PR is already open."

@@ -9,6 +9,8 @@ import type { ArtistGroup, ArtistSearchResult } from "../domain.js";
 import type { StatusMessage } from "../statusMessage.js";
 
 export type ChatHandlers = {
+  onNewChat?(): unknown;
+  onContinueChat?(): unknown;
   onModeChange(mode: string): unknown;
   onQuerySubmit(query: string): unknown;
   onSave(target: SavedBandTarget): unknown;

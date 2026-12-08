@@ -226,3 +226,12 @@ input {
 ::-webkit-scrollbar-track { background: #0d0f14; }
 ::-webkit-scrollbar-thumb { background: #2a3346; border-radius: 3px; }
 ::-webkit-scrollbar-thumb:hover { background: #3a4a63; }
+
+.chat-restore-bar { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.chat-session-action {
+  color: #c8d4e8; background: #161e2e; border: 1px solid #243044;
+  border-radius: 6px; padding: 5px 12px; font-size: 13px;
+}
+@media (max-width: 767px) {
+  .chat-session-action { min-height: 44px; min-width: 44px; }
+}

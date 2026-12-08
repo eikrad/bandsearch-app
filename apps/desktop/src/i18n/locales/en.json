@@ -1,4 +1,8 @@
 {
+  "chat": {
+    "newChat": "New chat",
+    "continueChat": "Continue this chat"
+  },
   "common": {
     "cancel": "Cancel",
     "loading": "Loading…",
@@ -202,6 +206,7 @@
     "searchDisconnected": "The connection to the server dropped. Your search keeps running there; Bandsearch picks it up when you come back to the app."
   },
   "privacy": {
+    "storedConversations": "Your conversations: the chat sessions and messages you exchange with the assistant, including the recommendation cards shown in each chat.",
     "lastUpdated": "Last updated {{date}}"
   }
 }
