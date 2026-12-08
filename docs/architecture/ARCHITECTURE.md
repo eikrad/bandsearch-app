@@ -103,7 +103,7 @@ Registered by `routes/registerBandsearchRoutes.ts` (auth, recommendations, sessi
 | Health / version | `GET /health`, `GET /version` |
 | Auth | `GET /auth/status`, `POST /auth/register`, `POST /auth/login`, `POST /auth/reset-password` |
 | Recommendations | `POST /recommendations/jobs` starts a search job (rate-limited to 30 starts/minute, shared with the older route), `GET /recommendations/jobs/:id` follows it as events or returns its state, `DELETE /recommendations/jobs/:id` stops it (both 300 requests/minute) — see [Search jobs](#search-jobs); `POST /recommendations` (the older held request over the same job: JSON, or events with `Accept: text/event-stream`); every response with bands carries `meta.eventId`; `meta.turn` says how the message was answered; `POST /recommendations/:eventId/feedback` (same auth and limit) |
-| Sessions | `POST /sessions`, `GET /sessions`, `GET /sessions/:id`, `POST /sessions/:id/messages` |
+| Sessions | `POST /sessions`, `GET /sessions` (the user's past chats: `{ sessions: [{ id, title, updatedAt }] }`, newest first, only chats with messages; a chat still titled "Untitled" is listed under its first question, shortened as a new chat's name is), `GET /sessions/:id`, `DELETE /sessions/:id` (204; deletes the chat and its messages for good and stops its search job, running or finished; 404 when the chat is not the caller's or does not exist), `POST /sessions/:id/messages` |
 | Artists | `GET /artists/search`, `GET /artists/image` |
 | Preferences | `GET/POST /preferences`, `PATCH/DELETE /preferences/:id`, `GET /preferences/context`, `GET /preferences/export`, `POST /preferences/import`, `POST /preferences/turso/test` |
 | Preference groups | `GET/POST /preferences/groups`, `POST /preferences/groups/auto`, `PATCH/DELETE /preferences/groups/:id`, `POST /preferences/groups/:id/artists`, `DELETE /preferences/groups/:id/artists/:savedBandId` |
@@ -160,6 +160,9 @@ reply as its latest text only.
   search for a dead connection. Without that header: `SearchJobState` as JSON.
 - `DELETE /recommendations/jobs/:id` → 204: Stop. Closing a connection only
   stops following.
+- `DELETE /sessions/:id` also stops the chat's job and drops its finished ones,
+  which hold the answer (#373). A job that ends later finds no chat to write
+  into: its answer is only ever written into an existing chat.
 - `POST /recommendations`: starts the same job and follows it over the request,
   in JSON or as events (a request that fails or finishes before its first event
   gets plain JSON with its status). Hanging up does not stop it.

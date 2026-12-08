@@ -58,7 +58,7 @@ export function describeRecommendationFailure(logger: RecommendationRouteDeps["l
 }
 
 /** A search's job is its user's; an install without accounts has one anonymous user. */
-const ownerOf = (req: Request): string => req.userId ?? "";
+export const ownerOf = (req: Request): string => req.userId ?? "";
 
 const jobNotFound = (res: Response) => sendError(res, 404, "search_job_not_found", "search job not found");
 
@@ -139,7 +139,7 @@ export function registerRecommendationRoutes(app: Express, deps: RecommendationR
       return response;
     };
     try {
-      return searchJobs.start(ownerOf(req), work);
+      return searchJobs.start(ownerOf(req), work, question?.chatId);
     } catch (error) {
       if (!(error instanceof SearchJobCapacityError)) throw error;
       sendError(res, 503, "search_capacity_exceeded", error.message);

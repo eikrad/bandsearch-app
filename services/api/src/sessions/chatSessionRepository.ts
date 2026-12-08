@@ -1,14 +1,20 @@
 import { randomUUID } from "node:crypto";
 import type { Database } from "better-sqlite3";
 
-import { messageId, titleFromQuestion, turnResult, turnStatements, type ChatQuestion, type StoredBatch } from "./chatTurn.js";
+import {
+  deleteChatStatements, listChatsStatement, listedChat, messageId, titleFromQuestion, turnResult, turnStatements, UNTITLED,
+  type ChatQuestion, type ListedChat, type StoredBatch,
+} from "./chatTurn.js";
 
 const DEFAULT_USER = "anonymous";
 
 export type ChatSessionRepository = {
   writeTurn(question: ChatQuestion, answer?: { content: string; batch: StoredBatch }): Promise<ReturnType<typeof turnResult>>;
   createSession(input: { title: string }, userId?: string): Promise<Record<string, unknown>>;
-  listSessions(userId?: string): Promise<Record<string, unknown>[]>;
+  /** The user's chats someone wrote in, newest first (#373). */
+  listSessions(userId?: string): Promise<ListedChat[]>;
+  /** Deletes the user's chat and its messages for good; false when it is not theirs or does not exist. */
+  deleteSession(id: string, userId?: string): Promise<boolean>;
   getSession(id: string, userId?: string): Promise<Record<string, unknown> | null>;
   getMessages(id: string): Promise<Record<string, unknown>[]>;
   addMessage(id: string, message: { role: string; content: string }): Promise<Record<string, unknown>>;
@@ -48,7 +54,7 @@ export function createInMemoryChatSessionRepository() {
       session.updatedAt = now;
       return true;
     },
-    async createSession({ title = "Untitled" } = {}, userId = DEFAULT_USER) {
+    async createSession({ title = UNTITLED } = {}, userId = DEFAULT_USER) {
       const now = new Date().toISOString();
       const session: Session = { id: randomUUID(), userId, title, createdAt: now, updatedAt: now };
       sessions.push(session);
@@ -56,9 +62,19 @@ export function createInMemoryChatSessionRepository() {
     },
     async listSessions(userId = DEFAULT_USER) {
       return sessions
-        .filter((s) => s.userId === userId).reverse()
-        .map(withoutUserId)
-        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+        .filter((s) => s.userId === userId && messages.some((m) => m.sessionId === s.id)).reverse()
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+        .map((s) => listedChat({
+          ...withoutUserId(s),
+          first_question: messages.find((m) => m.sessionId === s.id && m.role === "user")?.content,
+        }));
+    },
+    async deleteSession(id: string, userId = DEFAULT_USER) {
+      const index = sessions.findIndex((s) => s.id === id && s.userId === userId);
+      if (index === -1) return false;
+      sessions.splice(index, 1);
+      for (let i = messages.length - 1; i >= 0; i--) if (messages[i]!.sessionId === id) messages.splice(i, 1);
+      return true;
     },
     async getSession(id: string, userId = DEFAULT_USER) {
       const s = sessions.find((s) => s.id === id && s.userId === userId);
@@ -141,12 +157,17 @@ export function createSqliteChatSessionRepository({ db }: { db: Database }) {
     for (const statement of statements) db.prepare(statement.sql).run(...statement.args);
     return turnResult(db.prepare(check.sql).get(...check.args) as Record<string, unknown> | undefined);
   });
+  const deleteChat = db.transaction((id: string, userId: string) => {
+    let changes = 0;
+    for (const statement of deleteChatStatements(id, userId)) changes = db.prepare(statement.sql).run(...statement.args).changes;
+    return changes > 0;
+  });
 
   return {
     async writeTurn(question: ChatQuestion, answer?: { content: string; batch: StoredBatch }) {
       return writeTurn(question, answer);
     },
-    async createSession({ title = "Untitled" } = {}, userId = DEFAULT_USER) {
+    async createSession({ title = UNTITLED } = {}, userId = DEFAULT_USER) {
       const id = randomUUID();
       const now = new Date().toISOString();
       db.prepare(
@@ -155,7 +176,11 @@ export function createSqliteChatSessionRepository({ db }: { db: Database }) {
       return db.prepare(`SELECT * FROM chat_sessions WHERE id = ?`).get(id) as SessionRow;
     },
     async listSessions(userId = DEFAULT_USER) {
-      return db.prepare(`SELECT * FROM chat_sessions WHERE user_id = ? ORDER BY updated_at DESC, rowid DESC`).all(userId) as SessionRow[];
+      const { sql, args } = listChatsStatement(userId);
+      return (db.prepare(sql).all(...args) as Record<string, unknown>[]).map(listedChat);
+    },
+    async deleteSession(id: string, userId = DEFAULT_USER) {
+      return deleteChat(id, userId);
     },
     async getSession(id: string, userId = DEFAULT_USER) {
       return (db.prepare(`SELECT * FROM chat_sessions WHERE id = ? AND user_id = ?`).get(id, userId) as SessionRow | undefined) ?? null;

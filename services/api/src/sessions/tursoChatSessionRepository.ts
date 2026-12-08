@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 import type { TursoClient } from "../turso/tursoClient.js";
 
-import { turnResult, turnStatements, type ChatQuestion, type StoredBatch } from "./chatTurn.js";
+import {
+  deleteChatStatements, listChatsStatement, listedChat, turnResult, turnStatements, UNTITLED, type ChatQuestion, type StoredBatch,
+} from "./chatTurn.js";
 
 const DEFAULT_USER = "anonymous";
 
@@ -11,7 +13,7 @@ export function createTursoChatSessionRepository({ client }: { client: TursoClie
       const results = await client.batch(turnStatements(question, answer), "write");
       return turnResult(results[results.length - 1]!.rows[0]);
     },
-    async createSession({ title = "Untitled" } = {}, userId = DEFAULT_USER) {
+    async createSession({ title = UNTITLED } = {}, userId = DEFAULT_USER) {
       const id = randomUUID();
       const now = new Date().toISOString();
       const result = await client.execute({
@@ -24,11 +26,13 @@ export function createTursoChatSessionRepository({ client }: { client: TursoClie
     },
 
     async listSessions(userId = DEFAULT_USER) {
-      const result = await client.execute({
-        sql: "SELECT * FROM chat_sessions WHERE user_id = ? ORDER BY updated_at DESC, rowid DESC",
-        args: [userId],
-      });
-      return result.rows;
+      const result = await client.execute(listChatsStatement(userId));
+      return result.rows.map(listedChat);
+    },
+
+    async deleteSession(id: string, userId = DEFAULT_USER) {
+      const results = await client.batch(deleteChatStatements(id, userId), "write");
+      return results[results.length - 1]!.rowsAffected > 0;
     },
 
     async getSession(id: string, userId = DEFAULT_USER) {

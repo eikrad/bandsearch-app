@@ -65,8 +65,10 @@ test("POST /sessions creates a new chat session", async () => {
 
 test("GET /sessions returns list of sessions", async () => {
   const app = createApp();
-  // Create a session first
-  await makeRequest(app, "/sessions", { method: "POST", body: { title: "Test session" } });
+  // Create a session first; only chats someone wrote in are listed (#373)
+  const created = await makeRequest(app, "/sessions", { method: "POST", body: { title: "Test session" } });
+  const sessionId = stringField(recordField(created.data, "session"), "id");
+  await makeRequest(app, `/sessions/${sessionId}/messages`, { method: "POST", body: { role: "user", content: "I like Alcest" } });
 
   const result = await makeRequest(app, "/sessions");
   assert.equal(result.status, 200);

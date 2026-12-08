@@ -33,8 +33,11 @@ export class SearchJobCapacityError extends Error {
 }
 
 export type SearchJobs = {
-  /** Runs `work` as a new job of `owner`, stopping that owner's running job. Returns the job id. */
-  start(owner: string, work: SearchJobWork): string;
+  /**
+   * Runs `work` as a new job of `owner`, stopping that owner's running job.
+   * `chat` is the chat the search answers in, if any. Returns the job id.
+   */
+  start(owner: string, work: SearchJobWork, chat?: string): string;
   /** Where the job stands; undefined when it does not exist or belongs to someone else. */
   get(id: string, owner: string): SearchJobSnapshot | undefined;
   /**
@@ -48,6 +51,8 @@ export type SearchJobs = {
   cancel(id: string, owner: string): boolean;
   /** Stops and drops every job of `owner`, when their account is deleted. */
   forgetOwner(owner: string): void;
+  /** Stops and drops `owner`'s jobs in `chat`, finished ones too (they hold its answer), when the chat is deleted. */
+  forgetChat(owner: string, chat: string): void;
   /** Drops finished jobs kept longer than the keep time. Every other call does this first. */
   evict(): void;
 };
@@ -74,6 +79,7 @@ export type SearchJobsOptions = {
 type Job = {
   id: string;
   owner: string;
+  chat: string | undefined;
   status: SearchJobStatus;
   events: SearchJobEvent[];
   nextEventId: number;
@@ -187,6 +193,14 @@ export function createSearchJobs({
     end(job, "failed", { type: "error", status: failure.status, error: { code: failure.code, message: failure.message } });
   }
 
+  function forget(matches: (job: Job) => boolean) {
+    for (const [id, job] of jobs) {
+      if (!matches(job)) continue;
+      stop(job);
+      jobs.delete(id);
+    }
+  }
+
   function stop(job: Job) {
     if (job.status !== "running") return;
     end(job, "cancelled", { type: "cancelled" });
@@ -194,7 +208,7 @@ export function createSearchJobs({
   }
 
   return {
-    start(owner, work) {
+    start(owner, work, chat) {
       evict();
       for (const job of jobs.values()) if (job.owner === owner) stop(job);
       makeRoom();
@@ -202,6 +216,7 @@ export function createSearchJobs({
       const job: Job = {
         id: newJobId(),
         owner,
+        chat,
         status: "running",
         events: [],
         nextEventId: 1,
@@ -258,11 +273,11 @@ export function createSearchJobs({
     },
 
     forgetOwner(owner) {
-      for (const [id, job] of jobs) {
-        if (job.owner !== owner) continue;
-        stop(job);
-        jobs.delete(id);
-      }
+      forget((job) => job.owner === owner);
+    },
+
+    forgetChat(owner, chat) {
+      forget((job) => job.owner === owner && job.chat === chat);
     },
 
     evict,

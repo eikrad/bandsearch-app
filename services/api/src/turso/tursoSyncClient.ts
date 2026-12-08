@@ -112,12 +112,23 @@ export async function createTursoSyncClient({
   const db = await open({ path, url, authToken });
   const syncEnabled = Boolean(url);
 
+  // One connection serves every request, so a batch's transaction would take
+  // in whatever statement another request sends meanwhile. Statements and
+  // batches therefore take turns.
+  let turn: Promise<unknown> = Promise.resolve();
+  function exclusively<T>(run: () => Promise<T>): Promise<T> {
+    const result = turn.then(run);
+    turn = result.catch(() => {});
+    return result;
+  }
+
   // Offline is the expected state, not an error: the write is already durable
   // locally, so a failed exchange is logged and retried on the next one.
   async function trySync(step: "push" | "pull"): Promise<void> {
     if (!syncEnabled) return;
     try {
-      await (step === "push" ? db.push() : db.pull());
+      // Never in the middle of another request's batch.
+      await exclusively<unknown>(() => step === "push" ? db.push() : db.pull());
     } catch (error) {
       logger.warn({
         level: "warn",
@@ -152,20 +163,27 @@ export async function createTursoSyncClient({
   return {
     async execute(statement) {
       const normalized = normalize(statement);
-      const result = await runStatement(normalized);
+      const result = await exclusively(() => runStatement(normalized));
       if (isWrite(normalized.sql)) await trySync("push");
       return result;
     },
 
+    // All or nothing, as `@libsql/client` runs a batch.
     async batch(statements) {
-      const results: TursoResult[] = [];
-      let wrote = false;
-      for (const statement of statements) {
-        const normalized = normalize(statement);
-        results.push(await runStatement(normalized));
-        if (isWrite(normalized.sql)) wrote = true;
-      }
-      if (wrote) await trySync("push");
+      const normalized = statements.map(normalize);
+      const results = await exclusively(async () => {
+        await db.exec("BEGIN");
+        try {
+          const done: TursoResult[] = [];
+          for (const statement of normalized) done.push(await runStatement(statement));
+          await db.exec("COMMIT");
+          return done;
+        } catch (error) {
+          await db.exec("ROLLBACK").catch(() => {});
+          throw error;
+        }
+      });
+      if (normalized.some((statement) => isWrite(statement.sql))) await trySync("push");
       return results;
     },
 
