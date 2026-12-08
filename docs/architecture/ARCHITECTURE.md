@@ -408,7 +408,8 @@ Tables: `saved_bands` (rating, categories, notes), `artist_groups`, `artist_grou
 
 Selected alongside preferences: SQLite (`DATABASE_PATH`, default
 `bandsearch.db`), memory, direct Turso or the sync replica. Tables:
-`chat_sessions`, `chat_messages`.
+`chat_sessions` (`title`; `renamed_at`, set when the user named the chat, so
+the list never replaces that name with the first question), `chat_messages`.
 
 ### Auth store
 
@@ -457,7 +458,7 @@ flowchart TD
 
 - **Stack:** Tauri (Rust shell) + React (TypeScript)
 - **API process:** spawned as a Node.js child process; production builds use a Tauri-bundled Node sidecar
-- **Screens:** Welcome, Login, Register, Reset Password, Chat, Saved Artists, Settings, Privacy policy (`#/privacy`) and a Connecting screen while the API starts (responsive layout via `matchMedia`, breakpoint 767 px), plus supporting UI like `FeedbackReactionBar` (Tier 3 eval feedback), `ObscurityTargetPicker` and `UpdateBanner` (in-app update notice)
+- **Screens:** Welcome, Login, Register, Reset Password, Chat, Chats (`#/chats`: past chats to open, rename or delete, `createChatsShell.ts` + `ui/ChatsView.ts`), Saved Artists, Settings, Privacy policy (`#/privacy`) and a Connecting screen while the API starts (responsive layout via `matchMedia`, breakpoint 767 px), plus supporting UI like `FeedbackReactionBar` (Tier 3 eval feedback), `ObscurityTargetPicker` and `UpdateBanner` (in-app update notice)
 - **API key storage:** OS config directory (`~/.config/bandsearch/config.json` on Linux)
 - **Chat search path:** `chatAppModel.ts` owns the search lifecycle — submit,
   retry, cancel, loading and the last query. `chatRenderAdapter.ts` turns the

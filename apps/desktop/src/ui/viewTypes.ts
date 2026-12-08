@@ -90,6 +90,8 @@ export type ChatsViewProps = {
   pendingDeletions: Array<{ id: string; title: string }>;
   /** The chat being opened, while it loads. */
   openingId: string | null;
+  /** The chat whose rename form is open (#374), and whether its name is being saved. */
+  renaming: { id: string; saving: boolean } | null;
   statusMessage?: StatusMessage | null;
 };
 
@@ -97,6 +99,9 @@ export type ChatsHandlers = {
   onBack?(): unknown;
   onOpen?(id: string): unknown;
   onDelete?(id: string): unknown;
+  onRename?(id: string): unknown;
+  onRenameSave?(id: string, title: string): unknown;
+  onRenameCancel?(): unknown;
   onUndo?(id: string): unknown;
   onRetry?(): unknown;
 };

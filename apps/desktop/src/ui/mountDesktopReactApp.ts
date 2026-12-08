@@ -83,6 +83,9 @@ type MountChatsShell = {
   openChat(id: string, open: (id: string) => Promise<OpenChatResult>): Promise<boolean>;
   deleteChat(id: string): boolean;
   undoDelete(id: string): void;
+  startRename(id: string): void;
+  cancelRename(): void;
+  renameChat(id: string, title: string): Promise<boolean>;
 } | null;
 
 function defaultContainerResolver(): HTMLElement {
@@ -500,6 +503,19 @@ export function createDesktopReactMount({
     },
     onUndo: (id: string) => {
       chatsShell?.undoDelete(id);
+      return render();
+    },
+    // Renaming (#374) stays on the list, whichever chat it is.
+    onRename: (id: string) => {
+      chatsShell?.startRename(id);
+      return render();
+    },
+    onRenameCancel: () => {
+      chatsShell?.cancelRename();
+      return render();
+    },
+    onRenameSave: async (id: string, title: string) => {
+      await chatsShell?.renameChat(id, title);
       return render();
     },
     onRetry: async () => {

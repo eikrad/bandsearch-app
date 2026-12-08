@@ -207,7 +207,7 @@
     "searchDisconnected": "The connection to the server dropped. Your search keeps running there; Bandsearch picks it up when you come back to the app."
   },
   "privacy": {
-    "storedConversations": "Your conversations: the chat sessions and messages you exchange with the assistant, including the recommendation cards shown in each chat.",
+    "storedConversations": "Your conversations: the chat sessions and messages you exchange with the assistant, including the recommendation cards shown in each chat, and each chat's name: taken from its first question, or the one you gave it.",
     "lastUpdated": "Last updated {{date}}"
   },
   "chats": {
@@ -221,12 +221,21 @@
     "delete": "Delete",
     "deleteLabel": "Delete the chat “{{title}}”",
     "deleted": "Deleted “{{title}}”.",
+    "rename": "Rename",
+    "renameLabel": "Rename the chat “{{title}}”",
+    "nameLabel": "Name of the chat",
+    "nameEmpty": "Give the chat a name.",
+    "nameTooLong": "A name can have at most {{max}} characters. This one has {{length}}.",
+    "save": "Save",
+    "saving": "Saving…",
+    "cancel": "Cancel",
     "undo": "Undo",
     "undoLabel": "Undo deleting “{{title}}”",
     "status": {
       "deleteFailed": "“{{title}}” could not be deleted, so it is back in your chats.",
       "gone": "This chat no longer exists.",
-      "openFailed": "Could not open this chat. Check your connection and try again."
+      "openFailed": "Could not open this chat. Check your connection and try again.",
+      "renameFailed": "Could not rename the chat. Check your connection and try again."
     }
   }
 }

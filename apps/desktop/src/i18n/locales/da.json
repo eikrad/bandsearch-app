@@ -207,7 +207,7 @@
     "searchDisconnected": "Forbindelsen til serveren blev afbrudt. Din søgning kører videre dér; Bandsearch genoptager den, når du vender tilbage til appen."
   },
   "privacy": {
-    "storedConversations": "Dine samtaler: de chat-sessioner og beskedudvekslinger, du har med assistenten, herunder anbefalingskortene, der vises i hver chat.",
+    "storedConversations": "Dine samtaler: de chatforløb og beskedudvekslinger, du har med assistenten, herunder anbefalingskortene, der vises i hver chat, samt navnet på hver chat: taget fra det første spørgsmål i chatten eller det navn, du har givet den.",
     "lastUpdated": "Sidst opdateret {{date}}"
   },
   "chats": {
@@ -221,12 +221,21 @@
     "delete": "Slet",
     "deleteLabel": "Slet chatten “{{title}}”",
     "deleted": "Slettet “{{title}}”.",
+    "rename": "Omdøb",
+    "renameLabel": "Omdøb chatten «{{title}}»",
+    "nameLabel": "Navn på chatten",
+    "nameEmpty": "Giv chatten et navn.",
+    "nameTooLong": "Et navn kan højst have {{max}} tegn. Dette har {{length}}.",
+    "save": "Gem",
+    "saving": "Gemmer…",
+    "cancel": "Annuller",
     "undo": "Fortryd",
     "undoLabel": "Fortryd sletning af “{{title}}”",
     "status": {
       "deleteFailed": "“{{title}}” kunne ikke slettes, så den er tilbage i dine chats.",
       "gone": "Denne chat findes ikke længere.",
-      "openFailed": "Kunne ikke åbne denne chat. Tjek din forbindelse og prøv igen."
+      "openFailed": "Kunne ikke åbne denne chat. Tjek din forbindelse og prøv igen.",
+      "renameFailed": "Kunne ikke omdøbe chatten. Tjek din forbindelse og prøv igen."
     }
   }
 }

@@ -329,7 +329,8 @@ search.
 
 ### Past chats (Chats screen)
 
-Decided on #373 (owner, #352, 2026-11-24). Renaming a chat is #374, not built.
+Decided on #373 (owner, #352, 2026-11-24); renaming on #374 (owner, 2026-12-08,
+following the #334 prototype).
 
 - **Entry:** a “Chats” button beside “New chat” in the Chat header, styled like
   it (`chat-session-action`, 44 px tall on mobile). It opens the Chats screen
@@ -345,7 +346,9 @@ Decided on #373 (owner, #352, 2026-11-24). Renaming a chat is #374, not built.
   (13 px, `textSecondary`), and beside it a `×` delete button (44 × 44 px,
   tooltip “Delete”, labelled “Delete the chat “name””). Names are the user's
   text: rendered as text only, wrapping, never truncated into a sideways
-  scroll. Page padding 32 px desktop / 16 px mobile, max width 760 px.
+  scroll. Between them a “Rename” text button (44 px tall, at least 44 px
+  wide, labelled “Rename the chat “name””). Page padding 32 px desktop / 16 px
+  mobile, max width 760 px.
 - **States:** “Loading your chats…” until the list arrives (loaded again on
   every visit); “No chats yet. Your first question in the chat starts one.”;
   on failure, “Your chats could not be loaded.” as an alert with “Try again”.
@@ -355,6 +358,29 @@ Decided on #373 (owner, #352, 2026-11-24). Renaming a chat is #374, not built.
   reloads; a failed load says “Could not open this chat. Check your connection
   and try again.” Both stay on the Chats screen. Opening the chat already on
   screen returns to it unchanged.
+- **Renaming** (#374): “Rename” replaces the row with a form in the same place,
+  on every width: a text input labelled “Name of the chat” (44 px tall, 16 px
+  text, `inputBg` / `inputBorder`, the input-area focus ring), filled with the
+  current name, focused and selected; then Save and Cancel (44 px). Enter
+  saves, Escape or Cancel closes the form unchanged, and focus returns to the
+  row's Rename. One chat is renamed at a time. The name follows the rule
+  automatic names follow (`shared/schemas/src/chatTitle.ts`): spaces trimmed,
+  line breaks and runs of white space made one space, control and
+  text-direction characters dropped, then 1–60 characters, counted as
+  characters (an emoji counts once), never `maxlength`. An empty name says
+  “Give the chat a name.”, a longer one “A name can have at most 60
+  characters. This one has N.” (12 px, `textSecondary`, below the input, linked
+  by `aria-describedby`, input `aria-invalid`), and Save stays disabled.
+  While it saves, Save reads “Saving…”, the input and Cancel are locked and the
+  other rows wait. The new name shows once the server kept it; the old one
+  stays until then. A rename keeps the chat where it is: it is not a change to
+  the chat, so the list order and the chat reopened at launch stay as they
+  were. Keeping the same name closes the form without asking the server. A
+  failed save (server error or offline) says “Could not rename the chat.
+  Check your connection and try again.” as an alert and keeps the form open
+  with what the user typed; a chat deleted elsewhere says “This chat no longer
+  exists.” and the list reloads. Renaming stays on the Chats screen, the chat
+  on screen included. The chat screen shows no chat name.
 - **Deleting:** no confirmation dialog. The chat leaves the list at once and a
   row “Deleted “name”. Undo” appears above the list, one per deleted chat, for
   8 seconds. Only then does the app delete it on the server, whether or not the

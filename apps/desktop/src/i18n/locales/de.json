@@ -207,7 +207,7 @@
     "searchDisconnected": "Die Verbindung zum Server ist abgebrochen. Deine Suche läuft dort weiter; Bandsearch nimmt sie wieder auf, wenn du zur App zurückkehrst."
   },
   "privacy": {
-    "storedConversations": "Deine Gespräche: die Chat-Sitzungen und Nachrichten, die du mit dem Assistenten austauschst, inklusive der Empfehlungskarten, die in jedem Chat angezeigt werden.",
+    "storedConversations": "Deine Gespräche: die Chat-Sitzungen und Nachrichten, die du mit dem Assistenten austauschst, inklusive der in jedem Chat angezeigten Empfehlungskarten sowie der Name jedes Chats: abgeleitet von der ersten Frage oder dem von dir vergebenen Namen.",
     "lastUpdated": "Zuletzt aktualisiert: {{date}}"
   },
   "chats": {
@@ -221,12 +221,21 @@
     "delete": "Löschen",
     "deleteLabel": "Chat „{{title}}“ löschen",
     "deleted": "„{{title}}“ gelöscht.",
+    "rename": "Umbenennen",
+    "renameLabel": "Chat „{{title}}“ umbenennen",
+    "nameLabel": "Name des Chats",
+    "nameEmpty": "Gib dem Chat einen Namen.",
+    "nameTooLong": "Ein Name darf höchstens {{max}} Zeichen haben. Dieser hat {{length}}.",
+    "save": "Speichern",
+    "saving": "Speichere…",
+    "cancel": "Abbrechen",
     "undo": "Rückgängig",
     "undoLabel": "Löschen von „{{title}}“ rückgängig machen",
     "status": {
       "deleteFailed": "„{{title}}“ konnte nicht gelöscht werden und ist wieder in deinen Chats.",
       "gone": "Dieser Chat existiert nicht mehr.",
-      "openFailed": "Dieser Chat konnte nicht geöffnet werden. Überprüfe deine Verbindung und versuche es erneut."
+      "openFailed": "Dieser Chat konnte nicht geöffnet werden. Überprüfe deine Verbindung und versuche es erneut.",
+      "renameFailed": "Der Chat konnte nicht umbenannt werden. Überprüfe deine Verbindung und versuche es erneut."
     }
   }
 }

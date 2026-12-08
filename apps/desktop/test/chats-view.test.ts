@@ -11,7 +11,7 @@ import { untranslatedText } from "./helpers/untranslated.js";
 
 /** The Chats screen (#373) renders each of its states from the catalog, and a chat's name only as text. */
 
-const base: ChatsViewProps = { state: "ready", chats: [], pendingDeletions: [], openingId: null, statusMessage: null };
+const base: ChatsViewProps = { state: "ready", chats: [], pendingDeletions: [], openingId: null, renaming: null, statusMessage: null };
 const chats = [
   { id: "b", title: "Shoegaze", updatedAt: "2026-12-08T10:00:00Z" },
   { id: "a", title: "Slowcore", updatedAt: "2026-12-07T10:00:00Z" },
@@ -25,6 +25,8 @@ test("every state has no text of its own outside the catalog", async () => {
     { state: "failed" },
     { state: "ready" },
     { chats, pendingDeletions: [{ id: "c", title: "Doom" }], openingId: "a" },
+    { chats, renaming: { id: "a", saving: false } },
+    { chats, renaming: { id: "a", saving: true } },
   ];
   for (const viewProps of states) {
     const element = React.createElement(ChatsView, { viewProps: { ...base, ...viewProps }, handlers: {} });
@@ -72,4 +74,45 @@ test("the date follows the UI language", async () => {
     await i18next.changeLanguage("en");
   }
   assert.equal(formatDateTime("not a date"), "");
+});
+
+/* Renaming (#374): a Rename button on each row opens a form in its place. */
+
+test("each chat has its own Rename button, named after the chat", () => {
+  const html = render({ chats });
+  assert.match(html, /aria-label="Rename the chat “Slowcore”"[^>]*>Rename</);
+  assert.match(html, /aria-label="Rename the chat “Shoegaze”"/);
+});
+
+test("the rename form takes the row's place, filled with the current name, with Save and Cancel", () => {
+  const html = render({ chats, renaming: { id: "a", saving: false } });
+  assert.match(html, /<form[^>]*class="chats-rename-form"/);
+  assert.match(html, /<input[^>]*aria-label="Name of the chat"[^>]*value="Slowcore"/);
+  assert.match(html, /<button type="submit"[^>]*>Save</);
+  assert.match(html, />Cancel</);
+  assert.doesNotMatch(html, /Delete the chat “Slowcore”/, "no delete while the chat is being renamed");
+  assert.doesNotMatch(html, /Rename the chat “Slowcore”/);
+  assert.match(html, /Delete the chat “Shoegaze”/, "the other rows stay as they are");
+  assert.doesNotMatch(html, /maxLength|maxlength/, "the limit counts characters, not the UTF-16 units maxlength counts");
+});
+
+test("while the name is saved, the form says so and cannot be changed", () => {
+  const html = render({ chats, renaming: { id: "a", saving: true } });
+  assert.match(html, /<button type="submit"[^>]*disabled=""[^>]*>Saving…</);
+  assert.match(html, /<input[^>]*readOnly=""/);
+  assert.match(html, /<button type="button"[^>]*disabled=""[^>]*>Cancel</);
+});
+
+test("a name over 60 characters says so and cannot be saved", () => {
+  const long = "🎸".repeat(61);
+  const html = render({ chats: [{ id: "x", title: long, updatedAt: "" }], renaming: { id: "x", saving: false } });
+  assert.match(html, /A name can have at most 60 characters\. This one has 61\./);
+  assert.match(html, /aria-invalid="true"/);
+  assert.match(html, /<button type="submit"[^>]*disabled=""/);
+});
+
+test("a name of 60 characters outside the Basic Multilingual Plane can be saved", () => {
+  const html = render({ chats: [{ id: "x", title: "🎸".repeat(60), updatedAt: "" }], renaming: { id: "x", saving: false } });
+  assert.doesNotMatch(html, /at most 60 characters/);
+  assert.doesNotMatch(html, /<button type="submit"[^>]*disabled=""/);
 });

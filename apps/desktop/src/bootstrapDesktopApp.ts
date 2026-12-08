@@ -233,6 +233,10 @@ export function bootstrapDesktopApp({
       const result = await chatClient.listSessions();
       return result.sessions;
     },
+    /** Names a chat as the user chose (#374); null when the server no longer has it. */
+    renameSession(id: string, title: string) {
+      return chatClient.renameSession(id, title);
+    },
     resumeSession,
     newChat,
     /**

@@ -2,9 +2,13 @@ import * as React from "react";
 import { formatDateTime, t } from "../i18n/i18n.js";
 import { StatusBanner } from "./StatusBanner.js";
 import type { ChatsHandlers, ChatsViewProps } from "./viewTypes.js";
+import {
+  CHAT_TITLE_MAX_LENGTH, chatTitleLength, normalizeChatTitle, parseChatTitle,
+} from "../../../../shared/schemas/src/chatTitle.js";
 
 /**
  * The list of past chats (#373): an edge screen with a ← back to the chat.
+ * Each row opens its chat, renames it (#374) or deletes it.
  * Chat names are the user's own text, so they are only ever rendered as text.
  * Layout and touch targets live in styles.css (`.chats-*`): 44 px controls,
  * usable at 360 px.
@@ -28,18 +32,104 @@ function UndoRow({ chat, onUndo }: { chat: { id: string; title: string }; onUndo
   );
 }
 
+/**
+ * The rename form in the row's place (#374). The draft lives here; the limit
+ * is counted in characters as the server counts it, so no `maxLength`, which
+ * counts UTF-16 units. Enter saves, Escape cancels.
+ */
+function RenameForm({
+  chat,
+  saving,
+  handlers,
+}: {
+  chat: ChatsViewProps["chats"][number];
+  saving: boolean;
+  handlers: ChatsHandlers;
+}) {
+  const [draft, setDraft] = React.useState(chat.title);
+  const hintId = React.useId();
+  const parsed = parseChatTitle(draft);
+  const hint = parsed.ok
+    ? null
+    : parsed.reason === "too_long"
+      ? t("chats.nameTooLong", { max: CHAT_TITLE_MAX_LENGTH, length: chatTitleLength(normalizeChatTitle(draft)) })
+      : t("chats.nameEmpty");
+  return React.createElement(
+    "form",
+    {
+      className: "chats-rename-form",
+      onSubmit: (event: React.FormEvent) => {
+        event.preventDefault();
+        if (parsed.ok && !saving) handlers.onRenameSave?.(chat.id, draft);
+      },
+    },
+    React.createElement("input", {
+      type: "text",
+      className: "chats-name-input",
+      "aria-label": t("chats.nameLabel"),
+      "aria-invalid": hint ? true : undefined,
+      "aria-describedby": hint ? hintId : undefined,
+      value: draft,
+      readOnly: saving,
+      autoFocus: true,
+      autoComplete: "off",
+      enterKeyHint: "done",
+      onFocus: (event: React.FocusEvent<HTMLInputElement>) => event.currentTarget.select(),
+      onChange: (event: React.ChangeEvent<HTMLInputElement>) => setDraft(event.currentTarget.value),
+      onKeyDown: (event: React.KeyboardEvent<HTMLInputElement>) => {
+        if (event.key === "Escape" && !saving) {
+          event.preventDefault();
+          handlers.onRenameCancel?.();
+        }
+      },
+    }),
+    React.createElement(
+      "div",
+      { className: "chats-rename-actions" },
+      React.createElement(
+        "button",
+        { type: "submit", className: "action-btn chats-rename-save", disabled: saving || !parsed.ok, "aria-busy": saving || undefined },
+        saving ? t("chats.saving") : t("chats.save"),
+      ),
+      React.createElement(
+        "button",
+        { type: "button", className: "action-btn chats-rename-cancel", disabled: saving, onClick: () => handlers.onRenameCancel?.() },
+        t("chats.cancel"),
+      ),
+    ),
+    hint && React.createElement("p", { id: hintId, className: "chats-name-hint" }, hint),
+  );
+}
+
 function ChatRow({
   chat,
   opening,
   busy,
+  renaming,
   handlers,
 }: {
   chat: ChatsViewProps["chats"][number];
   opening: boolean;
   busy: boolean;
+  renaming: { saving: boolean } | null;
   handlers: ChatsHandlers;
 }) {
   const date = formatDateTime(chat.updatedAt);
+  // Back from the form, focus returns to Rename, where the keyboard left off.
+  const renameButton = React.useRef<HTMLButtonElement | null>(null);
+  const isRenaming = renaming !== null;
+  const wasRenaming = React.useRef(isRenaming);
+  React.useEffect(() => {
+    if (wasRenaming.current && !isRenaming) renameButton.current?.focus();
+    wasRenaming.current = isRenaming;
+  }, [isRenaming]);
+  if (renaming) {
+    return React.createElement(
+      "li",
+      { className: "chats-item chats-item-renaming" },
+      React.createElement(RenameForm, { chat, saving: renaming.saving, handlers }),
+    );
+  }
   return React.createElement(
     "li",
     { className: "chats-item" },
@@ -56,6 +146,18 @@ function ChatRow({
       opening
         ? React.createElement("span", { className: "chats-date" }, t("chats.opening"))
         : date && React.createElement("time", { className: "chats-date", dateTime: chat.updatedAt }, date),
+    ),
+    React.createElement(
+      "button",
+      {
+        type: "button",
+        ref: renameButton,
+        className: "action-btn chats-rename",
+        "aria-label": t("chats.renameLabel", { title: chat.title }),
+        disabled: busy,
+        onClick: () => handlers.onRename?.(chat.id),
+      },
+      t("chats.rename"),
     ),
     React.createElement(
       "button",
@@ -91,12 +193,20 @@ function ChatsBody({ viewProps, handlers }: { viewProps: ChatsViewProps; handler
   if (viewProps.chats.length === 0) {
     return React.createElement("p", { className: "chats-message" }, t("chats.empty"));
   }
-  const busy = viewProps.openingId !== null;
+  // While a chat opens or a name is saved, the other rows wait.
+  const busy = viewProps.openingId !== null || viewProps.renaming?.saving === true;
   return React.createElement(
     "ul",
     { className: "chats-list", "aria-busy": viewProps.state === "loading" || undefined },
     viewProps.chats.map((chat) =>
-      React.createElement(ChatRow, { key: chat.id, chat, opening: viewProps.openingId === chat.id, busy, handlers }),
+      React.createElement(ChatRow, {
+        key: chat.id,
+        chat,
+        opening: viewProps.openingId === chat.id,
+        busy,
+        renaming: viewProps.renaming?.id === chat.id ? { saving: viewProps.renaming.saving } : null,
+        handlers,
+      }),
     ),
   );
 }
