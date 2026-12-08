@@ -97,3 +97,21 @@ test("opening a ledger-managed SQLite database also records the chat card upgrad
   await applyPending(backend, quiet);
   db.close();
 });
+
+test("opening a ledger-managed SQLite database also records the chat rename upgrade", async () => {
+  const db = new Database(":memory:");
+  const backend = sqliteMigrationBackend(db, "test");
+  const upgrade = "008_chat_renamed_at.sql";
+  assert.ok(listMigrations().some((m) => m.filename === upgrade), "the migration Turso runs exists");
+  db.exec("CREATE TABLE schema_migrations (filename TEXT PRIMARY KEY, applied_at TEXT NOT NULL)");
+  for (const migration of listMigrations().filter((m) => m.filename < upgrade)) {
+    db.exec(migration.sql);
+    await backend.recordApplied(migration.filename);
+  }
+  createSqliteChatSessionRepository({ db });
+  assert.ok(ledger(db).includes(upgrade));
+  const columns = db.prepare("PRAGMA table_info(chat_sessions)").all() as Array<{ name: string }>;
+  assert.ok(columns.some((c) => c.name === "renamed_at"));
+  assert.deepEqual(await applyPending(backend, quiet), [], "migrate does not add the column a second time");
+  db.close();
+});

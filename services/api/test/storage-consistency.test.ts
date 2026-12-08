@@ -19,7 +19,7 @@ async function withApp(
   app: ReturnType<typeof createApp>,
   run: (
     request: (method: string, route: string, body?: unknown, token?: string) => Promise<Record<string, unknown>>,
-    statusOf: (method: string, route: string, token?: string) => Promise<number>,
+    statusOf: (method: string, route: string, token?: string, body?: unknown) => Promise<number>,
   ) => Promise<void>,
 ) {
   const server = app.listen(0);
@@ -37,10 +37,11 @@ async function withApp(
       assert.ok(response.ok, `${method} ${route}: ${response.status} ${JSON.stringify(result)}`);
       assertRecord(result);
       return result;
-    }, async (method, route, token) => {
+    }, async (method, route, token, body) => {
       const response = await fetch(`http://127.0.0.1:${address.port}${route}`, {
         method,
-        headers: token ? { authorization: `Bearer ${token}` } : {},
+        headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
+        body: body === undefined ? undefined : JSON.stringify(body),
       });
       await response.arrayBuffer();
       return response.status;
@@ -209,6 +210,107 @@ async function exerciseChatHistory(storage: StorageRepositories) {
     assert.equal(await statusOf("GET", "/sessions/chat-current", token), 404);
     assert.deepEqual(await listedChats(otherToken), [["chat-other", "shoegaze"]]);
   });
+}
+
+/** Renaming a chat (#374): the user's name is kept on the server, for every device, until they change it. */
+async function exerciseChatRename(storage: StorageRepositories) {
+  const chats = storage.chatSessionRepository;
+  const app = createApp({ storage, runtimeConfig: { jwtSecret } });
+  await withApp(app, async (request, statusOf) => {
+    const account = await request("POST", "/auth/register", { email: "one@example.com", displayName: "One", password: "pw" });
+    const other = await request("POST", "/auth/register", { email: "two@example.com", displayName: "Two", password: "pw" });
+    const token = String(account.token);
+    const otherToken = String(other.token);
+    assertRecord(account.user);
+    assertRecord(other.user);
+    const userId = String(account.user.id);
+    const listed = async (as: string) => {
+      const result = await request("GET", "/sessions", undefined, as);
+      assertArray(result.sessions);
+      return result.sessions.map((s) => { assertRecord(s); return { id: s.id, title: s.title, updatedAt: s.updatedAt }; });
+    };
+
+    const first = { chatId: "chat-first", turnId: "t1", query: "Sparse slowcore with brushed drums", userId };
+    assert.ok(await chats.writeTurn(first));
+    assert.ok(await chats.writeTurn(first, { content: "Try Low.", batch: { recommendations: [], mode: "fresh" } }));
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const second = { chatId: "chat-second", turnId: "t1", query: "shoegaze with drum machines", userId };
+    assert.ok(await chats.writeTurn(second));
+    assert.ok(await chats.writeTurn({ chatId: "chat-theirs", turnId: "t1", query: "doom", userId: String(other.user.id) }));
+    const before = await listed(token);
+
+    // The name the user typed, trimmed and on one line, replaces the automatic one.
+    const renamed = await request("PATCH", "/sessions/chat-first", { title: "  Rainy\nSunday  " }, token);
+    assertRecord(renamed.session);
+    assert.equal(renamed.session.id, "chat-first");
+    assert.equal(renamed.session.title, "Rainy Sunday");
+    const after = await listed(token);
+    assert.deepEqual(after.map((c) => [c.id, c.title]), [["chat-second", "shoegaze with drum machines"], ["chat-first", "Rainy Sunday"]],
+      "a rename does not move the chat up the list");
+    assert.deepEqual(after.map((c) => c.updatedAt), before.map((c) => c.updatedAt), "nor does it count as a change for the launch restore");
+    assert.equal(renamed.session.updatedAt, before[1]!.updatedAt);
+
+    // Later questions and answers, a retried one included, never overwrite it.
+    const later = { ...first, turnId: "t2", query: "more like that" };
+    assert.ok(await chats.writeTurn(later));
+    assert.ok(await chats.writeTurn(later, { content: "Try Duster.", batch: { recommendations: [], mode: "fresh" } }));
+    assert.ok(await chats.writeTurn(first));
+    assert.equal((await listed(token)).find((c) => c.id === "chat-first")?.title, "Rainy Sunday");
+
+    // 60 characters, counted as characters: 60 guitars fit, 61 do not.
+    assert.equal(await statusOf("PATCH", "/sessions/chat-first", token, { title: "🎸".repeat(60) }), 200);
+    assert.equal(await statusOf("PATCH", "/sessions/chat-first", token, { title: "x".repeat(61) }), 400);
+    for (const title of ["", "  \n ", "\u0000", 42, null]) {
+      assert.equal(await statusOf("PATCH", "/sessions/chat-first", token, { title }), 400, JSON.stringify(title));
+    }
+    assert.equal(await statusOf("PATCH", "/sessions/chat-first", token, {}), 400);
+    assert.equal((await listed(token)).find((c) => c.id === "chat-first")?.title, "🎸".repeat(60), "a refused name changes nothing");
+
+    // Someone else's chat, or one that does not exist, is not found; nothing is created.
+    assert.equal(await statusOf("PATCH", "/sessions/chat-theirs", token, { title: "Mine now" }), 404);
+    assert.deepEqual((await listed(otherToken)).map((c) => c.title), ["doom"]);
+    assert.equal(await statusOf("PATCH", "/sessions/no-such-chat", token, { title: "Ghost" }), 404);
+    assert.equal(await statusOf("GET", "/sessions/no-such-chat", token), 404);
+    assert.equal((await listed(token)).length, 2);
+
+    // A legacy chat ("Untitled", named from its first question in the list) keeps the name the user gave it,
+    // even when that name is "Untitled".
+    const legacy = await request("POST", "/sessions", {}, token);
+    assertRecord(legacy.session);
+    const legacyId = String(legacy.session.id);
+    await request("POST", `/sessions/${legacyId}/messages`, { role: "user", content: "bands like Codeine" }, token);
+    assert.equal((await listed(token)).find((c) => c.id === legacyId)?.title, "bands like Codeine");
+    await request("PATCH", `/sessions/${legacyId}`, { title: "Untitled" }, token);
+    assert.equal((await listed(token)).find((c) => c.id === legacyId)?.title, "Untitled");
+
+    // A deleted chat cannot be renamed back into existence.
+    assert.equal(await statusOf("DELETE", "/sessions/chat-second", token), 204);
+    assert.equal(await statusOf("PATCH", "/sessions/chat-second", token, { title: "Back" }), 404);
+    assert.equal((await listed(token)).some((c) => c.id === "chat-second"), false);
+
+    // The account export carries the name the user chose.
+    if (storage.userDataStore) {
+      const exported = await request("GET", "/account/export", undefined, token);
+      assertArray(exported.chatSessions);
+      const chat = exported.chatSessions.find((c) => { assertRecord(c); return c.id === "chat-first"; });
+      assertRecord(chat);
+      assert.equal(chat.title, "🎸".repeat(60));
+      assert.equal(typeof chat.renamedAt, "string");
+      const untouched = exported.chatSessions.find((c) => { assertRecord(c); return c.id !== "chat-first" && c.id !== legacyId; });
+      if (untouched) { assertRecord(untouched); assert.equal(untouched.renamedAt, null); }
+    }
+  });
+}
+
+for (const backend of ["memory", "sqlite", "turso", "turso-sync"] as const) {
+  test(`${backend} keeps the name a user gives a chat`, async (context) => withStorageDirectory(context.name, __filename, async (directory) => {
+    const storage = await openBackend(backend, directory);
+    try {
+      await exerciseChatRename(storage);
+    } finally {
+      await storage.close();
+    }
+  }));
 }
 
 for (const backend of ["sqlite", "turso", "turso-sync"] as const) {

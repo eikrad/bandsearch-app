@@ -1,4 +1,5 @@
 import type { Recommendation } from "../../../../shared/schemas/src/contracts.js";
+import { CHAT_TITLE_MAX_LENGTH, normalizeChatTitle } from "../../../../shared/schemas/src/chatTitle.js";
 
 export type ChatQuestion = {
   chatId: string;
@@ -15,12 +16,13 @@ export type StoredBatch = {
   meta?: Record<string, unknown>;
 };
 
+/** The automatic name: the first question, cut at a word boundary to the length a user's own name may have. */
 export function titleFromQuestion(query: string): string {
-  const title = query.trim().replace(/\s+/gu, " ");
+  const title = normalizeChatTitle(query);
   const chars = Array.from(title);
-  if (chars.length <= 60) return title;
-  const prefix = chars.slice(0, 59).join("");
-  const wholeWords = /\s/u.test(chars[59]!) ? prefix : prefix.replace(/\s+\S*$/u, "");
+  if (chars.length <= CHAT_TITLE_MAX_LENGTH) return title;
+  const prefix = chars.slice(0, CHAT_TITLE_MAX_LENGTH - 1).join("");
+  const wholeWords = /\s/u.test(chars[CHAT_TITLE_MAX_LENGTH - 1]!) ? prefix : prefix.replace(/\s+\S*$/u, "");
   return wholeWords.trimEnd() + "…";
 }
 
@@ -80,7 +82,7 @@ export type ListedChat = { id: string; title: string; updatedAt: string };
  */
 export function listChatsStatement(userId: string) {
   return {
-    sql: `SELECT s.id, s.title, s.updated_at,
+    sql: `SELECT s.id, s.title, s.updated_at, s.renamed_at,
             (SELECT m.content FROM chat_messages m WHERE m.session_id = s.id AND m.role = 'user'
              ORDER BY m.created_at ASC, m.rowid ASC LIMIT 1) AS first_question
           FROM chat_sessions s
@@ -90,15 +92,40 @@ export function listChatsStatement(userId: string) {
   };
 }
 
-/** A chat still called "Untitled" is listed under its first question, named as a new chat would be. */
+/**
+ * A chat still called "Untitled" is listed under its first question, named as
+ * a new chat would be. A name the user chose is theirs, "Untitled" included.
+ */
 export function listedChat(row: Record<string, unknown>): ListedChat {
   const title = String(row.title ?? "");
   const firstQuestion = typeof row.first_question === "string" ? titleFromQuestion(row.first_question) : "";
-  const untitled = title.trim() === "" || title === UNTITLED;
+  const renamed = typeof row.renamed_at === "string" || typeof row.renamedAt === "string";
+  const untitled = !renamed && (title.trim() === "" || title === UNTITLED);
   return {
     id: String(row.id),
     title: untitled ? firstQuestion || UNTITLED : title,
     updatedAt: String(row.updated_at ?? row.updatedAt),
+  };
+}
+
+/**
+ * Gives the owner's chat the name they chose (#374). It leaves `updated_at`
+ * alone: a rename neither moves the chat up the list nor decides which chat
+ * opens at launch. No row, no change: a rename never creates a chat. The
+ * name is checked by `parseChatTitle` before it gets here.
+ */
+export function renameChatStatement(chatId: string, userId: string, title: string, now = new Date().toISOString()) {
+  return {
+    sql: "UPDATE chat_sessions SET title = ?, renamed_at = ? WHERE id = ? AND user_id = ?",
+    args: [title, now, chatId, userId],
+  };
+}
+
+/** The chat as the rename answers it: listed the way the list would show it. */
+export function renamedChatStatement(chatId: string, userId: string) {
+  return {
+    sql: "SELECT id, title, updated_at, renamed_at FROM chat_sessions WHERE id = ? AND user_id = ?",
+    args: [chatId, userId],
   };
 }
 

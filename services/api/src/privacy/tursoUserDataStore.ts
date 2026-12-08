@@ -70,6 +70,7 @@ export function createTursoUserDataStore({ client }: { client: TursoClient }): U
       bundle.chatSessions = sessions.rows.map<ExportedChatSession>((s) => ({
         id: String(s.id),
         title: String(s.title),
+        renamedAt: typeof s.renamed_at === "string" ? s.renamed_at : null,
         createdAt: String(s.created_at),
         updatedAt: String(s.updated_at),
         messages: messages.rows
