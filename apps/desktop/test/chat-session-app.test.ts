@@ -58,11 +58,6 @@ function createStubFetch({
   });
 }
 
-/** Saving runs behind the conversation; waits until it got this far. */
-async function until(done: () => boolean) {
-  for (let i = 0; i < 100 && !done(); i++) await new Promise((r) => setTimeout(r, 1));
-}
-
 test("app.startSession creates a session and stores id in state", async () => {
   const app = bootstrapDesktopApp({ fetchImpl: createStubFetch({ sessionId: "sess-42" }) });
 
@@ -133,7 +128,7 @@ test("resumeSession returns false and leaves state blank when the session no lon
   assert.deepEqual(app.getState().messages, []);
 });
 
-test("requestRecommendations lazily creates a session on the first message and persists both turns", async () => {
+test("the first question gives the job a chat id without separate client writes", async () => {
   const requests: Array<{ url: string; method: string }> = [];
   const app = bootstrapDesktopApp({
     fetchImpl: createStubFetch({
@@ -146,13 +141,9 @@ test("requestRecommendations lazily creates a session on the first message and p
   assert.equal(app.getState().currentSessionId, null, "no session before the first message");
 
   await app.requestRecommendations("I like atmospheric bands", "fresh");
-  await until(() => requests.filter((r) => r.url.includes("/messages")).length === 2);
+  assert.ok(app.getState().currentSessionId);
+  assert.equal(requests.filter((r) => r.url.includes("/sessions") && r.method === "POST").length, 0);
 
-  assert.equal(app.getState().currentSessionId, "sess-new");
-  const sessionCreatePosts = requests.filter((r) => r.url.endsWith("/sessions") && r.method === "POST");
-  assert.equal(sessionCreatePosts.length, 1, "exactly one session created");
-  const messagePosts = requests.filter((r) => r.url.includes("/sessions/sess-new/messages") && r.method === "POST");
-  assert.equal(messagePosts.length, 2, "both the user and assistant turn were persisted");
 });
 
 test("requestRecommendations reuses the resumed session instead of creating a new one", async () => {
@@ -186,7 +177,7 @@ test("every message of a conversation names it to the API; a new session is a ne
   const stub = createStubFetch({ sessionId: "sess-9" });
   const app = bootstrapDesktopApp({
     fetchImpl: async (url, init) => {
-      if (String(url).endsWith("/recommendations/jobs")) ids.push(parseJsonObject(String(init?.body)).conversationId);
+      if (String(url).endsWith("/recommendations/jobs")) ids.push(parseJsonObject(String(init?.body)).chatId);
       return stub(url, init);
     },
   });
@@ -206,11 +197,33 @@ test("a resumed conversation keeps its id", async () => {
   const stub = createStubFetch({ sessionId: "sess-1" });
   const app = bootstrapDesktopApp({
     fetchImpl: async (url, init) => {
-      if (String(url).endsWith("/recommendations/jobs")) ids.push(parseJsonObject(String(init?.body)).conversationId);
+      if (String(url).endsWith("/recommendations/jobs")) ids.push(parseJsonObject(String(init?.body)).chatId);
       return stub(url, init);
     },
   });
   await app.resumeSession("sess-1");
   await app.requestRecommendations("more");
   assert.deepEqual(ids, ["sess-1"]);
+});
+
+test("launch restores the server's last chat and its cards, Continue and New chat are local actions", async () => {
+  const app = bootstrapDesktopApp({
+    fetchImpl: async (url) => {
+      if (String(url).endsWith("/preferences")) return jsonResponse({ savedBands: [] });
+      if (String(url).endsWith("/sessions")) return jsonResponse({ sessions: [{ id: "other-device" }] });
+      return jsonResponse({ session: { id: "other-device" }, messages: [
+        { id: "1", role: "user", content: "blackgaze" },
+        { id: "2", role: "assistant", content: "Try Fen", recommendations: [{ artist: "Fen" }] },
+      ] });
+    },
+  });
+  await app.restoreLastChat();
+  assert.equal(app.getState().messages[1]?.recommendations?.[0]?.artist, "Fen");
+  assert.equal(app.getState().showRestoreBar, true);
+  app.continueChat();
+  assert.equal(app.getState().showRestoreBar, false);
+  assert.equal(app.getState().currentSessionId, "other-device");
+  app.newChat();
+  assert.deepEqual(app.getState().messages, []);
+  assert.equal(app.getState().currentSessionId, null);
 });

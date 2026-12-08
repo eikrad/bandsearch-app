@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { Express, Request, RequestHandler, Response } from "express";
 
 import type { SearchJobState } from "../../../../shared/schemas/src/contracts.js";
@@ -12,6 +13,7 @@ import { SearchJobCapacityError, type SearchJobFailure, type SearchJobs, type Se
 import type { BandsearchRouteContext } from "./registerBandsearchRoutes.js";
 
 export type RecommendationRouteDeps = {
+  sessions: BandsearchRouteContext["resolvedChatSessionRepository"];
   appVersion: string;
   /** Counts searches started; following or polling one does not. */
   recommendationsLimiter: RequestHandler;
@@ -25,6 +27,7 @@ export type RecommendationRouteDeps = {
 
 /** What the client is told about a failed recommendation. */
 function recommendationFailure(error: unknown, code: string): SearchJobFailure {
+  if (code === "chat_unavailable") return { status: 404, code, message: "chat unavailable" };
   if (code === "recommendation_initializing") {
     return { status: 503, code, message: "recommendation pipeline is initializing" };
   }
@@ -70,7 +73,7 @@ export function registerRecommendationRoutes(app: Express, deps: RecommendationR
   const { appVersion, recommendationsLimiter, searchJobLimiter, searchJobs, pipeline, evalWorker, logger } = deps;
 
   /** Validates the request and starts its search; null once it has answered with a 400. */
-  function startSearch(req: Request, res: Response): string | null {
+  function startSearch(req: Request, res: Response, persistChat = false): string | null {
     const validation = validateRecommendationRequest(req.body);
     if (validation.ok === false) {
       sendError(res, 400, "validation_error", validation.error);
@@ -82,10 +85,23 @@ export function registerRecommendationRoutes(app: Express, deps: RecommendationR
       logFn({ component: "prompt_safety", event: "prompt_safety_truncate", fields: validation.truncated });
     }
 
-    const sessionId = typeof req.body?.sessionId === "string" ? req.body.sessionId : null;
+    const chatId: unknown = persistChat ? req.body.chatId : undefined;
+    const turnId: unknown = req.body.turnId ?? randomUUID();
+    if (chatId !== undefined && ![chatId, turnId].every((id) => typeof id === "string" && /^[a-zA-Z0-9_-]{1,100}$/.test(id))) {
+      sendError(res, 400, "validation_error", "invalid chat or turn id");
+      return null;
+    }
+    const question = typeof chatId === "string" ? { chatId, turnId: String(turnId), query: validation.query, userId: req.userId } : null;
+    const sessionId = question?.chatId ?? (typeof req.body?.sessionId === "string" ? req.body.sessionId : null);
     const userId = req.userId;
     const work: SearchJobWork = async ({ emit, signal }) => {
       if (!pipeline) throw new Error("recommendation pipeline is not configured");
+      if (question) {
+        const existing = await deps.sessions.writeTurn(question);
+        if (!existing) throw Object.assign(new Error("chat unavailable"), { code: "chat_unavailable" });
+        if (existing !== true) return existing;
+      }
+      signal.throwIfAborted();
       const pipelineResult = await pipeline.recommend({
         query: validation.query,
         mode: validation.mode,
@@ -94,7 +110,7 @@ export function registerRecommendationRoutes(app: Express, deps: RecommendationR
         messages: validation.messages,
         userId,
         obscurityTarget: validation.obscurityTarget,
-        conversationId: validation.conversationId,
+        conversationId: question?.chatId ?? validation.conversationId,
       }, {
         signal,
         onProgress: (progress) => emit({ type: "progress", progress }),
@@ -104,7 +120,7 @@ export function registerRecommendationRoutes(app: Express, deps: RecommendationR
       // A pipeline may resolve even after cancellation or the job deadline.
       signal.throwIfAborted();
 
-      return completeRecommendationTurn(pipelineResult, {
+      const response = completeRecommendationTurn(pipelineResult, {
         query: validation.query,
         mode: validation.mode,
         sessionId,
@@ -112,6 +128,15 @@ export function registerRecommendationRoutes(app: Express, deps: RecommendationR
         obscurityTarget: validation.obscurityTarget,
         pipelineVersion: appVersion,
       }, { evalWorker, logError: logger?.error });
+      if (question) {
+        const saved = await deps.sessions.writeTurn(question, {
+          content: response.assistantReply,
+          batch: { recommendations: response.recommendations, mode: validation.mode, obscurityTarget: validation.obscurityTarget, eventId: response.meta.eventId, meta: response.meta },
+        });
+        if (!saved) throw Object.assign(new Error("chat unavailable"), { code: "chat_unavailable" });
+        if (saved !== true) return saved;
+      }
+      return response;
     };
     try {
       return searchJobs.start(ownerOf(req), work);
@@ -126,7 +151,7 @@ export function registerRecommendationRoutes(app: Express, deps: RecommendationR
   // search runs on whether or not anyone follows it, so a phone that sleeps
   // and comes back finds its answer.
   app.post("/recommendations/jobs", recommendationsLimiter, (req, res) => {
-    const jobId = startSearch(req, res);
+    const jobId = startSearch(req, res, true);
     if (!jobId) return;
     res.setHeader("location", `/recommendations/jobs/${jobId}`);
     return res.status(202).json({ jobId });

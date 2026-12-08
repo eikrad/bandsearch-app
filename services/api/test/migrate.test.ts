@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import Database from "better-sqlite3";
 
 import { applyPending, resolveMigrationTarget, sqliteMigrationBackend } from "../scripts/migrationRunner.js";
+import { createSqliteChatSessionRepository } from "../src/sessions/chatSessionRepository.js";
 import { listMigrations } from "../scripts/migrationFiles.js";
 
 const ROOT = "/repo";
@@ -80,4 +81,19 @@ test("an existing database without a migration ledger is refused and left untouc
   assert.equal(row.note_edited, 1);
   const ledgerTable = db.prepare("SELECT name FROM sqlite_master WHERE name = 'schema_migrations'").get();
   assert.equal(ledgerTable, undefined);
+});
+
+test("opening a ledger-managed SQLite database also records the chat card upgrade", async () => {
+  const db = new Database(":memory:");
+  const backend = sqliteMigrationBackend(db, "test");
+  const upgrade = "007_chat_cards.sql";
+  db.exec("CREATE TABLE schema_migrations (filename TEXT PRIMARY KEY, applied_at TEXT NOT NULL)");
+  for (const migration of listMigrations().filter((m) => m.filename < upgrade)) {
+    db.exec(migration.sql);
+    await backend.recordApplied(migration.filename);
+  }
+  createSqliteChatSessionRepository({ db });
+  assert.ok(ledger(db).includes(upgrade));
+  await applyPending(backend, quiet);
+  db.close();
 });

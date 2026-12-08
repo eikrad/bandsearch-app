@@ -31,6 +31,8 @@ export type MountShell = {
   cancelSearch?(): void;
   retryLastSearch?(): Promise<unknown> | void;
   /** Picks up a search kept from before the app was stopped (ADR 0006). */
+  newChat?(): void;
+  continueChat?(): void;
   resumeSearch?(): Promise<unknown>;
   updateObscurityTarget?(target: string | undefined): unknown;
   submitFeedback?(feedbackType: string): Promise<unknown>;
@@ -276,6 +278,8 @@ export function createDesktopReactMount({
   });
 
   const handlers = {
+    onNewChat() { shell.newChat?.(); return renderCurrent(); },
+    onContinueChat() { shell.continueChat?.(); return renderCurrent(); },
     onModeChange: async (mode: string) => {
       await shell.updateMode(mode);
       return renderCurrent();

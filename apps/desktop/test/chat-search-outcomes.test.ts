@@ -14,7 +14,7 @@ import { withSearchJobs } from "./helpers/fakeSearchJobApi.js";
 type RecommendationReply = "fail" | "hang" | { artist: string };
 
 function chatWithFakeServer(replies: RecommendationReply[]) {
-  const requestBodies: Array<{ query: string; messages?: Array<{ role: string; content: string }> }> = [];
+  const requestBodies: Array<{ query: string; chatId: string; turnId: string; messages?: Array<{ role: string; content: string }> }> = [];
   const persisted: Array<{ role: string; content: string }> = [];
   const fetchImpl = (async (url: string, init: RequestInit = {}) => {
     const address = String(url);
@@ -93,9 +93,8 @@ test("retrying a failed question re-runs it without repeating it", async () => {
   assert.equal(messages.at(-1)?.role, "assistant");
   assert.equal(shell.getViewProps().cards[0]?.title, "Fen");
   assert.deepEqual(requestBodies[1].messages ?? [], [], "the retried question is not also sent as history");
-  assert.deepEqual(
-    persisted.filter((m) => m.role === "user").map((m) => m.content),
-    ["drone metal"],
-    "the saved chat session records the question once",
-  );
+  assert.deepEqual(persisted, [], "the job is the only writer");
+  assert.ok(requestBodies[0].turnId);
+  assert.equal(requestBodies[1].turnId, requestBodies[0].turnId);
+  assert.equal(requestBodies[1].chatId, requestBodies[0].chatId);
 });

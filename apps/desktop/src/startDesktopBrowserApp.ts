@@ -6,7 +6,6 @@ import { createSavedArtistsShell } from "./createSavedArtistsShell.js";
 import { createDesktopSettingsController } from "./desktopSettings.js";
 import { shouldOfferWelcomeScreen } from "./firstRunOnboarding.js";
 import { getAuthToken, setAuthToken, clearAuthToken } from "./authTokenStore.js";
-import { getChatSessionId, setChatSessionId } from "./chatSessionStore.js";
 import { createAuthApiClient } from "./authApiClient.js";
 import { createAppSession } from "./appSession.js";
 import { createAuthAwareFetch } from "./authAwareFetch.js";
@@ -189,9 +188,14 @@ export async function startDesktopBrowserApp({
   if (gate.apiEndpointUrl) resolvedBaseUrl = normalizeBase(gate.apiEndpointUrl);
 
   const authClient = createAuthApiClient({ apiBaseUrl: resolvedBaseUrl, fetchImpl: authAwareFetch });
+  let resetChatForAccount = () => {};
   const session = createAppSession({
     auth: authClient,
-    token: { get: getAuthToken, set: setAuthToken, clear: clearAuthToken },
+    token: {
+      get: getAuthToken,
+      set(token) { resetChatForAccount(); setAuthToken(token); },
+      clear() { resetChatForAccount(); clearAuthToken(); },
+    },
     router,
     sleep: resolvedSleep,
     now: resolvedNow,
@@ -200,13 +204,7 @@ export async function startDesktopBrowserApp({
     apiBaseUrl: resolvedBaseUrl,
     fetchImpl: authAwareFetch,
     getToken: () => getAuthToken(),
-    onSessionResolved: (sessionId) => setChatSessionId(sessionId),
   });
-  // Only attempt a resume when a prior session was actually persisted — on a
-  // first-ever launch (or in every test, which starts with no localStorage
-  // entry) this is a pure local check and makes no network call at all.
-  const persistedSessionId = getChatSessionId();
-  if (persistedSessionId) await app.resumeSession(persistedSessionId);
   const savedArtistsShell = createSavedArtistsShell({ app });
   const initialViewport = resolveInitialViewport(viewport);
 
@@ -266,14 +264,27 @@ export async function startDesktopBrowserApp({
   // A search the system stopped the app in the middle of (ADR 0006): picked up
   // at launch, whenever the app is shown again, and when the user enters the
   // chat (after Connecting or Login). Only on the chat, where its answer shows.
-  const resumeSearch = () => {
-    if (router.getRoute() === "home") void reactApp.resumeSearch?.();
+  let restoration: Promise<void> | undefined;
+  resetChatForAccount = () => {
+    restoration = undefined;
+    app.clearAccountState?.();
+    void reactApp.handlers?.onNewChat?.();
+  };
+  const resumeSearch = async () => {
+    if (router.getRoute() !== "home") return;
+    const token = getAuthToken();
+    restoration ??= (app.restoreLastChat?.() ?? Promise.resolve()).catch(() => {
+      // A transient failure can retry when the app returns to the foreground.
+      if (token === getAuthToken()) restoration = undefined;
+    });
+    await restoration;
+    if (router.getRoute() === "home" && token === getAuthToken()) await reactApp.resumeSearch?.();
   };
   router.onRouteChange(resumeSearch);
   w?.document?.addEventListener("visibilitychange", () => {
     if (w.document.visibilityState === "visible") resumeSearch();
   });
-  resumeSearch();
+  void resumeSearch();
   // Something is on screen now, so the remaining retries are visible rather than
   // spent behind a blank window.
   await session.connectIfWaiting();

@@ -538,3 +538,40 @@ test("legacy validation errors retain the staging status and public code", async
     assert.deepEqual(job.data, old.data);
   });
 });
+
+test("the job keeps its question and cards in its chat before reporting done", async () => {
+  const held = heldPipeline();
+  await withServer(createApp({ recommendationPipeline: held.pipeline }), async (base) => {
+    const api = client(base);
+    const chatId = "my-first-chat";
+    const query = "Recommend atmospheric bands with long, sparse guitar arrangements like these";
+    const id = await api.start({ chatId, query });
+    assert.equal(held.calls[0]?.request.conversationId, chatId);
+    held.answer();
+    assert.deepEqual(types((await api.follow(id)).events), ["done"]);
+    const stored = await api.send("GET", "/sessions/" + chatId);
+    assert.equal(stored.status, 200);
+    assertRecord(stored.data.session);
+    assert.equal(stored.data.session.title, "Recommend atmospheric bands with long, sparse guitar…");
+    const messages = stored.data.messages;
+    assert.ok(Array.isArray(messages));
+    assert.deepEqual(messages.map((m) => m.content), [query, "Try Fen."]);
+    assert.equal(messages[1].recommendations[0].artist, "Fen");
+  });
+});
+
+test("restarting a delivered turn replays its saved answer and legacy jobs leave chats alone", async () => {
+  let calls = 0;
+  await withServer(createApp({ recommendationPipeline: { recommend: async () => ({
+    recommendations: [], assistantReply: "Answer " + ++calls, meta: { turn: "answer" },
+  }) } }), async (base) => {
+    const api = client(base);
+    await api.follow(await api.start({ query: "legacy", conversationId: "old-client" }));
+    assert.deepEqual((await api.send("GET", "/sessions")).data.sessions, []);
+    const question = { query: "next", chatId: "saved-chat", turnId: "stable-turn" };
+    const first = await api.follow(await api.start(question));
+    const retry = await api.follow(await api.start(question));
+    assert.deepEqual(retry.events.map((e) => e.event), first.events.map((e) => e.event));
+    assert.equal(calls, 2);
+  });
+});

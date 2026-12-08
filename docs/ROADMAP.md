@@ -492,8 +492,7 @@ Gate: #144 before the beta ships.
       Mobile Navigation section.
 - [ ] #154 — Chat screen: layout B (#334), 44 px card actions, full-screen
       Category/Note editor (#335).
-- [ ] #393 — cards stored with the chat, last chat restored at launch; then #373
-      (past chats) and #374 (rename). Desktop too.
+- [ ] #393 — the search job stores the cards and the app restores the most recently updated chat across devices. Android force-stop verification is pending. Past chats (#373) and renaming (#374) follow.
 - [ ] #388 — Android CI, release signing and beta verification.
 - [x] ✓ Done — decide the [Android v1 test strategy](superpowers/plans/2026-08-30-android.md#android-v1-test-strategy) for #314.
 

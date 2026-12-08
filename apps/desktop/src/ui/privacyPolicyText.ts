@@ -12,7 +12,9 @@
 
 import { CONVERSATION_MEMORY_HOURS, FEEDBACK_RETENTION_DAYS, SEARCH_JOB_KEEP_MINUTES } from "../../../../shared/schemas/src/contracts.js";
 
-export const LAST_UPDATED = "2026-11-18";
+import english from "../i18n/locales/en.json";
+
+export const LAST_UPDATED = "2026-12-08";
 
 export const MINIMUM_AGE = 16;
 
@@ -37,7 +39,7 @@ export const PRIVACY_POLICY: PolicySection[] = [
     paragraphs: [
       "Your account: email address, display name, and a bcrypt hash of your password and recovery code. Passwords and recovery codes themselves are never stored and cannot be recovered from the hashes.",
       "Your taste profile: the artists you save, your 1-5 ratings, categories, and any notes you write.",
-      "Your conversations: the chat sessions and messages you exchange with the assistant.",
+      english.privacy.storedConversations,
       "Your feedback on recommendations: when you react to a batch of recommendations (Spot on, Too mainstream, Wrong direction), your verdict is stored with your account, together with the search text, the settings you chose and the artists that were shown. Whoever operates the deployment reads it to improve recommendations.",
       "Pipeline telemetry: anonymous records of how a search performed, used to measure and improve recommendation quality. These carry no account identifier and cannot be traced back to you.",
       "On the desktop app, your API keys and login token are stored locally in your operating system's config directory, never on a server.",

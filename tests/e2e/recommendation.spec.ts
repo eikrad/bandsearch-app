@@ -38,6 +38,7 @@ test.describe("Bandsearch UI", () => {
   });
 
   test("shows empty state on first load", async ({ page }) => {
+    await page.route("**/sessions", (route) => route.fulfill({ json: { sessions: [] } }));
     await page.goto("/");
     await expect(page.locator("main")).toContainText("Start with 1");
   });
@@ -79,6 +80,7 @@ test.describe("Bandsearch UI", () => {
   });
 
   test("mode toggle switches between Fresh and Preference-aware", async ({ page }) => {
+    await page.route("**/sessions", (route) => route.fulfill({ json: { sessions: [] } }));
     await page.goto("/");
 
     const warmButton = page.locator(".mode-pill button", { hasText: /preference/i });

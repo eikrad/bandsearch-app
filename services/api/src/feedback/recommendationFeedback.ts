@@ -48,6 +48,7 @@ export type RecommendationFeedbackRow = {
  * user (or by no user) on the same event.
  */
 export type RecommendationFeedbackRepository = {
+  hasRecord(eventId: string, userId: string | null, since: string): Promise<boolean>;
   upsert(row: RecommendationFeedbackRow): Promise<void>;
   /** Rows created at or after `sinceIso`, oldest first. */
   listSince(sinceIso: string): Promise<RecommendationFeedbackRow[]>;
@@ -110,6 +111,9 @@ export function createRecommendationFeedback({
      * Stores a verdict on `eventId`. `userId` comes from authentication, never
      * from the body; null when the install has no accounts.
      */
+    hasRecord(eventId: string, userId: string | null) {
+      return repository.hasRecord(eventId, userId, daysAgo(FEEDBACK_RETENTION_DAYS));
+    },
     async submit(eventId: unknown, body: unknown, userId: string | null): Promise<FeedbackSubmitResult> {
       if (typeof eventId !== "string" || !eventId || eventId.length > EVENT_ID_MAX_LENGTH) {
         return { ok: false, error: "a valid eventId is required" };

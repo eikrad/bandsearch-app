@@ -307,6 +307,16 @@ missing in German or Danish falls back to English.
 - Show inline recoverable errors with retry.
 - Keep state feedback local to the interaction context (not global alerts by default).
 
+### Returning to a chat
+
+At launch the app opens the account’s most recently updated chat, including its
+cards. “Continue this chat” dismisses the restore bar. “New chat” in the bar or
+header opens an empty composer. The first question creates the chat. A pending
+search reopens its own chat directly. Starting a new chat leaves that job
+attached to its original conversation. Saved states and ratings reflect the
+current library. Only the newest batch with a retained feedback record can be
+judged again. The past-chat list is tracked in #373.
+
 ### Recommendation quality states
 - If deterministic fallback is used, show a small fallback indicator.
 - Preserve trust by always showing "why selected" and connection text.
