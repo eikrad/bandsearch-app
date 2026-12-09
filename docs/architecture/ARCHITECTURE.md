@@ -71,7 +71,8 @@ graph TD
 
     API --> DB[("SQLite / Turso\npreferences · sessions · auth")]
 
-    API -.->|optional| LASTFM[Last.fm\nartist images + obscurity score]
+    PIPELINE -.->|optional| LASTFM[Last.fm\nsimilar artists · listener counts]
+    API -.->|optional| LASTFM
     PIPELINE -.->|optional tracing| LANGSMITH[LangSmith]
     API -.->|optional async eval| JUDGE[Scaleway\nLLM-as-Judge]
 ```
@@ -408,7 +409,10 @@ Tables: `saved_bands` (rating, categories, notes), `artist_groups`, `artist_grou
 
 Selected alongside preferences: SQLite (`DATABASE_PATH`, default
 `bandsearch.db`), memory, direct Turso or the sync replica. Tables:
-`chat_sessions`, `chat_messages`.
+`chat_sessions`, `chat_messages`. Each answer stores its batch
+(recommendations, mode, obscurity target, event id) in
+`chat_messages.batch_json` (migration `007`), so a reopened chat shows its
+cards again (`sessions/chatTurn.ts`).
 
 ### Auth store
 
@@ -457,7 +461,7 @@ flowchart TD
 
 - **Stack:** Tauri (Rust shell) + React (TypeScript)
 - **API process:** spawned as a Node.js child process; production builds use a Tauri-bundled Node sidecar
-- **Screens:** Welcome, Login, Register, Reset Password, Chat, Saved Artists, Settings, Privacy policy (`#/privacy`) and a Connecting screen while the API starts (responsive layout via `matchMedia`, breakpoint 767 px), plus supporting UI like `FeedbackReactionBar` (Tier 3 eval feedback), `ObscurityTargetPicker` and `UpdateBanner` (in-app update notice)
+- **Screens:** Welcome, Login, Register, Reset Password, Chat, Chats (`#/chats`, the past chats), Saved Artists, Settings, Privacy policy (`#/privacy`) and a Connecting screen while the API starts (responsive layout via `matchMedia`, breakpoint 767 px), plus supporting UI like `FeedbackReactionBar` (Tier 3 eval feedback), `ObscurityTargetPicker` and `UpdateBanner` (in-app update notice)
 - **API key storage:** OS config directory (`~/.config/bandsearch/config.json` on Linux)
 - **Chat search path:** `chatAppModel.ts` owns the search lifecycle — submit,
   retry, cancel, loading and the last query. `chatRenderAdapter.ts` turns the
@@ -466,6 +470,14 @@ flowchart TD
   shows the same inline error, while a stopped search settles without one. The
   mount only re-renders. `bootstrapDesktopApp.ts` reuses an unanswered question
   on retry instead of appending it again (#304).
+- **Past chats (#373):** at launch the app reopens the latest chat with its
+  messages and recommendation cards (`restoreLastChat` in
+  `bootstrapDesktopApp.ts`). The Chats screen (`createChatsShell.ts`,
+  `ui/ChatsView.ts`) lists `GET /sessions`, opens a chat as it was, and deletes
+  one with an 8-second undo (`chatDeletions.ts`) before it calls
+  `DELETE /sessions/:id`. `pendingSearchStore.ts` keeps one waited-for search
+  job per chat on the device, so a search stays with its chat while the user
+  looks at another and is picked up again when that chat opens.
 - **Saved-band actions:** `savedBandActions.ts` owns identity matching, creation,
   rating, Category/Note updates, removal, and client collection updates. Cards
   carry a typed target with artist name, optional MusicBrainz ID, and suggested
