@@ -4,6 +4,61 @@ Weekly dependency and health checks for the Bandsearch application.
 
 ---
 
+## 2026-12-09
+
+### Checks performed
+- `git fetch origin staging`; branch `claude/eloquent-volta-bobdfl` created from `origin/staging` (`06a1b3c`). Open PRs at the start: the owner's #413 (rename a chat; CI green, not touched) and Dependabot #396 (`typescript` 6 -> 7; CI red). Neither was duplicated.
+- GitHub Actions: `main` is green (CI, Release for v0.5.1, MusicBrainz extract, Weekly Security Audit of 2026-12-07). On `staging` the only red runs are three Dependabot "update" jobs for `typescript` (see "Broken" below).
+- Releases: **v0.5.1 was published on 2026-12-08** (14 assets), so the "v0.5.0 is still a draft" problem from earlier entries is overtaken. The old v0.5.0 draft (11 assets, never published) is still listed; it can be deleted (owner action, not done here).
+- Toolchain: Node 26.14.0 (old `.nvmrc`) and 26.15.0 (new), both with npm 11.21.3, installed from nodejs.org into a scratch directory after checking their SHA-256 sums; a copy of that Node as the stand-in for the gitignored `binaries/node-*` sidecar. Rust 1.97 with the system GTK 3.24 / WebKitGTK 2.52 / libsoup 3.4 development libraries; cargo-audit 0.23.0 (built fresh) with the RustSec database at `94bf588` (2026-12-09).
+- Baseline (before changes, Node 26.14.0) `npm ci` + `npm run ci` (lint + typecheck + test) - **green**: desktop 623/624 (1 skip: `tauri-config.test.ts`, before the sidecar stand-in was in place), api 1113/1113, eval 121/121, schemas 59/59.
+- Security: `npm audit` (all and `--omit=dev`), `cargo audit --file apps/desktop/src-tauri/Cargo.lock`, `pip-audit` on the `uv export` requirements (empty: `dependencies = []`) and `pip-audit --local` in a Python 3.13 environment with the CI lint tools; nodejs.org release index for the 26.x line. Outdated survey: `npm outdated` (root and workspaces), `npm update --dry-run`, `cargo update --dry-run`, `cargo info` for the Tauri crates.
+- Playwright E2E run locally as before: Playwright 1.65.2 expects Chromium build 1255, the CDN is blocked, so the pre-installed build 1243 was linked in its place in a scratch `PLAYWRIGHT_BROWSERS_PATH` (nothing under `/opt` changed).
+
+### Broken
+- **Nothing broken in the code on `staging`.**
+- **Dependabot "npm_and_yarn in / for typescript" jobs fail** (runs [48158939445](https://github.com/eikrad/bandsearch-app/actions/runs/48158939445), [48035984347](https://github.com/eikrad/bandsearch-app/actions/runs/48035984347)). These are Dependabot trying to rebuild #396 after `staging` moved. The log shows `npm error notarget No matching version found for @typescript-eslint/eslint-plugin@8.75.0 with a date before 12/5/2026`: Dependabot runs npm with a release-age cutoff (about three days), and #405 had already locked `typescript-eslint` 8.75.0, published 2026-12-07, which is newer than that cutoff. So npm refuses the lockfile's own version and the job errors out before it even reaches the real problem. The failure is in Dependabot's job, not in this repository's CI. It goes away once 8.75.0 is old enough (around 2026-12-10), but #396 would then still fail CI: `typescript-eslint` 8.75.0 (latest stable) and even the newest canary 8.75.1-alpha.12 still declare `typescript` `>=4.8.4 <6.1.0`. GitHub also reports #396 as conflicting (`dirty`). Note that this week's lockfile updates also include packages published on 2026-12-08, so Dependabot npm jobs may show the same kind of failure for a few days after this PR is merged.
+  Suggested owner action: close #396 and add an `ignore` rule in `.github/dependabot.yml` for `typescript` `version-update:semver-major` until `typescript-eslint` supports 7.x, so Dependabot stops reopening a PR that cannot pass.
+
+### Fixes applied
+- **Security (Node runtime): 26.14.0 -> 26.15.0** in `.nvmrc`, the root `engines` (`package.json` and the root entry of `package-lock.json`), `README.md` and `docs/development.md`; the guard in `shared/schemas/test/render-config.test.ts` now requires at least 26.15.0. Node 26.15.0 (2026-12-07) is the current 26.x LTS and a security release with four high-severity fixes (HTTP/2 use-after-free on `FileHandle` reads, CVE-2026-143941; TLS `authorized` flag kept across renegotiation, CVE-2026-143942; bracketed IPv6 server identities, CVE-2026-143943; prompts when parsing public PEM keys, CVE-2026-143948), twelve medium ones (mostly TLS session resumption, HTTP/2 and `https` identity checks) and OpenSSL 3.5.10. A package audit does not see these. CI, Render and the desktop release (which downloads this version as the sidecar) all read `.nvmrc`; npm stays 11.21.3. [Node 26.15.0 release](https://nodejs.org/en/blog/release/v26.15.0) · [December 2026 security releases](https://nodejs.org/en/blog/vulnerability/december-2026-security-releases)
+- **Yanked crates (Rust, `Cargo.lock` only, `cargo update -p serde -p serde_core -p serde_derive`)**: `serde`, `serde_core` and `serde_derive` 1.0.229 -> 1.0.230. 1.0.229 was yanked on crates.io and 1.0.230 was published on 2026-12-08; `cargo audit` warned about all three. No RustSec advisory is attached. No other crate changed.
+- **Safe npm updates** (`npm update <names>`, `package-lock.json` only, `package.json` ranges unchanged):
+  - LangChain, moved together: `@langchain/core` 1.5.2 -> 1.5.3, `@langchain/openai` 1.8.6 -> 1.8.7 (it needs `@langchain/core` `^1.5.3`). `@langchain/langgraph` 1.7.7, `-checkpoint` 1.2.3 and `-sdk` 1.17.0 accept it; `npm ls` shows one deduped `@langchain/core` and no invalid peers. Transitive: `openai` 7.68.0 -> 7.71.0, `langsmith` 0.14.3 -> 0.14.6, `@cfworker/json-schema` 4.1.8.
+  - API: `helmet` 8.3.0 -> 8.3.1 (package size only, per its changelog).
+  - Dev tooling (transitive): `minimatch` 11.0.12, `brace-expansion` 5.1.4, `flatted` 3.6.1, `@eslint-community/regexpp` 4.12.4.
+- `allowScripts` unchanged: no package with an install script changed version; `npm ci` is silent.
+
+### Deferred (minor, not major): Tauri 2.13
+`@tauri-apps/api` / `@tauri-apps/cli` 2.13.0 and `tauri` 2.13.0 are still the only Tauri updates. The reasons in the 2026-12-02 entry still hold (new Linux GUI stack, wider `core:default` permissions, regenerated `gen/schemas/`, CI does not compile Windows/macOS). One precondition is now met: a release is out (v0.5.1). What remains is the three-platform test build (`docs/releasing.md`, "Test builds"). `tauri` 2.13 also raises its declared Rust minimum to 1.92 (2.12: 1.90). JS and Rust were again left together on 2.12.
+
+### Security audit results
+| Ecosystem | Tool | Result |
+|---|---|---|
+| Node runtime | nodejs.org | **26.14.0 superseded by the 26.15.0 security release** (4 high, 12 medium, 1 low) -> fixed. |
+| npm | `npm audit` | 0 (all) and 0 (`--omit=dev`), before and after. |
+| Python | `pip-audit` | nothing to audit (`dependencies = []`); the CI tool environment (36 distributions) also clean. |
+| Rust | `cargo audit` | 0 vulnerabilities. **New warning**: `serde`/`serde_core`/`serde_derive` 1.0.229 yanked -> fixed (1.0.230). Informational warnings unchanged (transitive, no fix within Tauri 2.12): unmaintained `chrono`, `proc-macro-error`, `zbus_names`, `zvariant`, `zvariant_derive`; unsound `glib` 0.18. |
+
+### Other observations
+- v0.5.1 and the Render deployment both run Node 26.14.0. The Node fixes reach users only with the next release from `main` and the next Render deploy.
+- Unchanged from earlier entries: the clippy `needless_borrow` in `main.rs`, `rust-version = "1.77"` in `Cargo.toml` (Tauri needs 1.90), and the CSP and updater tickets (#333, #332).
+- A full `cargo update` would change 321 lockfile entries, including the Tauri GUI-stack migration; only the yanked crates were updated, as in earlier weeks.
+
+### Majors / not fixable - flagged, NOT applied
+| Package | Current | Latest | Why held back |
+|---|---|---|---|
+| `helmet` (`services/api`) | 8.3.1 | 9.0.0 | **New major, published 2026-12-09.** Breaking: requires Node 22+ (met), CSP directive values must be a string, array or `Set`, HSTS `max-age` capped at ~100 years, empty `Referrer-Policy` no longer valid, some warnings become errors. The API calls `helmet()` with defaults only (`services/api/src/app.ts`), so it is probably a drop-in update; still a major, so it needs the owner's go-ahead and a separate PR. Suggest waiting a few days for a 9.0.x patch. |
+| `typescript` | 6.0.3 | 7.0.2 | Major. Still blocked: `typescript-eslint` 8.75.0 (stable) and 8.75.1-alpha.12 (canary) require `typescript` `<6.1.0`. Dependabot #396 cannot pass (above). |
+| `tauri` and Tauri crates | 2.12.7 | 3.0.0-alpha.6 | Pre-release of the next major only. (2.13.0 deferred, see above.) |
+
+### Verification
+- After all changes, with Node 26.15.0 and npm 11.21.3: `npm ci`, `npm run ci` (desktop 624/624, api 1113/1113, eval 121/121, schemas 59/59), `npm run build --workspace @bandsearch/desktop` and `npm run test:e2e` with the CI dummy keys (25/25) all green.
+- Rust on Linux: `cargo build --locked` and `cargo test --locked` (28/28) green; the build did not change `gen/schemas`. `cargo audit` afterwards: 0 vulnerabilities, 0 yanked, the six informational warnings above.
+- Not verified here: Windows and macOS native builds (CI does not build the Rust crate; the release workflow does), and the Node 26.15.0 sidecar inside an installed desktop app.
+
+---
+
 ## 2026-12-07 — expanded security review (#405)
 
 The scheduled audit ran on `main` at `9c78074`. The table compares committed lockfiles against the same advisory sources. The release row describes the source tag used to build the installer. Render's live runtime and installed binaries were outside this check.
