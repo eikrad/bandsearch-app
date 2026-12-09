@@ -86,11 +86,14 @@ test("root prepare script tolerates a missing husky binary", () => {
   );
 });
 
-const PATCHED_NODE = [26, 13, 1];
+// Node 26.15.0 (2026-12-07 security release) fixes four high-severity HTTP/2,
+// TLS and crypto issues, among them CVE-2026-143942 (TLS renegotiation kept a
+// stale `authorized` flag). Render and the desktop sidecar both take .nvmrc.
+const PATCHED_NODE = [26, 15, 0];
 
 const nvmrc = readFileSync(resolve(__dirname, "../../../.nvmrc"), "utf8").trim();
 
-test(".nvmrc pins a Node release with the November 2026 HTTP/2 and TLS security fixes", () => {
+test(".nvmrc pins a Node release with the December 2026 HTTP/2, TLS and crypto security fixes", () => {
   // Exact, because the desktop release downloads this version as its sidecar.
   const match = nvmrc.match(/^(\d+)\.(\d+)\.(\d+)$/);
   assert.ok(match, `Expected an exact x.y.z version in .nvmrc, got "${nvmrc}"`);
