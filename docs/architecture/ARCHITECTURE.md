@@ -71,7 +71,8 @@ graph TD
 
     API --> DB[("SQLite / Turso\npreferences · sessions · auth")]
 
-    API -.->|optional| LASTFM[Last.fm\nartist images + obscurity score]
+    PIPELINE -.->|optional| LASTFM[Last.fm\nsimilar artists · listener counts]
+    API -.->|optional| LASTFM
     PIPELINE -.->|optional tracing| LANGSMITH[LangSmith]
     API -.->|optional async eval| JUDGE[Scaleway\nLLM-as-Judge]
 ```
@@ -410,6 +411,9 @@ Selected alongside preferences: SQLite (`DATABASE_PATH`, default
 `bandsearch.db`), memory, direct Turso or the sync replica. Tables:
 `chat_sessions` (`title`; `renamed_at`, set when the user named the chat, so
 the list never replaces that name with the first question), `chat_messages`.
+Each answer stores its batch (recommendations, mode, obscurity target, event
+id) in `chat_messages.batch_json` (migration `007`), so a reopened chat shows
+its cards again (`sessions/chatTurn.ts`).
 
 ### Auth store
 
@@ -467,6 +471,14 @@ flowchart TD
   shows the same inline error, while a stopped search settles without one. The
   mount only re-renders. `bootstrapDesktopApp.ts` reuses an unanswered question
   on retry instead of appending it again (#304).
+- **Past chats (#373):** at launch the app reopens the latest chat with its
+  messages and recommendation cards (`restoreLastChat` in
+  `bootstrapDesktopApp.ts`). The Chats screen (`createChatsShell.ts`,
+  `ui/ChatsView.ts`) lists `GET /sessions`, opens a chat as it was, and deletes
+  one with an 8-second undo (`chatDeletions.ts`) before it calls
+  `DELETE /sessions/:id`. `pendingSearchStore.ts` keeps one waited-for search
+  job per chat on the device, so a search stays with its chat while the user
+  looks at another and is picked up again when that chat opens.
 - **Saved-band actions:** `savedBandActions.ts` owns identity matching, creation,
   rating, Category/Note updates, removal, and client collection updates. Cards
   carry a typed target with artist name, optional MusicBrainz ID, and suggested
