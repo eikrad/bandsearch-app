@@ -24,7 +24,7 @@ time.
 |------|----------------|
 | [development.md](development.md) | Local development: prerequisites, desktop app and Tauri commands, calling the API, checks, translations |
 | [deployment.md](deployment.md) | Running the API: configuration, storage backends, auth modes, closed-beta admin CLI, Render, privacy duties |
-| [architecture/ARCHITECTURE.md](architecture/ARCHITECTURE.md) | How the system works: components, routes, conversation turns, search jobs, research graph, eval layer, storage, auth |
+| [architecture/ARCHITECTURE.md](architecture/ARCHITECTURE.md) | How the system works: components, routes, conversation turns, search jobs, research graph, eval layer, storage, auth, desktop client |
 | [evaluation.md](evaluation.md) | Offline evaluation: golden runs, replay, constraints, run history, dashboard, judge calibration, turn routing |
 | [releasing.md](releasing.md) | Release process: release-please, Conventional Commits, merge rules, installer builds, signing, in-app updates |
 | [ROADMAP.md](ROADMAP.md) | Work queue and the phase-by-phase record of what is done and open |
