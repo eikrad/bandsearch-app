@@ -2,7 +2,7 @@
   "chat": {
     "newChat": "Neuer Chat",
     "continueChat": "Diesen Chat fortsetzen",
-    "referenceBands": "Chat-Referenzen: {bands}",
+    "referenceBands": "Chat-Referenzen: {{bands}}",
     "chooseBands": "Wähle gespeicherte Bands",
     "startClean": "Neu beginnen",
     "chats": "Chats"
