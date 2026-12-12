@@ -10,5 +10,5 @@
     "types": ["node"],
     "noEmit": true
   },
-  "include": ["eslint.config.ts", "playwright.config.ts", "tests/e2e/**/*.ts"]
+  "include": ["playwright.config.ts", "tests/e2e/**/*.ts"]
 }
