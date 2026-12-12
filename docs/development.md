@@ -136,8 +136,9 @@ TypeScript is linted with [oxlint](https://oxc.rs/docs/guide/usage/linter)
 (`.oxlintrc.json`), not ESLint: `typescript-eslint` caps its `typescript` peer
 range below 7, so it would block the TypeScript 7 compiler. The config keeps the
 rules of the former `typescript-eslint` recommended set, and
-`eslint-disable-next-line` comments still work. oxlint prints nothing when it
-finds nothing; check `$?` rather than the output.
+`eslint-disable-next-line` comments still work. Lint scripts pass directories
+or `.`, not `*.ts`: `cmd.exe` does not expand globs, and oxlint does not expand
+quoted ones.
 
 ## Translations (English, German, Danish)
 
