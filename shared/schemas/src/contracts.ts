@@ -143,6 +143,7 @@ export type ValidatedRecommendationHttpBody =
       readonly mode: RecommendationMode;
       readonly messages: ChatMessage[];
       readonly selectedArtistIds: string[];
+      readonly resumeMode?: RecommendationMode;
       readonly referenceArtistIds?: string[];
       readonly priorityContext: string;
       readonly truncated: string[];
@@ -301,6 +302,7 @@ export function validateRecommendationHttpBody(body: unknown): ValidatedRecommen
     mode,
     messages,
     selectedArtistIds,
+    ...(selectedArtistIds.length && (b.resumeMode === "fresh" || b.resumeMode === "preference-aware") ? { resumeMode: b.resumeMode } : {}),
     ...(references && { referenceArtistIds: references }),
     priorityContext,
     truncated,

@@ -12,13 +12,20 @@ export type ChatQuestion = {
 /** Absent on legacy chats. An empty subset still restricts the search. */
 export function chatReferences(row: Record<string, unknown> | null, library?: { id: string }[]) {
   if (typeof row?.reference_ids !== "string") return {};
-  const ids = new Set<string>(JSON.parse(row.reference_ids));
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(row.reference_ids);
+  } catch {
+    return { referenceArtistIds: [] };
+  }
+  const ids = new Set<string>(Array.isArray(parsed) ? parsed.filter(id => typeof id === "string") : []);
   return { referenceArtistIds: library ? library.filter(band => ids.has(band.id)).map(band => band.id) : [...ids] };
 }
 
 export type StoredBatch = {
   recommendations: Recommendation[];
   mode: string;
+  resumeMode?: string;
   obscurityTarget?: string | null;
   eventId?: string;
   meta?: Record<string, unknown>;

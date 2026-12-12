@@ -144,7 +144,7 @@ export function registerRecommendationRoutes(app: Express, deps: RecommendationR
       if (question) {
         const saved = await deps.sessions.writeTurn(question, {
           content: response.assistantReply,
-          batch: { recommendations: response.recommendations, mode: validation.mode, obscurityTarget: validation.obscurityTarget, eventId: response.meta.eventId, meta: response.meta },
+          batch: { recommendations: response.recommendations, mode: validation.mode, resumeMode: validation.resumeMode, obscurityTarget: validation.obscurityTarget, eventId: response.meta.eventId, meta: response.meta },
         });
         if (!saved) throw Object.assign(new Error("chat unavailable"), { code: "chat_unavailable" });
         if (saved !== true) return saved;

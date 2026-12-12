@@ -520,7 +520,13 @@ for (const backend of ["memory", "sqlite", "turso", "turso-sync"] as const) {
         assert.equal(await statusOf("GET", "/sessions/references", other), 404);
         await ask("first", { referenceArtistIds: [low] });
         assert.equal(contexts.length, 1, "retry replays the stored answer");
-        assert.match((await ask("override", { selectedArtistIds: [low], referenceArtistIds: [low] }))!, /^Low /);
+        assert.match((await ask("override", { selectedArtistIds: [low], referenceArtistIds: [low], resumeMode: "fresh" }))!, /^Low /);
+        const override = await request("GET", "/sessions/references", undefined, token);
+        assertArray(override.messages);
+        const answer = override.messages.at(-1);
+        assertRecord(answer);
+        assert.equal(answer.mode, "preference-aware");
+        assert.equal(answer.resumeMode, "fresh");
         assert.match((await ask("default"))!, /^Fen /);
         if (storage.userDataStore) {
           const { chatSessions } = await request("GET", "/account/export", undefined, token);
@@ -528,6 +534,17 @@ for (const backend of ["memory", "sqlite", "turso", "turso-sync"] as const) {
           assertRecord(chatSessions[0]);
           assert.deepEqual(chatSessions[0].referenceArtistIds, [fen]);
         }
+        await Promise.all([
+          ask("first-fen", { chatId: "race", referenceArtistIds: [fen] }),
+          ask("first-low", { chatId: "race", referenceArtistIds: [low] }),
+        ]);
+        const race = await request("GET", "/sessions/race", undefined, token);
+        assertRecord(race.session);
+        assertArray(race.session.referenceArtistIds);
+        const winner = race.session.referenceArtistIds[0];
+        assert.ok(winner === fen || winner === low);
+        const expectedContext = winner === fen ? /^Fen / : /^Low /;
+        for (const context of contexts.slice(-2)) assert.match(context, expectedContext);
         await request("DELETE", "/preferences/" + fen, undefined, token);
         await save("Fen");
         assert.equal(await ask("after-delete"), "");
