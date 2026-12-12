@@ -1054,7 +1054,7 @@ export function ChatAppView({ viewProps, handlers }: { viewProps: ChatViewProps;
                   )
                 : null,
               !viewProps.messages && viewProps.cards.length === 0
-                ? searchInFlight
+                ? searchInFlight || viewProps.referenceNames?.length
                   ? null
                   : React.createElement(EmptyState, {
                       modeValue: viewProps.modeValue,
@@ -1090,7 +1090,7 @@ export function ChatAppView({ viewProps, handlers }: { viewProps: ChatViewProps;
             viewProps.messages
               ? null
               : viewProps.cards.length === 0
-              ? searchInFlight
+              ? searchInFlight || viewProps.referenceNames?.length
                 ? null
                 : React.createElement(EmptyState, {
                     modeValue: viewProps.modeValue,
@@ -1123,6 +1123,15 @@ export function ChatAppView({ viewProps, handlers }: { viewProps: ChatViewProps;
           backgroundColor: theme.pageBg,
         },
       },
+      !!viewProps.referenceNames?.length && React.createElement(
+        "p", { className: "chat-reference-names" },
+        t("chat.referenceBands", { bands: viewProps.referenceNames.join(", ") }),
+      ),
+      !viewProps.messages?.length && !searchInFlight && handlers.onNavigateSaved && React.createElement(
+        "div", { className: "chat-reference-actions" },
+        React.createElement("button", { type: "button", className: "action-btn chat-session-action", onClick: handlers.onNavigateSaved }, t("chat.chooseBands")),
+        !!viewProps.referenceNames?.length && React.createElement("button", { type: "button", className: "action-btn chat-session-action", onClick: handlers.onNewChat }, t("chat.startClean")),
+      ),
       React.createElement(SearchInProgress, { visible: searchInFlight, label: viewProps.progressLabel, awaitingApi: viewProps.awaitingApi, theme, onStop: handlers.onStop }),
       React.createElement(FeedbackReactionBar, {
         visible: viewProps.showFeedbackBar === true,

@@ -79,6 +79,7 @@ function SavedArtistItem({ artist, handlers }: { artist: SavedArtistItemProps; h
         {
           type: "button",
           className: "tick-btn",
+          "aria-pressed": artist.isSelected,
           style: itemStyles.tickBtn,
           onClick: () => handlers.onToggleSelection?.(artist.id),
           title: t("savedArtists.useAsStyleRef"),
@@ -247,7 +248,7 @@ function SelectionBar({ selectedCount, handlers }: { selectedCount: number; hand
 
   return React.createElement(
     "div",
-    { style: styles.bar },
+    { className: "saved-selection-bar", style: styles.bar },
     React.createElement("span", { style: styles.label }, t("savedArtists.selected", { count: selectedCount })),
     React.createElement(
       "button",
@@ -432,7 +433,7 @@ export function SavedArtistsView({ viewProps, handlers }: { viewProps: SavedArti
 
   return React.createElement(
     "main",
-    { style: styles.page },
+    { className: selectedCount ? "saved-with-selection" : undefined, style: styles.page },
     React.createElement(
       "header",
       { style: styles.header },

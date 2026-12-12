@@ -770,5 +770,17 @@
   "chats.status.renameFailed": {
     "status": "draft",
     "source": "0653957aa6a8"
+  },
+  "chat.chooseBands": {
+    "status": "draft",
+    "source": "b57c5a1e2c05"
+  },
+  "chat.startClean": {
+    "status": "draft",
+    "source": "e089714c8fe1"
+  },
+  "chat.referenceBands": {
+    "status": "draft",
+    "source": "b7e6fb334e9f"
   }
 }

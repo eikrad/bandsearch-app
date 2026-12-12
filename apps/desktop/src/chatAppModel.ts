@@ -48,6 +48,8 @@ export type ChatAppCollaborator = {
   sendFeedback?(eventId: string, submission: RecommendationFeedbackSubmission): Promise<unknown>;
   getState(): {
     messages?: ChatStateMessage[];
+    mode?: string;
+    referenceArtistIds?: string[];
     currentSessionId?: string | null;
     showRestoreBar?: boolean;
     restoredFeedback?: { eventId: string; context: Omit<RecommendationFeedbackSubmission, "feedbackType"> } | null;
@@ -55,6 +57,8 @@ export type ChatAppCollaborator = {
     pending?: { progress: AnswerProgress | null; reply: string } | null;
   };
   subscribe?(listener: () => void): () => void;
+  questionMode?(query: string): string;
+  setMode?(mode: string): void;
   newChat?(): void;
   /** Shows a past chat (#373). */
   openChat?(chatId: string): Promise<OpenChatResult>;
@@ -117,7 +121,7 @@ export function createChatAppModel({ app }: { app: ChatAppCollaborator }) {
   let searchFailed = false;
 
   async function runSubmitQuery(query: string) {
-    const askedMode = mode;
+    const askedMode = app.questionMode?.(query) ?? app.getState().mode ?? mode;
     const askedTarget = obscurityTarget;
     return runSearch(query, askedMode, askedTarget, () => app.requestRecommendations(query, askedMode, askedTarget));
   }
@@ -176,6 +180,7 @@ export function createChatAppModel({ app }: { app: ChatAppCollaborator }) {
     continueChat() { app.continueChat?.(); },
     newChat() {
       leaveChat();
+      mode = "fresh";
       app.newChat?.();
     },
     /**
@@ -193,9 +198,14 @@ export function createChatAppModel({ app }: { app: ChatAppCollaborator }) {
     },
     setMode(next: string) {
       mode = next === "preference-aware" ? "preference-aware" : "fresh";
+      app.setMode?.(mode);
+    },
+    referenceNames() {
+      const { savedBands, referenceArtistIds } = app.getState();
+      return savedBands?.filter(b => referenceArtistIds?.includes(b.id)).map(b => b.name) ?? [];
     },
     getMode() {
-      return mode;
+      return app.getState().mode ?? mode;
     },
     setObscurityTarget(next: string | undefined) {
       obscurityTarget = next;

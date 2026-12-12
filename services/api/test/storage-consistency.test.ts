@@ -1,3 +1,4 @@
+import { resolveRecommendationFacadeInput } from "../src/recommendations.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
@@ -474,3 +475,70 @@ test("admin storage under turso-sync talks to the cloud database, not a replica"
 test("admin storage refuses a memory store, which has nothing to administer", () => {
   assert.throws(() => openAdminStorage({ preferenceStore: "memory" }), /durable database/);
 });
+
+for (const backend of ["memory", "sqlite", "turso", "turso-sync"] as const) {
+  test(`${backend} keeps only owned chat references and restores the subset after an override`, async (context) => withStorageDirectory(context.name, __filename, async (directory) => {
+    const storage = await openBackend(backend, directory);
+    const contexts: string[] = [];
+    const app = createApp({ storage, runtimeConfig: { jwtSecret }, recommendationPipeline: {
+      async recommend(req) {
+        const input = await resolveRecommendationFacadeInput(req, storage.preferenceRepository);
+        contexts.push(input.preferenceContext);
+        return { recommendations: [], assistantReply: "done", meta: { turn: "answer" } };
+      },
+    } });
+    try {
+      await withApp(app, async (request, statusOf) => {
+        async function register(email: string) {
+          return String((await request("POST", "/auth/register", { email, password: "pw", displayName: "Listener" })).token);
+        }
+        const token = await register("listener@example.com");
+        const other = await register("other@example.com");
+        async function save(name: string, owner = token) {
+          const { savedBand } = await request("POST", "/preferences", { name, musicbrainzArtistId: "mb-" + name, rating: 4, categories: [], note: "" }, owner);
+          assertRecord(savedBand);
+          return String(savedBand.id);
+        }
+        const fen = await save("Fen");
+        const low = await save("Low");
+        const foreign = await save("Foreign", other);
+        async function ask(turnId: string, extra: Record<string, unknown> = {}) {
+          const { jobId } = await request("POST", "/recommendations/jobs", {
+            chatId: "references", query: turnId, turnId, mode: "preference-aware", ...extra,
+          }, token);
+          let job = await request("GET", "/recommendations/jobs/" + jobId, undefined, token);
+          for (let attempts = 0; job.status === "running" && attempts < 100; attempts++) {
+            job = await request("GET", "/recommendations/jobs/" + jobId, undefined, token);
+          }
+          assert.equal(job.status, "done", JSON.stringify(job));
+          return contexts.at(-1);
+        }
+        assert.match((await ask("first", { referenceArtistIds: [fen, foreign, fen] }))!, /^Fen /);
+        const { session } = await request("GET", "/sessions/references", undefined, token);
+        assertRecord(session);
+        assert.deepEqual(session.referenceArtistIds, [fen]);
+        assert.equal(await statusOf("GET", "/sessions/references", other), 404);
+        await ask("first", { referenceArtistIds: [low] });
+        assert.equal(contexts.length, 1, "retry replays the stored answer");
+        assert.match((await ask("override", { selectedArtistIds: [low], referenceArtistIds: [low] }))!, /^Low /);
+        assert.match((await ask("default"))!, /^Fen /);
+        if (storage.userDataStore) {
+          const { chatSessions } = await request("GET", "/account/export", undefined, token);
+          assertArray(chatSessions);
+          assertRecord(chatSessions[0]);
+          assert.deepEqual(chatSessions[0].referenceArtistIds, [fen]);
+        }
+        await request("DELETE", "/preferences/" + fen, undefined, token);
+        await save("Fen");
+        assert.equal(await ask("after-delete"), "");
+        assert.equal(await ask("unowned", { chatId: "foreign-only", referenceArtistIds: [foreign] }), "");
+        assert.equal(await ask("clean", { chatId: "clean", mode: "fresh" }), "");
+        const reopened = await request("GET", "/sessions/references", undefined, token);
+        assertRecord(reopened.session);
+        assert.deepEqual(reopened.session.referenceArtistIds, []);
+      });
+    } finally {
+      await storage.close();
+    }
+  }));
+}

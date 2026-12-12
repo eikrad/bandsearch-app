@@ -1,4 +1,4 @@
-import { storedMessage } from "../sessions/chatTurn.js";
+import { chatReferences, storedMessage } from "../sessions/chatTurn.js";
 import type { SavedBand } from "../preferences/preferenceRepository.js";
 import { rowToSavedBand } from "../preferences/savedBandRow.js";
 import type { RecommendationFeedbackRow } from "../feedback/recommendationFeedback.js";
@@ -72,6 +72,7 @@ export type ExportedChatSession = {
   title: string;
   /** When the user named the chat themselves (#374); null for the automatic name. */
   renamedAt: string | null;
+  referenceArtistIds?: string[];
   createdAt: string;
   updatedAt: string;
   messages: ReturnType<typeof storedMessage>[];
@@ -185,6 +186,7 @@ export function createSqliteUserDataStore({ db }: { db: import("better-sqlite3")
         bundle.chatSessions = sessions.map((s) => ({
           id: String(s.id),
           title: String(s.title),
+          ...chatReferences(s, bundle.savedBands),
           renamedAt: typeof s.renamed_at === "string" ? s.renamed_at : null,
           createdAt: String(s.created_at),
           updatedAt: String(s.updated_at),

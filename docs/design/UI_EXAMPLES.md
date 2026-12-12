@@ -82,7 +82,7 @@ Example content structure:
 A listener asked for slowcore on their phone and later saved Bedhead. On
 desktop, their latest chat opens with the question, reply and Bedhead card
 showing its current saved state. “Continue this chat” keeps the thread on
-screen. “New chat” clears it and leaves the previous conversation on the server.
+screen. “New chat” clears it and leaves the previous conversation on the server. In the empty composer, “Choose saved bands” opens the existing Saved Artists picker. Confirming Fen returns to a preference-aware composer showing Fen and “Start clean”.
 
 ### Going back to an earlier chat
 
@@ -148,6 +148,9 @@ does not change the name.
 - Body: `We use those to generate niche recommendations with clear connection notes.`
 
 ### Preference-aware empty state
+
+Choosing references replaces this hint with their names in the composer.
+
 - Headline: `No saved preferences yet`
 - Body: `Save or rate a few artists to improve preference-aware recommendations.`
 

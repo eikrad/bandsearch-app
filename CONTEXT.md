@@ -40,6 +40,8 @@ AI-powered music recommendations for niche and lesser-known artists. Combines co
 
 - **Research budget** — a wall-clock time limit (`RESEARCH_TIMEOUT_MS`) for the complete research graph, including final ranking and retries. Research ends early to reserve up to 20 seconds (at most one third of the configured budget) for ranking; at 12 s, 5% of rankings were cut off (#369). At that cutoff, in-flight research is cancelled, completed verification results are kept, and remaining research stages are skipped. Ranking, its evidence retry included, must finish within both its 20-second cap and the total deadline; if it cannot, or the ranker fails, the request fails (`502 recommendation_unavailable`) instead of returning unranked research.
 
+- **Chat style references** — saved-band IDs chosen before the first question. In preference-aware mode, a chat with references uses only the surviving saved bands in that subset. Confirming a new selection in Saved overrides the subset for one question. Fresh mode starts without the saved profile.
+
 - **Preference context** — a formatted string built from the user's saved bands (ratings, categories, notes) and injected into the LLM prompts for `preference-aware` mode recommendations.
 
 - **Saved band** — an artist the user has kept in their preference memory. Saving is itself a signal of interest; it does not require the user to judge the artist. A saved band may carry a rating, categories and a note, all optional.

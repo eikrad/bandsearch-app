@@ -143,6 +143,7 @@ export type ValidatedRecommendationHttpBody =
       readonly mode: RecommendationMode;
       readonly messages: ChatMessage[];
       readonly selectedArtistIds: string[];
+      readonly referenceArtistIds?: string[];
       readonly priorityContext: string;
       readonly truncated: string[];
       readonly obscurityTarget: ObscurityTarget | undefined;
@@ -281,6 +282,11 @@ export function validateRecommendationHttpBody(body: unknown): ValidatedRecommen
     selectedArtistIds = raw as string[];
   }
 
+  const references = b.referenceArtistIds;
+  if (references !== undefined && !isStringArray(references)) {
+    return { ok: false, error: "referenceArtistIds must be an array of saved band ids" };
+  }
+
   const rawPriority = typeof b.priorityContext === "string" ? b.priorityContext.trim() : "";
   const truncated: string[] = [];
   let priorityContext = rawPriority;
@@ -295,6 +301,7 @@ export function validateRecommendationHttpBody(body: unknown): ValidatedRecommen
     mode,
     messages,
     selectedArtistIds,
+    ...(references && { referenceArtistIds: references }),
     priorityContext,
     truncated,
     obscurityTarget: validateObscurityTarget(b.obscurityTarget),

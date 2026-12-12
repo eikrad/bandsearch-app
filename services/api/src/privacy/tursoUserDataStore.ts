@@ -1,4 +1,4 @@
-import { storedMessage } from "../sessions/chatTurn.js";
+import { chatReferences, storedMessage } from "../sessions/chatTurn.js";
 import type { TursoClient, TursoStatement } from "../turso/tursoClient.js";
 import type { UserDataStore, ExportedChatSession } from "./userDataStore.js";
 import {
@@ -70,6 +70,7 @@ export function createTursoUserDataStore({ client }: { client: TursoClient }): U
       bundle.chatSessions = sessions.rows.map<ExportedChatSession>((s) => ({
         id: String(s.id),
         title: String(s.title),
+        ...chatReferences(s, bundle.savedBands),
         renamedAt: typeof s.renamed_at === "string" ? s.renamed_at : null,
         createdAt: String(s.created_at),
         updatedAt: String(s.updated_at),

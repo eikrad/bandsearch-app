@@ -503,6 +503,7 @@ Gate: #144 before the beta ships.
       `renamed_at` from migration 008 so a chosen name is never replaced; no
       change to `updatedAt`). App: “Rename” on each row of the Chats screen,
       inline form with Save/Cancel, failure and offline keep the typed name.
+- [x] ✓ Done — #375: start clean or choose saved bands for a chat. The first question stores the choice, and reopening restores it.
 - [ ] #388 — Android CI, release signing and beta verification.
 - [x] ✓ Done — decide the [Android v1 test strategy](superpowers/plans/2026-08-30-android.md#android-v1-test-strategy) for #314.
 

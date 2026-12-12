@@ -57,6 +57,7 @@ export type ArtistGroup = {
 };
 
 export type ChatSession = {
+  referenceArtistIds?: string[];
   id: string;
   title: string;
   createdAt?: string;

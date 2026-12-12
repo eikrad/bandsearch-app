@@ -327,6 +327,14 @@ another device. Retry to ask again.” with Retry, which asks again in that chat
 Stop ends a search without an error, as before. Deleting a chat stops its
 search.
 
+The empty composer offers “Choose saved bands” at desktop and mobile widths.
+It opens Saved Artists. Confirming the selection returns to the composer,
+shows the chosen names and sets preference-aware mode. “Start clean” clears
+the choice and returns to Fresh. Asking directly starts clean by default.
+Only the first question creates the chat. The reference subset stays with
+that chat after it is reopened. The composer lists its surviving reference names. Confirming a selection from Saved later
+applies it to one question. Checking a band alone has no effect on a search.
+
 ### Past chats (Chats screen)
 
 Decided on #373 (owner, #352, 2026-11-24); renaming on #374 (owner, 2026-12-08,
@@ -537,8 +545,7 @@ Settings → Chat → Saved Artists — is part of this requirement, not a follo
 ### Mobile navigation (locked)
 
 > **Not yet built** — tracked in #156 (frame, non-chat screens), #154 (Chat
-> screen), #391 (portrait) and #394 (WebView floor). No view renders a tab bar
-> or bottom action bar today, and only the Chats screen has its back arrow
+> screen), #391 (portrait) and #394 (WebView floor). The Saved selection bar is fixed at the bottom (#375). No view renders a tab bar yet, and only the Chats screen has its back arrow
 > (#373); the header still has the two small "Settings" / "Saved" buttons.
 > This section is the target.
 

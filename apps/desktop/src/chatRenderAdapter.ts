@@ -21,7 +21,7 @@ export type ChatScreenModel = Pick<
   | "cancelSearch"
   | "resumeSearch"
   | "submitFeedback"
-> & Partial<Pick<ChatAppModel, "showRestoreBar" | "newChat" | "openChat" | "continueChat">>;
+> & Partial<Pick<ChatAppModel, "referenceNames" | "showRestoreBar" | "newChat" | "openChat" | "continueChat">>;
 
 const MODE_OPTIONS = [
   { value: "fresh", label: "Fresh search" },
@@ -103,6 +103,7 @@ function buildViewProps(chat: ChatScreenModel, viewport: "mobile" | "desktop") {
     headerTitle: "Bandsearch",
     headerSubtitle: "Niche music recommendations",
     viewport,
+    ...(chat.referenceNames && { referenceNames: chat.referenceNames() }),
     modeValue: chat.getMode(),
     modeOptions: MODE_OPTIONS,
     isLoading: loading,

@@ -127,6 +127,7 @@ export type RecommendationRequest = {
   /** Earlier messages of the conversation, oldest first; the newest that the API accepts are sent. */
   messages?: Array<{ role: string; content: string }>;
   selectedArtistIds?: string[];
+  referenceArtistIds?: string[];
   obscurityTarget?: string;
   /** The conversation this message continues, so the API can answer from what it already found. */
   conversationId?: string;
@@ -140,6 +141,7 @@ function recommendationBody({
   mode = "fresh",
   priorityContext,
   messages = [],
+  referenceArtistIds,
   selectedArtistIds = [],
   obscurityTarget,
   conversationId, chatId, turnId,
@@ -151,6 +153,7 @@ function recommendationBody({
       .slice(-MESSAGES_MAX_COUNT)
       .map((m) => ({ ...m, content: m.content.slice(0, MESSAGE_CONTENT_MAX_LEN) }));
   }
+  if (referenceArtistIds) body.referenceArtistIds = referenceArtistIds;
   if (selectedArtistIds.length > 0) body.selectedArtistIds = selectedArtistIds;
   if (obscurityTarget) body.obscurityTarget = obscurityTarget;
   if (chatId) body.chatId = chatId;
