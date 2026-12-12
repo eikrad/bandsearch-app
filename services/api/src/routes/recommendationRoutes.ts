@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Express, Request, RequestHandler, Response } from "express";
 
+import { chatReferences, type ChatQuestion } from "../sessions/chatTurn.js";
 import type { SearchJobState } from "../../../../shared/schemas/src/contracts.js";
 import { validateRecommendationRequest } from "../recommendations.js";
 import { BraveSearchError } from "../integrations/braveSearch.js";
@@ -13,6 +14,7 @@ import { SearchJobCapacityError, type SearchJobFailure, type SearchJobs, type Se
 import type { BandsearchRouteContext } from "./registerBandsearchRoutes.js";
 
 export type RecommendationRouteDeps = {
+  bands: BandsearchRouteContext["resolvedBandRepository"];
   sessions: BandsearchRouteContext["resolvedChatSessionRepository"];
   appVersion: string;
   /** Counts searches started; following or polling one does not. */
@@ -91,21 +93,32 @@ export function registerRecommendationRoutes(app: Express, deps: RecommendationR
       sendError(res, 400, "validation_error", "invalid chat or turn id");
       return null;
     }
-    const question = typeof chatId === "string" ? { chatId, turnId: String(turnId), query: validation.query, userId: req.userId } : null;
+    const references = validation.referenceArtistIds;
+    const question: ChatQuestion | null = typeof chatId === "string" ? { chatId, turnId: String(turnId), query: validation.query, userId: req.userId } : null;
     const sessionId = question?.chatId ?? (typeof req.body?.sessionId === "string" ? req.body.sessionId : null);
     const userId = req.userId;
     const work: SearchJobWork = async ({ emit, signal }) => {
       if (!pipeline) throw new Error("recommendation pipeline is not configured");
+      let referenceArtistIds: string[] | undefined;
       if (question) {
+        const session = references === undefined ? null : await deps.sessions.getSession(question.chatId, userId);
+        if (!session && references) {
+          const requested = new Set(references);
+          question.referenceArtistIds = requested.size
+            ? (await deps.bands.listSavedBands(userId)).filter(band => requested.has(band.id)).map(band => band.id)
+            : [];
+        }
         const existing = await deps.sessions.writeTurn(question);
         if (!existing) throw Object.assign(new Error("chat unavailable"), { code: "chat_unavailable" });
         if (existing !== true) return existing;
+        // A concurrent first turn may have won the insert.
+        referenceArtistIds = chatReferences(session ?? await deps.sessions.getSession(question.chatId, userId)).referenceArtistIds;
       }
       signal.throwIfAborted();
       const pipelineResult = await pipeline.recommend({
         query: validation.query,
         mode: validation.mode,
-        selectedArtistIds: validation.selectedArtistIds,
+        selectedArtistIds: validation.selectedArtistIds.length ? validation.selectedArtistIds : referenceArtistIds,
         priorityContext: validation.priorityContext,
         messages: validation.messages,
         userId,

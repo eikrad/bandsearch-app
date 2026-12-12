@@ -26,7 +26,7 @@ export type ChatSessionRepository = {
   addMessage(id: string, message: { role: string; content: string }): Promise<Record<string, unknown>>;
 };
 
-type Session = { id: string; userId: string; title: string; createdAt: string; updatedAt: string; renamedAt?: string };
+type Session = { id: string; userId: string; title: string; createdAt: string; updatedAt: string; renamedAt?: string; reference_ids?: string };
 type Message = { batch_json?: string; id: string; sessionId: string; role: string; content: string; createdAt: string };
 
 function withoutUserId({ userId: _uid, ...rest }: Session) {
@@ -44,7 +44,10 @@ export function createInMemoryChatSessionRepository() {
       const now = new Date().toISOString();
       let session = sessions.find((s) => s.id === chatId);
       if (!session && !answer) {
-        session = { id: chatId, userId, title: titleFromQuestion(query), createdAt: now, updatedAt: now };
+        session = {
+          id: chatId, userId, title: titleFromQuestion(query), createdAt: now, updatedAt: now,
+          ...(question.referenceArtistIds && { reference_ids: JSON.stringify(question.referenceArtistIds) }),
+        };
         sessions.push(session);
       }
       if (!session || session.userId !== userId) return false;
@@ -166,6 +169,7 @@ export function createSqliteChatSessionRepository({ db }: { db: Database }) {
   });
   upgrade("chat_messages", "batch_json", "TEXT", "007_chat_cards.sql");
   upgrade("chat_sessions", "renamed_at", "TEXT", "008_chat_renamed_at.sql");
+  upgrade("chat_sessions", "reference_ids", "TEXT", "009_chat_references.sql");
   const writeTurn = db.transaction((question: ChatQuestion, answer?: { content: string; batch: StoredBatch }) => {
     const statements = turnStatements(question, answer);
     const check = statements.pop()!;

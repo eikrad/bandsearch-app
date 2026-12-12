@@ -1,4 +1,4 @@
-import { formatRatingForPrompt, type AnswerProgress, type RecommendationFeedbackSubmission } from "../../../shared/schemas/src/contracts.js";
+import { type AnswerProgress, type RecommendationFeedbackSubmission } from "../../../shared/schemas/src/contracts.js";
 import type { OpenChatResult, RecommendationResponse, SavedBand } from "./domain.js";
 import { getChatSessionId } from "./chatSessionStore.js";
 import type { ChatMessage, FollowedSearch } from "./chatClient.js";
@@ -19,6 +19,8 @@ type DesktopAppState = {
   showRestoreBar: boolean;
   restoredFeedback: { eventId: string; context: Omit<RecommendationFeedbackSubmission, "feedbackType"> } | null;
   savedBands: SavedBand[];
+  mode: string;
+  referenceArtistIds?: string[];
   selectedArtistIds: string[];
   currentSessionId: string | null;
   /** The answer being made; null when there is none. */
@@ -27,14 +29,6 @@ type DesktopAppState = {
 
 /** What is known of an answer before it is complete. */
 export type PendingAnswer = { progress: AnswerProgress | null; reply: string };
-
-function buildPriorityContext(savedBands: SavedBand[], selectedArtistIds: string[]): string {
-  if (!selectedArtistIds.length) return "";
-  const selected = savedBands.filter((b) => selectedArtistIds.includes(b.id));
-  if (!selected.length) return "";
-  const names = selected.map((b) => `${b.name} (${formatRatingForPrompt(b.rating)})`).join(", ");
-  return `Priority style references: ${names}`;
-}
 
 function newConversationId(): string {
   // randomUUID exists only in secure contexts; this id needs to be unlikely to repeat, not secret.
@@ -71,7 +65,7 @@ export function bootstrapDesktopApp({
     ...createInitialChatState(),
     showRestoreBar: false, restoredFeedback: null,
     savedBands: [],
-    selectedArtistIds: [],
+    mode: "fresh", selectedArtistIds: [],
     currentSessionId: null,
     pending: null,
   };
@@ -84,6 +78,11 @@ export function bootstrapDesktopApp({
   let pendingSelectedArtistIds: string[] = [];
   let currentSearch: CurrentSearch | null = null;
   let revision = 0;
+  let turnOverride: string[] = [];
+  // Keep the draft with outgoing questions until a job confirms the chat exists.
+  // A failed POST can leave a local chat id without a corresponding server row.
+  let initialReferences: string[] | undefined;
+  let accountRevision = 0;
   let unansweredTurn: string | null = null;
 
   // Deleting a chat (#373): it is out of view at once and deleted on the
@@ -108,9 +107,11 @@ export function bootstrapDesktopApp({
     // Detach the follower. Only the explicit Stop action cancels a server job.
     if (old?.jobId) old.controller.abort();
     unansweredTurn = null;
+    turnOverride = [];
+    initialReferences = undefined;
     pendingSelectedArtistIds = [];
     state = { ...state, currentSessionId: null, messages: [], pending: null,
-      showRestoreBar: false, restoredFeedback: null, selectedArtistIds: [] };
+      showRestoreBar: false, restoredFeedback: null, referenceArtistIds: undefined, mode: "fresh", selectedArtistIds: [] };
   }
 
   /** A chat as the server stores it, ready to show; null when the server does not have it. */
@@ -134,12 +135,12 @@ export function bootstrapDesktopApp({
       query, mode: batch.mode === "preference-aware" ? "preference-aware" : "fresh",
       obscurityTarget: batch.obscurityTarget ?? null, bandNames: (batch.recommendations ?? []).map((r) => r.artist),
     } } : null;
-    return { id: existing.session.id, messages, unanswered, restoredFeedback };
+    return { referenceArtistIds: existing.session.referenceArtistIds, id: existing.session.id, messages, unanswered, restoredFeedback };
   }
 
   function showChat(chat: NonNullable<Awaited<ReturnType<typeof loadChat>>>, showBar: boolean) {
     unansweredTurn = chat.unanswered;
-    state = { ...state, currentSessionId: chat.id, messages: chat.messages,
+    state = { ...state, currentSessionId: chat.id, referenceArtistIds: chat.referenceArtistIds, mode: chat.referenceArtistIds ? "preference-aware" : "fresh", messages: chat.messages,
       showRestoreBar: showBar && chat.messages.length > 0, restoredFeedback: chat.restoredFeedback };
     // A kept search whose answer the chat already holds finished while nobody followed it.
     const kept = keptForChat(pendingSearch, chat.id, getChatSessionId());
@@ -184,6 +185,7 @@ export function bootstrapDesktopApp({
       search.follow = chatClient.followSearch(search.jobId, { signal: controller.signal, onEvent: (event) => { if (currentSearch === search) showProgress(event); } });
       const result = await search.follow.result;
       if (currentSearch !== search) throw new DOMException("Chat changed", "AbortError");
+      initialReferences = undefined;
       state = applyAssistantMessage(state, result);
       unansweredTurn = null;
       pendingSearch.remove(search.jobId);
@@ -205,6 +207,11 @@ export function bootstrapDesktopApp({
     }
   }
 
+  function questionMode(query: string) {
+    const retry = unansweredTurn && state.messages.at(-1)?.content === query;
+    return pendingSelectedArtistIds.length || (retry && turnOverride.length) ? "preference-aware" : state.mode;
+  }
+
   const savedBandActions = createSavedBandActions({
     client: chatClient,
     getSavedBands: () => state.savedBands,
@@ -220,7 +227,17 @@ export function bootstrapDesktopApp({
       return () => { listeners.delete(listener); };
     },
     setPendingStyleRef(ids: string[]) {
-      pendingSelectedArtistIds = Array.isArray(ids) ? [...ids] : [];
+      if (!state.currentSessionId) {
+        revision++;
+        initialReferences = [...ids];
+        state = { ...state, referenceArtistIds: initialReferences, mode: ids.length ? "preference-aware" : "fresh" };
+      } else {
+        pendingSelectedArtistIds = [...ids];
+      }
+    },
+    questionMode,
+    setMode(mode: string) {
+      state = { ...state, mode };
     },
     async startSession(title = "Untitled") {
       const result = await chatClient.createSession(title);
@@ -267,6 +284,7 @@ export function bootstrapDesktopApp({
     chatDeletions,
     /** Signed out or another account: nothing of this one may remain, not even a deletion still to be sent. */
     clearAccountState() {
+      accountRevision++;
       newChat();
       pendingSearch.clear();
       chatDeletions.clear();
@@ -279,7 +297,7 @@ export function bootstrapDesktopApp({
      * and a chat being deleted is never reopened.
      */
     async restoreLastChat() {
-      if (state.currentSessionId || currentSearch) return;
+      if (state.currentSessionId || currentSearch || state.referenceArtistIds) return;
       const expected = revision;
       const newest = keptAtLaunch(pendingSearch);
       const kept = newest?.chatId && chatDeletions.isPending(newest.chatId) ? null : newest;
@@ -293,12 +311,7 @@ export function bootstrapDesktopApp({
       state = { ...state, savedBands: bands };
       await resumeSession(sessionId, !kept);
     },
-    async requestRecommendations(query: string, mode = "fresh", obscurityTarget?: string) {
-      const effectiveIds =
-        pendingSelectedArtistIds.length > 0 ? [...pendingSelectedArtistIds] : state.selectedArtistIds;
-      if (pendingSelectedArtistIds.length > 0) pendingSelectedArtistIds = [];
-      let priorityContext = buildPriorityContext(state.savedBands, effectiveIds);
-      if (mode === "preference-aware" && effectiveIds.length > 0) priorityContext = "";
+    async requestRecommendations(query: string, mode = questionMode(query), obscurityTarget?: string) {
       // Retrying a failed question re-runs it: the unanswered message is reused,
       // not shown twice or sent again as history.
       const messages = state.messages || [];
@@ -320,12 +333,15 @@ export function bootstrapDesktopApp({
       revision++;
       const chatId = state.currentSessionId ?? newConversationId();
       const turnId = earlier !== messages && unansweredTurn ? unansweredTurn : newConversationId();
+      if (turnId !== unansweredTurn || pendingSelectedArtistIds.length) turnOverride = pendingSelectedArtistIds;
+      pendingSelectedArtistIds = [];
       unansweredTurn = turnId;
       state = { ...state, currentSessionId: chatId, showRestoreBar: false, restoredFeedback: null,
         messages: [...earlier, { role: "user", content: query }] };
       onSessionResolved?.(chatId);
       return runSearch((signal) => chatClient.startSearch({
-        query, mode, priorityContext, messages: conversationHistory, selectedArtistIds: effectiveIds,
+        query, mode, messages: conversationHistory, selectedArtistIds: turnOverride,
+        referenceArtistIds: initialReferences,
         obscurityTarget, chatId, turnId, signal,
       }), { chatId, turnId, query, mode, ...(obscurityTarget && { obscurityTarget }) });
     },
@@ -384,7 +400,9 @@ export function bootstrapDesktopApp({
       state = { ...state, selectedArtistIds: [] };
     },
     async listSavedBands() {
+      const account = accountRevision;
       const bands = await chatClient.listPreferences();
+      if (account !== accountRevision) return [];
       state = { ...state, savedBands: bands };
       return bands;
     },

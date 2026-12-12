@@ -251,6 +251,7 @@ export function createDesktopReactMount({
       if (!savedArtistsLoaded) {
         savedArtistsLoaded = true;
         await savedArtistsShell.loadSavedArtists?.();
+        if (router && router.getRoute() !== "saved") return {};
       }
       const viewProps = savedArtistsShell.getViewProps();
       shellOnScreen = "saved";

@@ -3,10 +3,18 @@ import { CHAT_TITLE_MAX_LENGTH, normalizeChatTitle } from "../../../../shared/sc
 
 export type ChatQuestion = {
   chatId: string;
+  referenceArtistIds?: string[];
   turnId: string;
   query: string;
   userId?: string;
 };
+
+/** Absent on legacy chats. An empty subset still restricts the search. */
+export function chatReferences(row: Record<string, unknown> | null, library?: { id: string }[]) {
+  if (typeof row?.reference_ids !== "string") return {};
+  const ids = new Set<string>(JSON.parse(row.reference_ids));
+  return { referenceArtistIds: library ? library.filter(band => ids.has(band.id)).map(band => band.id) : [...ids] };
+}
 
 export type StoredBatch = {
   recommendations: Recommendation[];
@@ -39,9 +47,9 @@ export function turnStatements(question: ChatQuestion, answer?: { content: strin
   const id = messageId(question, role);
   return [
     ...(!answer ? [{
-      sql: `INSERT INTO chat_sessions (id, title, user_id, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`,
-      args: [chatId, titleFromQuestion(query), userId, now, now],
+      sql: `INSERT INTO chat_sessions (id, title, user_id, created_at, updated_at, reference_ids)
+            VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`,
+      args: [chatId, titleFromQuestion(query), userId, now, now, question.referenceArtistIds ? JSON.stringify(question.referenceArtistIds) : null],
     }] : []),
     {
       sql: `INSERT INTO chat_messages (id, session_id, role, content, created_at, batch_json)

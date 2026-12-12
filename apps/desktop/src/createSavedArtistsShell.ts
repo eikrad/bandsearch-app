@@ -47,7 +47,7 @@ export function createSavedArtistsShell({
   // Every action reports its outcome here rather than throwing into a click
   // handler, where a failure used to vanish without a word (#313).
   const status = createStatusMessage(statusOptions);
-  let state: {
+  const initialState: {
     savedArtists: SavedBand[];
     groups: ArtistGroup[];
     selectedIds: string[];
@@ -65,20 +65,30 @@ export function createSavedArtistsShell({
     isLoading: false,
   };
 
+  let state = initialState;
+  let generation = 0;
+
   async function reloadAll() {
+    const expected = ++generation;
     state = { ...state, isLoading: true };
     try {
       const [bands, groups] = await Promise.all([app.listSavedBands(), app.listGroups()]);
+      if (expected !== generation) return;
       const appSelectedIds = app.getState().selectedArtistIds;
       state = { ...state, savedArtists: bands, groups, selectedIds: appSelectedIds };
     } catch {
-      status.show({ type: "error", message: t("savedArtists.status.loadFailed") });
+      if (expected === generation) status.show({ type: "error", message: t("savedArtists.status.loadFailed") });
     } finally {
-      state = { ...state, isLoading: false };
+      if (expected === generation) state = { ...state, isLoading: false };
     }
   }
 
   return {
+    reset() {
+      generation++;
+      state = initialState;
+      status.clear();
+    },
     // Projects internal state into the shape the screen renders. The two are
     // deliberately not the same object: `searchQuery` is shell bookkeeping the
     // view has no use for, and the view wants artists pre-marked as selected.
@@ -113,9 +123,6 @@ export function createSavedArtistsShell({
       const appSelectedIds = app.getState().selectedArtistIds;
       state = { ...state, selectedIds: appSelectedIds };
     },
-    // Selection lives on the app, not here: `requestRecommendations` reads
-    // `state.selectedArtistIds` as the fallback for priority context, so a
-    // second copy in the shell would be a second answer to "what is selected".
     async activateStyleRef() {
       const ids = app.getState().selectedArtistIds;
       app.setPendingStyleRef(ids);

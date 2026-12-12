@@ -72,7 +72,7 @@ test("app.toggleArtistSelection removes already-selected artist id", () => {
   assert.deepEqual(app.getState().selectedArtistIds, []);
 });
 
-test("app.requestRecommendations sends priorityContext when artists are selected", async () => {
+test("only confirmed Saved selections affect a question", async () => {
   const requestBodies: unknown[] = [];
   const fetchImpl: typeof fetch = async (input, init) => {
     const url = String(input);
@@ -92,11 +92,69 @@ test("app.requestRecommendations sends priorityContext when artists are selected
 
   await app.requestRecommendations("I like atmospheric black metal", "fresh");
 
-  assert.equal(requestBodies.length, 1);
-  const body = requestBodies[0];
-  assert.ok(body && typeof body === "object" && "priorityContext" in body);
-  if (typeof body.priorityContext !== "string") {
-    assert.fail("priorityContext should be a string");
-  }
-  assert.equal(body.priorityContext.includes("Alcest"), true);
+  assert.deepEqual((requestBodies[0] as Record<string, unknown>).selectedArtistIds, undefined);
+  assert.deepEqual((requestBodies[0] as Record<string, unknown>).priorityContext, undefined);
+  app.setPendingStyleRef(["pref-1"]);
+  await app.requestRecommendations("again");
+  await app.requestRecommendations("another");
+  assert.deepEqual((requestBodies[1] as Record<string, unknown>).selectedArtistIds, ["pref-1"]);
+  assert.deepEqual((requestBodies[2] as Record<string, unknown>).selectedArtistIds, undefined);
+});
+
+test("the first question claims the chat references and reopening restores them with a cold library", async () => {
+  const calls: Record<string, unknown>[] = [];
+  const bands = [{ id: "fen", name: "Fen", rating: 4 }];
+  const app = bootstrapDesktopApp({ fetchImpl: withSearchJobs(async (url, init) => {
+    if (String(url).endsWith("/preferences")) return jsonResponse({ savedBands: bands });
+    if (String(url).endsWith("/sessions/restored")) return jsonResponse({
+      session: { id: "restored", referenceArtistIds: ["fen"] }, messages: [],
+    });
+    calls.push(JSON.parse(String(init?.body)));
+    return jsonResponse({ recommendations: [] });
+  }) });
+  app.setPendingStyleRef(["fen"]);
+  assert.equal(app.getState().currentSessionId, null);
+  await app.restoreLastChat();
+  assert.equal(calls.length, 0);
+  await app.requestRecommendations("a band");
+  assert.deepEqual(calls[0]?.referenceArtistIds, ["fen"]);
+  assert.equal(calls[0]?.mode, "preference-aware");
+  app.setMode("fresh");
+  await app.requestRecommendations("more");
+  assert.equal(calls[1]?.mode, "fresh");
+  assert.equal(calls[1]?.referenceArtistIds, undefined);
+  app.setPendingStyleRef(["other"]);
+  await app.requestRecommendations("one override");
+  assert.equal(calls[2]?.mode, "preference-aware");
+  assert.deepEqual(calls[2]?.selectedArtistIds, ["other"]);
+  await app.requestRecommendations("back to fresh");
+  assert.equal(calls[3]?.mode, "fresh");
+  assert.equal(calls[3]?.selectedArtistIds, undefined);
+
+  app.clearAccountState();
+  assert.deepEqual(app.getState().savedBands, []);
+  assert.equal(app.getState().referenceArtistIds, undefined);
+  assert.equal(await app.openChat("restored"), "opened");
+  assert.deepEqual(app.getState().savedBands, bands);
+  assert.deepEqual(app.getState().referenceArtistIds, ["fen"]);
+  assert.equal(app.getState().mode, "preference-aware");
+  app.newChat();
+  assert.equal(app.getState().mode, "fresh");
+  assert.equal(app.getState().referenceArtistIds, undefined);
+});
+
+test("retry keeps the failed question's one-shot references", async () => {
+  const calls: Record<string, unknown>[] = [];
+  const app = bootstrapDesktopApp({ fetchImpl: withSearchJobs(async (_url, init) => {
+    calls.push(JSON.parse(String(init?.body)));
+    return calls.length === 2 ? jsonResponse({ error: { code: "failed" } }, { status: 502 }) : jsonResponse({ recommendations: [] });
+  }) });
+  await app.requestRecommendations("first");
+  app.setPendingStyleRef(["override"]);
+  await assert.rejects(app.requestRecommendations("second"));
+  await app.requestRecommendations("second");
+  assert.deepEqual(calls[2], calls[1]);
+  await app.requestRecommendations("third");
+  assert.equal(calls[3]?.selectedArtistIds, undefined);
+  assert.equal(calls[3]?.mode, "fresh");
 });

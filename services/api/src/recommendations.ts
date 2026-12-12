@@ -26,13 +26,13 @@ export async function resolveRecommendationFacadeInput(
   const userId = typeof req.userId === "string" ? req.userId : undefined;
   const selectedArtistIds = Array.isArray(req.selectedArtistIds)
     ? req.selectedArtistIds.filter((id): id is string => typeof id === "string")
-    : [];
+    : undefined;
   const priorityContext = typeof req.priorityContext === "string" ? req.priorityContext.trim() : "";
 
   let preferenceContext = priorityContext;
   if (mode === "preference-aware") {
     const repoContext = await buildSavedBandContext(preferenceRepository, {
-      ids: selectedArtistIds.length > 0 ? selectedArtistIds : undefined,
+      ids: selectedArtistIds,
       userId,
     });
     preferenceContext = [preferenceContext, repoContext].filter(Boolean).join("\n");

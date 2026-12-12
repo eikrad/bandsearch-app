@@ -274,6 +274,7 @@ export async function startDesktopBrowserApp({
     // the account that is leaving; none of them may reach the next one.
     app.clearAccountState?.();
     chatsShell.reset();
+    savedArtistsShell.reset();
     void reactApp.handlers?.onNewChat?.();
   };
   const resumeSearch = async () => {

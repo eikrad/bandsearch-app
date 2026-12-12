@@ -54,10 +54,7 @@ test("a rating of 1 is not mistaken for no rating", async () => {
   assert.equal(writes.at(-1)?.rating, 1, "the lowest rating must survive");
 });
 
-test("an unrated style reference does not claim a rating in the prompt", async () => {
-  // buildPriorityContext is the second place a saved band is formatted for the
-  // model. savedBandContext.ts on the API side was fixed for #164; this copy was
-  // missed and interpolated `rating null/5` straight into the prompt.
+test("choosing an unrated band references its saved id without inventing a rating", async () => {
   const sent: Array<Record<string, unknown>> = [];
   const app = bootstrapDesktopApp({
     apiBaseUrl: "http://api.test",
@@ -75,10 +72,10 @@ test("an unrated style reference does not claim a rating in the prompt", async (
   });
 
   await app.saveBand({ name: "Codeine" });
-  app.toggleArtistSelection("b1");
+  app.setPendingStyleRef(["b1"]);
   await app.requestRecommendations("something like that");
 
-  const priorityContext = String(sent[0]?.priorityContext ?? "");
-  assert.doesNotMatch(priorityContext, /rating (null|undefined|0)/, priorityContext);
-  assert.match(priorityContext, /Codeine/);
+  assert.deepEqual(sent[0]?.referenceArtistIds, ["b1"]);
+  assert.equal(sent[0]?.mode, "preference-aware");
+  assert.equal(sent[0]?.priorityContext, undefined);
 });

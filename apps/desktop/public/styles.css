@@ -284,3 +284,22 @@ input {
 @media (max-width: 767px) {
   .bandsearch-chats-view { padding: 20px 16px; }
 }
+
+.chat-reference-names {
+  max-height: 3em; overflow-y: auto; overflow-wrap: anywhere;
+  color: #8896a8; font-size: 13px; margin-bottom: 8px;
+}
+.chat-reference-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.chat-reference-actions button { min-height: 44px; }
+
+@media (max-width: 767px) {
+  .saved-selection-bar {
+    position: fixed;
+    left: 16px;
+    right: 16px;
+    bottom: calc(var(--tab-bar-height, 0px) + env(safe-area-inset-bottom, 0px));
+    z-index: 2;
+  }
+  .saved-selection-bar button, .tick-btn { min-height: 44px; min-width: 44px; }
+  .saved-with-selection::after { content: ""; display: block; height: 80px; }
+}

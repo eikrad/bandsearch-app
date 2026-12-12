@@ -27,7 +27,7 @@ async function seedArtist(page: Page, request: APIRequestContext, name: string) 
 test("navigates from chat to the saved screen", async ({ page, request }) => {
   await seedArtist(page, request, "Codeine");
   await page.goto("/");
-  await page.click("text=Saved");
+  await page.getByRole("button", { name: "Saved", exact: true }).click();
   await expect(page.locator("h1")).toContainText("Saved Artists");
   expect(await page.evaluate(() => location.hash)).toBe("#/saved");
   await expect(page.locator("li", { hasText: "Codeine" }).first()).toBeVisible({ timeout: 15000 });
@@ -106,4 +106,43 @@ test("exported artists can be imported back", async ({ page, request }) => {
   await page.locator("input[type=file]").setInputFiles(exported as string);
 
   await expect(rows.first()).toBeVisible({ timeout: 15000 });
+});
+
+for (const width of [360, 1280]) {
+  test(`at ${width}px the empty composer can start from saved bands or clean`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.route("**/sessions", route => route.fulfill({ json: { sessions: [] } }));
+    await page.route("**/preferences", route => route.fulfill({ json: { savedBands: [
+      { id: "fen", name: "Fen", rating: 4, categories: [], note: "" },
+    ] } }));
+    await page.goto("/");
+    const choose = page.getByRole("button", { name: "Choose saved bands" });
+    await choose.click();
+    await page.locator("li", { hasText: "Fen" }).getByRole("button").first().click();
+    const confirm = page.getByRole("button", { name: "Use as style reference", exact: true });
+    await expect(confirm).toBeInViewport();
+    await confirm.click();
+    await expect(page.locator(".bandsearch-chat-composer")).toContainText("Fen");
+    await expect(page.locator(".mode-pill .active-warm")).toBeVisible();
+    await page.getByRole("button", { name: "Start clean" }).click();
+    await expect(page.locator(".mode-pill .active-fresh")).toBeVisible();
+    await expect(page.locator(".bandsearch-chat-composer")).not.toContainText("Fen");
+    await expect(choose).toBeInViewport();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  });
+}
+
+test("reopening a chat shows its surviving reference names from the current library", async ({ page }) => {
+  const session = { id: "restored", title: "Shoegaze", referenceArtistIds: ["fen"] };
+  await page.route("**/sessions", route => route.fulfill({ json: { sessions: [session] } }));
+  await page.route("**/sessions/restored", route => route.fulfill({ json: {
+    session, messages: [{ role: "user", content: "Try shoegaze", id: "question" }],
+  } }));
+  await page.route("**/preferences", route => route.fulfill({ json: { savedBands: [
+    { id: "fen", name: "Fen", rating: 4 }, { id: "low", name: "Low", rating: 5 },
+  ] } }));
+  await page.goto("/");
+  await expect(page.locator(".chat-reference-names")).toHaveText("Chat references: Fen");
+  await expect(page.locator(".mode-pill .active-warm")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Choose saved bands" })).toHaveCount(0);
 });

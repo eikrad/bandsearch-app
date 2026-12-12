@@ -69,6 +69,8 @@ ledger-managed SQLite database. Migration
 Migration `008_chat_renamed_at.sql` records which chat names the user chose
 (#374); without it, on `turso` and `turso-sync` alike, the list of past chats
 fails, the last chat is not restored at launch, and renaming fails.
+Migration `009_chat_references.sql` adds the nullable saved-band ID list on
+chat sessions. Apply it before the API starts accepting new chat questions.
 Nothing runs migrations on Render, which deploys as soon as `main` moves, so run
 them before you merge `staging` into `main`.
 Run the migrations with the following command:
