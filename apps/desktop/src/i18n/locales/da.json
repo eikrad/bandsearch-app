@@ -2,7 +2,7 @@
   "chat": {
     "newChat": "Ny chat",
     "continueChat": "Fortsæt denne chat",
-    "referenceBands": "Chatreferencer: {bands}",
+    "referenceBands": "Chatreferencer: {{bands}}",
     "chooseBands": "Vælg gemte bands",
     "startClean": "Start forfra",
     "chats": "Chats"
