@@ -123,6 +123,7 @@ export type FollowedSearch = {
 export type RecommendationRequest = {
   query: string;
   mode?: string;
+  resumeMode?: string;
   priorityContext?: string;
   /** Earlier messages of the conversation, oldest first; the newest that the API accepts are sent. */
   messages?: Array<{ role: string; content: string }>;
@@ -139,6 +140,7 @@ export type RecommendationRequest = {
 function recommendationBody({
   query,
   mode = "fresh",
+  resumeMode,
   priorityContext,
   messages = [],
   referenceArtistIds,
@@ -147,6 +149,7 @@ function recommendationBody({
   conversationId, chatId, turnId,
 }: Omit<RecommendationRequest, "signal">): Record<string, unknown> {
   const body: Record<string, unknown> = { query, mode };
+  if (resumeMode) body.resumeMode = resumeMode;
   if (priorityContext) body.priorityContext = priorityContext;
   if (messages.length > 0) {
     body.messages = messages
@@ -436,7 +439,7 @@ export function createChatClient({
       return response.json() as Promise<{
         session: ChatSession;
         feedbackEventId?: string;
-        messages: Array<{ id: string; role: string; content: string; createdAt: string; recommendations?: RecommendationItem[]; mode?: string; obscurityTarget?: string | null; eventId?: string }>;
+        messages: Array<{ id: string; role: string; content: string; createdAt: string; recommendations?: RecommendationItem[]; mode?: string; resumeMode?: string; obscurityTarget?: string | null; eventId?: string }>;
       }>;
     },
 

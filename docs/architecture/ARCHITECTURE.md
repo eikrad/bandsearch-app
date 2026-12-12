@@ -410,7 +410,8 @@ Tables: `saved_bands` (rating, categories, notes), `artist_groups`, `artist_grou
 Selected alongside preferences: SQLite (`DATABASE_PATH`, default
 `bandsearch.db`), memory, direct Turso or the sync replica. Tables:
 `chat_sessions` (`title`; `renamed_at`, set when the user named the chat, so
-the list never replaces that name with the first question), `chat_messages`.
+the list never replaces that name with the first question; and `reference_ids`,
+the optional subset of saved bands selected for the chat), `chat_messages`.
 Each answer stores its batch (recommendations, mode, obscurity target, event
 id) in `chat_messages.batch_json` (migration `007`), so a reopened chat shows
 its cards again (`sessions/chatTurn.ts`).

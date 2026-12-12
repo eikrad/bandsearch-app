@@ -330,10 +330,10 @@ search.
 The empty composer offers “Choose saved bands” at desktop and mobile widths.
 It opens Saved Artists. Confirming the selection returns to the composer,
 shows the chosen names and sets preference-aware mode. “Start clean” clears
-the choice and returns to Fresh. Asking directly starts clean by default.
+the choice and returns to Fresh. Switching to Fresh before asking also clears the draft selection. Asking directly starts clean by default.
 Only the first question creates the chat. The reference subset stays with
 that chat after it is reopened. The composer lists its surviving reference names. Confirming a selection from Saved later
-applies it to one question. Checking a band alone has no effect on a search.
+applies it to one question and the mode control shows preference-aware for that selection. Reopening restores the last answered mode, excluding a one-question override. With no answered mode, surviving references select preference-aware and otherwise the composer opens in Fresh. An explicit draft selection takes precedence over automatic restoration. Opening the previous chat resumes its kept search. Checking a band alone has no effect on a search.
 
 ### Past chats (Chats screen)
 

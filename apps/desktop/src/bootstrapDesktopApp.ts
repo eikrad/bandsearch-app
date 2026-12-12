@@ -135,12 +135,16 @@ export function bootstrapDesktopApp({
       query, mode: batch.mode === "preference-aware" ? "preference-aware" : "fresh",
       obscurityTarget: batch.obscurityTarget ?? null, bandNames: (batch.recommendations ?? []).map((r) => r.artist),
     } } : null;
-    return { referenceArtistIds: existing.session.referenceArtistIds, id: existing.session.id, messages, unanswered, restoredFeedback };
+    const lastAnswer = [...existing.messages].reverse().find(m =>
+      m.role === "assistant" && (m.mode === "fresh" || m.mode === "preference-aware"));
+    const mode = lastAnswer?.resumeMode ?? lastAnswer?.mode ??
+      (existing.session.referenceArtistIds?.length ? "preference-aware" : "fresh");
+    return { mode, referenceArtistIds: existing.session.referenceArtistIds, id: existing.session.id, messages, unanswered, restoredFeedback };
   }
 
   function showChat(chat: NonNullable<Awaited<ReturnType<typeof loadChat>>>, showBar: boolean) {
     unansweredTurn = chat.unanswered;
-    state = { ...state, currentSessionId: chat.id, referenceArtistIds: chat.referenceArtistIds, mode: chat.referenceArtistIds ? "preference-aware" : "fresh", messages: chat.messages,
+    state = { ...state, currentSessionId: chat.id, referenceArtistIds: chat.referenceArtistIds, mode: chat.mode, messages: chat.messages,
       showRestoreBar: showBar && chat.messages.length > 0, restoredFeedback: chat.restoredFeedback };
     // A kept search whose answer the chat already holds finished while nobody followed it.
     const kept = keptForChat(pendingSearch, chat.id, getChatSessionId());
@@ -207,7 +211,7 @@ export function bootstrapDesktopApp({
     }
   }
 
-  function questionMode(query: string) {
+  function questionMode(query?: string) {
     const retry = unansweredTurn && state.messages.at(-1)?.content === query;
     return pendingSelectedArtistIds.length || (retry && turnOverride.length) ? "preference-aware" : state.mode;
   }
@@ -237,6 +241,10 @@ export function bootstrapDesktopApp({
     },
     questionMode,
     setMode(mode: string) {
+      if (!state.currentSessionId && mode === "fresh") {
+        initialReferences = undefined;
+        state = { ...state, referenceArtistIds: undefined };
+      }
       state = { ...state, mode };
     },
     async startSession(title = "Untitled") {
@@ -342,6 +350,7 @@ export function bootstrapDesktopApp({
       return runSearch((signal) => chatClient.startSearch({
         query, mode, messages: conversationHistory, selectedArtistIds: turnOverride,
         referenceArtistIds: initialReferences,
+        resumeMode: turnOverride.length && mode !== state.mode ? state.mode : undefined,
         obscurityTarget, chatId, turnId, signal,
       }), { chatId, turnId, query, mode, ...(obscurityTarget && { obscurityTarget }) });
     },

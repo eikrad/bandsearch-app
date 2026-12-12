@@ -127,6 +127,7 @@ test("the first question claims the chat references and reopening restores them 
   await app.requestRecommendations("one override");
   assert.equal(calls[2]?.mode, "preference-aware");
   assert.deepEqual(calls[2]?.selectedArtistIds, ["other"]);
+  assert.equal(calls[2]?.resumeMode, "fresh");
   await app.requestRecommendations("back to fresh");
   assert.equal(calls[3]?.mode, "fresh");
   assert.equal(calls[3]?.selectedArtistIds, undefined);
@@ -157,4 +158,37 @@ test("retry keeps the failed question's one-shot references", async () => {
   await app.requestRecommendations("third");
   assert.equal(calls[3]?.selectedArtistIds, undefined);
   assert.equal(calls[3]?.mode, "fresh");
+});
+
+for (const { references, mode, resumeMode } of [
+  { references: undefined, mode: "preference-aware" },
+  { references: ["fen"], mode: "fresh" },
+  { references: ["fen"], mode: "preference-aware", resumeMode: "fresh" },
+]) {
+  test(`reopening restores the underlying mode (${resumeMode ?? mode}, last search ${mode}) before a follow-up`, async () => {
+    const app = bootstrapDesktopApp({ fetchImpl: async (url) => {
+      if (String(url).endsWith("/preferences")) return jsonResponse({ savedBands: [] });
+      return jsonResponse({
+        session: { id: "past", referenceArtistIds: references },
+        messages: [{ id: "answer", role: "assistant", content: "Try Fen", mode, resumeMode },
+          { id: "unanswered", role: "user", content: "More?" }],
+      });
+    } });
+    assert.equal(await app.openChat("past"), "opened");
+    assert.equal(app.questionMode("more"), resumeMode ?? mode);
+  });
+}
+
+test("switching to Fresh before the first question clears its draft references", async () => {
+  const calls: Record<string, unknown>[] = [];
+  const app = bootstrapDesktopApp({ fetchImpl: withSearchJobs(async (_url, init) => {
+    calls.push(JSON.parse(String(init?.body)));
+    return jsonResponse({ recommendations: [] });
+  }) });
+  app.setPendingStyleRef(["fen"]);
+  app.setMode("fresh");
+  await app.requestRecommendations("a band");
+  assert.equal(app.getState().referenceArtistIds, undefined);
+  assert.equal(calls[0]?.referenceArtistIds, undefined);
+  assert.equal(calls[0]?.mode, "fresh");
 });

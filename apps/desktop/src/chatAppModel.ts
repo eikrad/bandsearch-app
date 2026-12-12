@@ -57,7 +57,7 @@ export type ChatAppCollaborator = {
     pending?: { progress: AnswerProgress | null; reply: string } | null;
   };
   subscribe?(listener: () => void): () => void;
-  questionMode?(query: string): string;
+  questionMode?(query?: string): string;
   setMode?(mode: string): void;
   newChat?(): void;
   /** Shows a past chat (#373). */
@@ -205,7 +205,7 @@ export function createChatAppModel({ app }: { app: ChatAppCollaborator }) {
       return savedBands?.filter(b => referenceArtistIds?.includes(b.id)).map(b => b.name) ?? [];
     },
     getMode() {
-      return app.getState().mode ?? mode;
+      return app.questionMode?.() ?? app.getState().mode ?? mode;
     },
     setObscurityTarget(next: string | undefined) {
       obscurityTarget = next;
