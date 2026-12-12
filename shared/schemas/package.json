@@ -4,7 +4,7 @@
   "private": true,
   "description": "Shared schema contracts package",
   "scripts": {
-    "lint": "eslint \"src/**/*.ts\" \"test/**/*.ts\" --max-warnings=0 --no-error-on-unmatched-pattern",
+    "lint": "oxlint src test --deny-warnings",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "tsx --test"
   }

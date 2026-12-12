@@ -132,6 +132,13 @@ The pre-commit hook (installed by `npm install`) runs lint, typecheck and
 tests. CI runs them on `ubuntu-latest` and `windows-latest`, plus the
 Playwright smoke tests. [CONTRIBUTING.md](../CONTRIBUTING.md) has the details.
 
+TypeScript is linted with [oxlint](https://oxc.rs/docs/guide/usage/linter)
+(`.oxlintrc.json`), not ESLint: `typescript-eslint` caps its `typescript` peer
+range below 7, so it would block the TypeScript 7 compiler. The config keeps the
+rules of the former `typescript-eslint` recommended set, and
+`eslint-disable-next-line` comments still work. oxlint prints nothing when it
+finds nothing; check `$?` rather than the output.
+
 ## Translations (English, German, Danish)
 
 The app's text lives in `apps/desktop/src/i18n/locales/`. English (`en.json`)

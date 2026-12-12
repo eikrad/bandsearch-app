@@ -5,7 +5,7 @@
   "description": "Eval scripts: judge calibration and golden dataset regression runner",
   "type": "module",
   "scripts": {
-    "lint": "eslint \"*.ts\" --max-warnings=0",
+    "lint": "oxlint *.ts --deny-warnings",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "calibrate": "tsx run-calibration.ts",
     "golden": "tsx run-golden.ts",

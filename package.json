@@ -26,7 +26,7 @@
     "i18n:review": "npm run i18n:review --workspace @bandsearch/desktop --",
     "i18n:check": "npm run i18n:check --workspace @bandsearch/desktop",
     "migrate": "npm run migrate --workspace @bandsearch/api",
-    "lint:root": "eslint eslint.config.ts playwright.config.ts \"tests/e2e/**/*.ts\" --max-warnings=0",
+    "lint:root": "oxlint playwright.config.ts \"tests/e2e/**/*.ts\" --deny-warnings",
     "lint:js": "npm run lint --workspaces --if-present",
     "lint:py": "sh scripts/lint-py.sh",
     "lint": "npm run lint:root && npm run lint:js && npm run lint:py",
@@ -41,7 +41,6 @@
     "tsx": "^4.23.13"
   },
   "devDependencies": {
-    "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.61.1",
     "@types/better-sqlite3": "^9.6.0",
     "@types/cors": "^2.8.19",
@@ -50,12 +49,9 @@
     "@types/node": "^26.6.11",
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.3.0",
-    "eslint": "^10.16.0",
-    "globals": "^17.7.0",
     "husky": "^9.1.7",
-    "jiti": "^2.7.0",
-    "typescript": "^6.0.3",
-    "typescript-eslint": "^8.62.1"
+    "oxlint": "^1.97.0",
+    "typescript": "^7.0.2"
   },
   "allowScripts": {
     "esbuild@0.28.2": true,
