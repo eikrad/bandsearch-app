@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ChatAppView } from "../src/ui/ChatAppView.js";
+import { CategoryNoteSheet, ChatAppView, getTheme } from "../src/ui/ChatAppView.js";
 import { cardViewProps, chatHandlers, chatViewProps } from "./helpers/fakeViewProps.js";
 
 const FRESH_ONLY = [{ value: "fresh", label: "Fresh search" }];
@@ -580,4 +580,22 @@ test("recommendation prose is machine-readably marked as AI-generated", () => {
     /data-ai-generated="true"/,
     "the card article is machine-readably marked per Art. 50(2)",
   );
+});
+
+test("the Category/Note editor's labels carry their grid style, so the AI hint sits under \"Note\" (#379)", () => {
+  const html = renderToStaticMarkup(
+    React.createElement(CategoryNoteSheet, {
+      card: cardViewProps({ note: "Model's own words", noteEdited: false }),
+      theme: getTheme("fresh"),
+      onSave: () => {},
+      onClose: () => {},
+    }),
+  );
+
+  const labels = html.match(/<label[^>]*>/g) ?? [];
+  assert.equal(labels.length, 2, "Category and Note are the editor's two labelled fields");
+  for (const label of labels) {
+    assert.match(label, /style="[^"]*display:grid/, `label has no grid style: ${label}`);
+  }
+  assert.match(html, /AI-suggested/, "the fixture shows the AI hint");
 });

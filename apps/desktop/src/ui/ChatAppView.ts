@@ -17,7 +17,7 @@ import {
   startCategoryNoteDraft,
 } from "../cardActionLogic.js";
 
-function getTheme(modeValue: string) {
+export function getTheme(modeValue: string) {
   const isWarm = modeValue === "preference-aware";
   return {
     pageBg: "#0d0f14",
@@ -180,7 +180,7 @@ function RatingStars({
 // what gets recommended... the distinction from an artist group — which does
 // not affect recommendations — is otherwise invisible," and a note stays
 // labelled as the model's own words until the user edits it (ADR 0002).
-function CategoryNoteSheet({
+export function CategoryNoteSheet({
   card,
   theme,
   onSave,
@@ -231,7 +231,7 @@ function CategoryNoteSheet({
     ),
     React.createElement(
       "label",
-      fieldLabelStyle,
+      { style: fieldLabelStyle },
       "Category (comma-separated)",
       React.createElement("input", {
         type: "text",
@@ -245,7 +245,7 @@ function CategoryNoteSheet({
     ),
     React.createElement(
       "label",
-      fieldLabelStyle,
+      { style: fieldLabelStyle },
       "Note",
       draft.noteIsAiSuggested
         ? React.createElement(
