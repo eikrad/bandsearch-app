@@ -333,7 +333,10 @@ shows the chosen names and sets preference-aware mode. “Start clean” clears
 the choice and returns to Fresh. Switching to Fresh before asking also clears the draft selection. Asking directly starts clean by default.
 Only the first question creates the chat. The reference subset stays with
 that chat after it is reopened. The composer lists its surviving reference names. Confirming a selection from Saved later
-applies it to one question and the mode control shows preference-aware for that selection. Reopening restores the last answered mode, excluding a one-question override. With no answered mode, surviving references select preference-aware and otherwise the composer opens in Fresh. An explicit draft selection takes precedence over automatic restoration. Opening the previous chat resumes its kept search. Checking a band alone has no effect on a search.
+applies it to one question. The mode control shows preference-aware while the
+selection is pending and when a failed question can be retried with that selection.
+Choosing Fresh cancels the one-question selection, including for a retry.
+The chat keeps its saved references for future preference-aware questions. Reopening restores the last answered mode, excluding a one-question override. With no answered mode, surviving references select preference-aware and otherwise the composer opens in Fresh. An explicit draft selection takes precedence over automatic restoration. Opening the previous chat resumes its kept search. Checking a band alone has no effect on a search.
 
 ### Past chats (Chats screen)
 

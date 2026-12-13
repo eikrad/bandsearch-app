@@ -241,9 +241,13 @@ export function bootstrapDesktopApp({
     },
     questionMode,
     setMode(mode: string) {
-      if (!state.currentSessionId && mode === "fresh") {
-        initialReferences = undefined;
-        state = { ...state, referenceArtistIds: undefined };
+      if (mode === "fresh") {
+        pendingSelectedArtistIds = [];
+        turnOverride = [];
+        if (!state.currentSessionId) {
+          initialReferences = undefined;
+          state = { ...state, referenceArtistIds: undefined };
+        }
       }
       state = { ...state, mode };
     },
