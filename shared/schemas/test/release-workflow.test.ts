@@ -136,3 +136,29 @@ test("manual test builds create a draft prerelease", () => {
     "Expected prerelease when no release_id is given",
   );
 });
+
+test("a run that creates no release fails while a real release is still a draft (#245)", () => {
+  // Re-running all jobs of a failed release finds the draft, so release-please
+  // reports no new release and build and publish are skipped. That run must not
+  // be green: green has to mean "published".
+  const step = releasePleaseYml.match(/- name: Fail while a release is stuck as a draft[\s\S]*?(?=\n      - |\n  \w)/)?.[0];
+  assert.ok(step, "Expected a step that fails while a release is stuck as a draft");
+  assert.ok(
+    step.includes("steps.release.outputs.release_created != 'true'"),
+    "The check belongs to runs that created no release",
+  );
+  assert.ok(
+    step.includes("RELEASE_PLEASE_TOKEN"),
+    "Listing drafts needs the PAT; GITHUB_TOKEN here is read-only",
+  );
+  assert.ok(
+    /isDraft/.test(step) && /isPrerelease/.test(step),
+    "Test builds are draft pre-releases and must not count as stuck",
+  );
+  assert.ok(step.includes("exit 1"), "Expected the step to fail the run");
+  assert.ok(
+    releasePleaseYml.indexOf("Fail while a release is stuck as a draft") <
+      releasePleaseYml.indexOf("Read the draft release's id"),
+    "Check it before anything else runs",
+  );
+});

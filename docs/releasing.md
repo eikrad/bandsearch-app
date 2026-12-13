@@ -50,7 +50,27 @@ The release will use the same workflow run and tag as desktop.
   defines the planned pre-beta checks for [#388](https://github.com/eikrad/bandsearch-app/issues/388).
 
 If a build fails, the release stays a draft and no user sees it. Fix the problem, then
-either re-run the failed jobs or delete the draft and its tag and release again.
+use **Re-run failed jobs** on the run that failed, never **Re-run all jobs**: a full re-run
+finds the existing draft, so release-please reports no new release and skips build and
+publish. The **Release** workflow now fails such a run on purpose, with the draft's tag in
+the message, so a green run always means the release was published.
+
+### A release stuck as a draft
+
+The failed run can no longer be re-run (too old, or its build job cannot be repeated), or
+every run now fails with "is still a draft". This is how v0.4.1 was completed
+([#245](https://github.com/eikrad/bandsearch-app/issues/245)):
+
+1. Note the draft's tag under Releases, e.g. `v0.5.2`.
+2. Actions → **Build desktop installers** → Run workflow with that tag. The build uploads
+   the installers, their signatures and `latest.json`; check that all three platforms
+   passed and that the draft holds all of them.
+3. Publish it: `gh release edit vX.Y.Z --draft=false --prerelease=false --latest`. Only now
+   does the in-app updater offer it.
+4. Open the back-merge pull request by hand:
+   `gh pr create --base staging --head main --title "chore: merge release vX.Y.Z back into staging"`.
+
+Test builds (draft pre-releases) do not trip the check.
 
 Until you merge the release PR, it keeps collecting whatever lands on `main`.
 

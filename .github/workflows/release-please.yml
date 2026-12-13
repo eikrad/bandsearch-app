@@ -38,6 +38,23 @@ jobs:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
 
+      # Re-running *all* jobs of a failed release finds the existing draft, so
+      # release-please reports no new release and build and publish are skipped.
+      # Say so instead of finishing green: a green run must mean "published".
+      # Test builds are draft pre-releases and do not count. Needs the PAT:
+      # GITHUB_TOKEN here is read-only and does not list drafts.
+      - name: Fail while a release is stuck as a draft
+        if: steps.release.outputs.release_created != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+        run: |
+          stuck=$(gh release list --repo "${{ github.repository }}" --json tagName,isDraft,isPrerelease \
+            --jq '[.[] | select(.isDraft and (.isPrerelease | not)) | .tagName] | join(" ")')
+          if [ -n "$stuck" ]; then
+            echo "::error::Release $stuck is still a draft, so nothing was built or published. Re-run only the failed jobs of the run that failed, or follow 'A release stuck as a draft' in docs/releasing.md."
+            exit 1
+          fi
+
       - name: Read the draft release's id
         id: release_id
         if: steps.release.outputs.release_created
