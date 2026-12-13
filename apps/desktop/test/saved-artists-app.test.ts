@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { bootstrapDesktopApp } from "../src/index.js";
 import type { ArtistSearchResult, RecommendationItem, SavedBand } from "../src/domain.js";
+import { createChatAppModel } from "../src/chatAppModel.js";
 import { jsonResponse } from "./helpers/fakeResponse.js";
 import { withSearchJobs } from "./helpers/fakeSearchJobApi.js";
 
@@ -150,12 +151,15 @@ test("retry keeps the failed question's one-shot references", async () => {
     calls.push(JSON.parse(String(init?.body)));
     return calls.length === 2 ? jsonResponse({ error: { code: "failed" } }, { status: 502 }) : jsonResponse({ recommendations: [] });
   }) });
-  await app.requestRecommendations("first");
+  const chat = createChatAppModel({ app });
+  await chat.submitQuery("first");
   app.setPendingStyleRef(["override"]);
-  await assert.rejects(app.requestRecommendations("second"));
-  await app.requestRecommendations("second");
+  await assert.rejects(chat.submitQuery("second"));
+  assert.equal(chat.getMode(), "preference-aware");
+  await chat.retryLastSearch();
   assert.deepEqual(calls[2], calls[1]);
-  await app.requestRecommendations("third");
+  assert.equal(chat.getMode(), "fresh");
+  await chat.submitQuery("third");
   assert.equal(calls[3]?.selectedArtistIds, undefined);
   assert.equal(calls[3]?.mode, "fresh");
 });
@@ -192,3 +196,26 @@ test("switching to Fresh before the first question clears its draft references",
   assert.equal(calls[0]?.referenceArtistIds, undefined);
   assert.equal(calls[0]?.mode, "fresh");
 });
+
+for (const afterFailure of [false, true]) {
+  test(`Fresh cancels a one-question selection ${afterFailure ? "before retry" : "before submit"} and keeps the chat references`, async () => {
+    const calls: Record<string, unknown>[] = [];
+    const app = bootstrapDesktopApp({ fetchImpl: withSearchJobs(async (_url, init) => {
+      calls.push(JSON.parse(String(init?.body)));
+      if (afterFailure && calls.length === 2) return jsonResponse({ error: { code: "failed" } }, { status: 502 });
+      return jsonResponse({ recommendations: [] });
+    }) });
+    const chat = createChatAppModel({ app });
+    app.setPendingStyleRef(["fen"]);
+    await chat.submitQuery("first");
+    app.setPendingStyleRef(["other"]);
+    if (afterFailure) await assert.rejects(chat.submitQuery("second"));
+    chat.setMode("fresh");
+    assert.equal(chat.getMode(), "fresh");
+    if (afterFailure) await chat.retryLastSearch();
+    else await chat.submitQuery("second");
+    assert.equal(calls.at(-1)?.mode, "fresh");
+    assert.equal(calls.at(-1)?.selectedArtistIds, undefined);
+    assert.deepEqual(app.getState().referenceArtistIds, ["fen"]);
+  });
+}

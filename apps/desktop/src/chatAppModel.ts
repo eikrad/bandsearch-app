@@ -205,7 +205,7 @@ export function createChatAppModel({ app }: { app: ChatAppCollaborator }) {
       return savedBands?.filter(b => referenceArtistIds?.includes(b.id)).map(b => b.name) ?? [];
     },
     getMode() {
-      return app.questionMode?.() ?? app.getState().mode ?? mode;
+      return app.questionMode?.(searchFailed || loadingState ? lastQuery : undefined) ?? app.getState().mode ?? mode;
     },
     setObscurityTarget(next: string | undefined) {
       obscurityTarget = next;
