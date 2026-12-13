@@ -11,7 +11,7 @@ import {
   type ResearchGraphInput,
 } from "../research/researchGraph.js";
 import { writeAnswer } from "./answerWriter.js";
-import { isShown, shownBands, type Conversation, type ConversationMemory } from "./conversationMemory.js";
+import { isShown, MAX_REMEMBERED_ANSWERS, shownBands, type Conversation, type ConversationMemory } from "./conversationMemory.js";
 import { routeTurn } from "./turnRouter.js";
 
 const ROUTE_TIMEOUT_MS = 4000;
@@ -20,7 +20,6 @@ const PICK_TIMEOUT_MS = RANKING_RESERVE_MS;
 const ANSWER_TIMEOUT_MS = 12_000;
 /** Fewer unseen bands than one answer shows are not worth picking from. */
 const MIN_UNSEEN = 3;
-const MAX_REMEMBERED_ANSWERS = 20;
 
 export type TurnRequest = {
   query: string;
@@ -30,6 +29,8 @@ export type TurnRequest = {
   obscurityTarget?: string;
   /** Null for a one-off question: it always searches and is not remembered. */
   conversationKey: string | null;
+  /** Reads the owner's saved cards when a persisted chat resumes without a live search pool. */
+  recallShown?: () => Promise<Conversation["shown"]>;
 };
 
 /** Follows an answer while it is made, and can end it. */
@@ -163,7 +164,7 @@ export function createConversationService({ graphDeps, memory, model }: Conversa
       recommendations,
       assistantReply,
       // The search these bands come from; this turn itself asked no search engine.
-      pipelineDiagnostics: { ...conversation.diagnostics, searchBudgetUsed: 0 },
+      pipelineDiagnostics: conversation.diagnostics && { ...conversation.diagnostics, searchBudgetUsed: 0 },
       model,
     };
   }
@@ -179,9 +180,29 @@ export function createConversationService({ graphDeps, memory, model }: Conversa
     return { turn: "answer", recommendations: [], assistantReply, pipelineDiagnostics: null, model };
   }
 
+  async function restore(key: string, recall: NonNullable<TurnRequest["recallShown"]>, signal?: AbortSignal) {
+    let shown: Conversation["shown"];
+    try {
+      shown = await recall();
+    } catch {
+      signal?.throwIfAborted();
+      log("warn", "conversation_restore_failed", {});
+      return undefined;
+    }
+    signal?.throwIfAborted();
+    const conversation: Conversation = { candidates: [], shown, obscurityTarget: undefined, diagnostics: null };
+    memory.set(key, conversation);
+    log("info", "conversation_restored", { answers: shown.length, bands: shownBands(conversation).length });
+    return conversation;
+  }
+
   return {
     async respond(request: TurnRequest, listener: TurnListener = {}): Promise<TurnResult> {
-      const conversation = request.conversationKey ? memory.get(request.conversationKey) : undefined;
+      const key = request.conversationKey;
+      let conversation = key ? memory.get(key) : undefined;
+      if (!conversation && key && request.recallShown) {
+        conversation = await restore(key, request.recallShown, listener.signal);
+      }
       const unseen = unseenBands(conversation, request.obscurityTarget);
       const turn = request.conversationKey ? await route(request, conversation, unseen, listener) : "search";
       log("info", "conversation_turn", { turn, unseen: unseen.length, shown: conversation?.shown.flat().length ?? 0 });

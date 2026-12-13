@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { conversationKey, createConversationMemory } from "../../src/agent/conversation/conversationMemory.js";
+import { conversationKey, createConversationMemory, shownFromStoredMessages } from "../../src/agent/conversation/conversationMemory.js";
 import { createConversationService, type TurnRequest } from "../../src/agent/conversation/conversationService.js";
 import {
   braveResults,
@@ -15,6 +15,27 @@ import {
 
 const BANDS = ["Fen", "Ghost Bath", "Olhava", "Sundrowned", "Adorn", "Heretoir", "Svalbard"];
 const why = "Post-black, see https://blog.example/ffo";
+
+function storedCards(...artists: string[]) {
+  return { role: "assistant", batch_json: JSON.stringify({ recommendations: artists.map(artist => ({
+    artist, musicbrainzArtistId: `mbid-${artist.replace(/^The /, "")}`, why: "stored-why-sentinel", sourceSignals: [],
+    evidenceUrls: ["https://blog.example/ffo"], listenerCount: 20000,
+  })) }) };
+}
+
+test("only the latest 20 readable card answers are recalled, in display order", () => {
+  const batches = Array.from({ length: 21 }, (_, i) => storedCards(String(i), "Second"));
+  const shown = shownFromStoredMessages([...batches, storedCards(), { role: "assistant" },
+    { role: "assistant", batch_json: "{" }, { ...storedCards("Wrong role"), role: "user" },
+    { role: "assistant", batch_json: JSON.stringify({ recommendations: [{ artist: "Partial" }, null] }) },
+  ]);
+  assert.deepEqual(shown.map(answer => answer.map(card => card.name)),
+    Array.from({ length: 20 }, (_, i) => [String(i + 1), "Second"]));
+  assert.deepEqual(shown[0]![0], {
+    name: "1", mbid: "mbid-1", verified: true, evidenceUrls: ["https://blog.example/ffo"],
+    listenerCount: 20000, evidenceSnippets: [], sourceQueries: [],
+  });
+});
 
 /** The second message of a conversation, unless a test says otherwise. */
 function request(query: string, overrides: Partial<TurnRequest> = {}): TurnRequest {
@@ -47,15 +68,16 @@ function chat(
     musicbrainz: () => musicbrainzArtists(bands.map((name) => ({ id: `mbid-${name}`, name }))),
     lastFm: (url) => (url.includes("getinfo") ? { artist: { stats: { listeners: "20000" } } } : {}),
   });
+  const memory = createConversationMemory();
   const service = createConversationService({
-    memory: createConversationMemory(),
+    memory,
     model: "test-model",
     graphDeps: graphDeps({ modelClient: client, fetchImpl, lastFmApiKey: "lastfm" }),
   });
   const ask = (query: string, overrides: Partial<TurnRequest> = {}) => service.respond(request(query, overrides));
   const searches = () => log.filter((c) => c.url.includes("api.search.brave.com")).length;
   const routed = () => calls.filter((c) => c.system.startsWith("You decide how"));
-  return { service, ask, searches, routed, calls };
+  return { service, ask, searches, routed, calls, memory };
 }
 
 const artists = (result: { recommendations: unknown[] }) =>
@@ -118,11 +140,63 @@ test("a question about the shown bands is answered in words, from their evidence
   assert.doesNotMatch(writer.user, /artist: Sundrowned/, "only bands the user has seen");
 });
 
-test("after a restart thanks are still answered in words; a request for more searches", async () => {
-  const { ask, searches } = chat({ route: ({ user }) => ({ action: user.includes("thanks") ? "answer" : "pick" }) });
-  assert.equal((await ask("thanks!")).turn, "answer");
-  assert.equal((await ask("more")).turn, "search");
+test("after a restart a request for more searches without offering the earlier band to the ranker", async () => {
+  const { ask, calls, searches } = chat({ route: () => ({ action: "pick" }) });
+  const recallShown = async () => shownFromStoredMessages([storedCards("The Fen")]);
+  const more = await ask("more", { recallShown });
+  assert.equal(more.turn, "search");
   assert.equal(searches(), 1);
+  const rank = calls.find(call => call.user.includes("artist: Ghost Bath"));
+  assert.ok(rank);
+  assert.doesNotMatch(rank.user, /^artist: Fen$/m);
+  assert.deepEqual(artists(more), ["Ghost Bath", "Olhava", "Sundrowned"]);
+});
+
+test("after a restart prose follow-ups retain the latest card order and omit stored explanations", async () => {
+  const { ask, calls, searches } = chat({ route: () => ({ action: "answer" }), answer: () => "You're welcome." });
+  const recallShown = async () => shownFromStoredMessages([storedCards("Fen"), storedCards("Adorn", "Olhava")]);
+  assert.equal((await ask("thanks", { recallShown })).turn, "answer");
+  const reply = await ask("tell me about the second one");
+  assert.equal(reply.turn, "answer");
+  assert.equal(reply.pipelineDiagnostics, null);
+  const writer = calls.filter(call => call.system.startsWith("You are the conversational side")).at(-1);
+  assert.match(writer!.user, /\[LATEST_PICKS\]\n1\. Adorn\n2\. Olhava/);
+  assert.doesNotMatch(JSON.stringify(calls), /stored-why-sentinel/);
+  assert.equal(searches(), 0);
+});
+
+test("a failed read falls back to prose and retries on the next cold turn; warm turns use memory", async () => {
+  const { ask, calls, memory } = chat({ route: () => ({ action: "answer" }), answer: () => "You're welcome." });
+  const key = conversationKey("owner", "saved")!;
+  let reads = 0;
+  const options = { conversationKey: key, recallShown: async () => {
+    if (++reads === 1) throw new Error("storage offline");
+    return shownFromStoredMessages([storedCards("Olhava")]);
+  } };
+  assert.equal((await ask("thanks", options)).turn, "answer");
+  assert.doesNotMatch(calls.at(-1)!.user, /Olhava/);
+  assert.equal((await ask("which band?", options)).turn, "answer");
+  assert.match(calls.at(-1)!.user, /Olhava/);
+  await ask("thanks again", options);
+  assert.equal(reads, 2);
+  memory.forgetChat("owner", "saved");
+  assert.equal(memory.get(key), undefined);
+});
+
+test("cancelling while saved cards are being read leaves the owner's memory empty", async () => {
+  const { service, memory } = chat();
+  const controller = new AbortController();
+  const key = conversationKey("owner", "saved")!;
+  let finishRead!: (shown: ReturnType<typeof shownFromStoredMessages>) => void;
+  const pending = new Promise<ReturnType<typeof shownFromStoredMessages>>(resolve => { finishRead = resolve; });
+  const turn = service.respond(request("more", { conversationKey: key, recallShown: () => pending }), {
+    signal: controller.signal,
+  });
+  controller.abort(new Error("cancelled"));
+  memory.forgetUser("owner");
+  finishRead(shownFromStoredMessages([storedCards("Olhava")]));
+  await assert.rejects(turn, /cancelled/);
+  assert.equal(memory.get(key), undefined);
 });
 
 test("a changed obscurity target searches again", async () => {
