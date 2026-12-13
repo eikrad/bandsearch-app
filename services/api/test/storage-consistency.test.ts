@@ -138,7 +138,7 @@ async function exerciseAccountLifecycle(storage: StorageRepositories) {
     assert.deepEqual(await storage.preferenceRepository.listSavedBands(userId), []);
     assert.deepEqual(await storage.preferenceRepository.listGroups(userId), []);
     assert.deepEqual(await storage.chatSessionRepository.listSessions(userId), []);
-    assert.deepEqual(await storage.chatSessionRepository.getMessages(sessionId), []);
+    assert.deepEqual(await storage.chatSessionRepository.getMessages(sessionId, userId), []);
     const surviving = await request("GET", "/account/export", undefined, otherToken);
     assertRecord(surviving.user);
     assert.equal(surviving.user.email, "two@example.com");
@@ -196,11 +196,12 @@ async function exerciseChatHistory(storage: StorageRepositories) {
     assert.equal(await statusOf("DELETE", "/sessions/chat-other", token), 404);
     assert.equal(await statusOf("DELETE", "/sessions/no-such-chat", token), 404);
     assert.deepEqual(await listedChats(otherToken), [["chat-other", "shoegaze"]]);
-    assert.equal((await chats.getMessages("chat-other")).length, 1);
+    assert.deepEqual(await chats.getMessages("chat-other", userId), [], "a foreign chat id reveals no messages");
+    assert.equal((await chats.getMessages("chat-other", otherUserId)).length, 1);
 
     assert.equal(await statusOf("DELETE", "/sessions/chat-current", token), 204);
     assert.equal(await statusOf("GET", "/sessions/chat-current", token), 404);
-    assert.deepEqual(await chats.getMessages("chat-current"), [], "its messages are gone with it");
+    assert.deepEqual(await chats.getMessages("chat-current", userId), [], "its messages are gone with it");
     assert.equal(await statusOf("DELETE", "/sessions/chat-current", token), 404, "deleted means gone");
     assert.equal(await statusOf("DELETE", `/sessions/${legacyId}`, token), 204, "a legacy chat deletes the same way");
     assert.deepEqual(await listedChats(token), []);

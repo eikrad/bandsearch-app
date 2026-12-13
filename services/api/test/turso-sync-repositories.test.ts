@@ -102,7 +102,7 @@ test("appending a chat message uses the batch path and returns the stored row", 
     const message = await chatSessionRepository.addMessage(sessionId, { role: "user", content: "hello" });
 
     assert.equal((message as { content: string }).content, "hello");
-    const messages = await chatSessionRepository.getMessages(sessionId);
+    const messages = await chatSessionRepository.getMessages(sessionId, "user-1");
     assert.equal(messages.length, 1);
   });
 });

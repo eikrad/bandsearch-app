@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Express, Request, RequestHandler, Response } from "express";
 
+import { shownFromStoredMessages } from "../agent/conversation/conversationMemory.js";
 import { chatReferences, type ChatQuestion } from "../sessions/chatTurn.js";
 import type { SearchJobState } from "../../../../shared/schemas/src/contracts.js";
 import { validateRecommendationRequest } from "../recommendations.js";
@@ -124,6 +125,9 @@ export function registerRecommendationRoutes(app: Express, deps: RecommendationR
         userId,
         obscurityTarget: validation.obscurityTarget,
         conversationId: question?.chatId ?? validation.conversationId,
+        recallShown: question
+          ? async () => shownFromStoredMessages(await deps.sessions.getMessages(question.chatId, userId))
+          : undefined,
       }, {
         signal,
         onProgress: (progress) => emit({ type: "progress", progress }),

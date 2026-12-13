@@ -158,6 +158,15 @@ export function deleteChatStatements(chatId: string, userId: string) {
   ];
 }
 
+/** Reads the owner's messages and their saved cards in the order they were written. */
+export function chatMessagesStatement(chatId: string, userId: string) {
+  return {
+    sql: `SELECT m.* FROM chat_messages m JOIN chat_sessions s ON s.id = m.session_id
+          WHERE s.id = ? AND s.user_id = ? ORDER BY m.created_at ASC, m.rowid ASC`,
+    args: [chatId, userId],
+  };
+}
+
 /** The account export and the chat endpoint expose the same stored message. */
 export function storedMessage(row: Record<string, unknown>) {
   const batch: StoredBatch | null = typeof row.batch_json === "string" ? JSON.parse(row.batch_json) : null;

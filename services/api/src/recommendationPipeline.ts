@@ -1,7 +1,7 @@
 import type { ChatMessage } from "../../../shared/schemas/src/contracts.js";
 import { createResearchCache } from "./agent/research/researchCache.js";
 import { conversationKey, createConversationMemory } from "./agent/conversation/conversationMemory.js";
-import { createConversationService, type TurnListener } from "./agent/conversation/conversationService.js";
+import { createConversationService, type TurnListener, type TurnRequest } from "./agent/conversation/conversationService.js";
 import type { RecommendationError } from "./recommendations.js";
 import {
   createRecommendationError,
@@ -57,6 +57,8 @@ export type RecommendationRuntimeConfig = {
   researchTimeoutMs?: number;
   researchTargetVerifiedCandidates?: number;
 };
+
+export type RecommendationPipelineInput = Record<string, unknown> & Pick<TurnRequest, "recallShown">;
 
 export type PreferenceRepositoryPipeline = SavedBandContextSource;
 
@@ -190,7 +192,8 @@ export function createRecommendationPipeline({
     getReadinessSnapshot,
     /** Drops what conversations of a deleted account left in memory. */
     forgetUser: (userId: string) => memory.forgetUser(userId),
-    async recommend(request: Record<string, unknown> = {}, listener: TurnListener = {}) {
+    forgetChat: memory.forgetChat,
+    async recommend(request: RecommendationPipelineInput = {}, listener: TurnListener = {}) {
       if (!activeService) {
         throw activeError
           || createRecommendationError("recommendation_unavailable", "recommendation pipeline unavailable");
@@ -210,6 +213,7 @@ export function createRecommendationPipeline({
         preferenceContext: mode === "preference-aware" ? preferenceContext : "",
         messages: messages as ChatMessage[],
         obscurityTarget,
+        recallShown: request.recallShown,
         conversationKey: conversationKey(
           typeof request.userId === "string" ? request.userId : undefined,
           typeof request.conversationId === "string" ? request.conversationId : undefined,

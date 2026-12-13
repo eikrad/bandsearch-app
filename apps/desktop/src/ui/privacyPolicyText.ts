@@ -16,7 +16,7 @@ import english from "../i18n/locales/en.json";
 import { CHAT_DELETION_UNDO_MS } from "../chatDeletions.js";
 import { MAX_KEPT_SEARCHES } from "../pendingSearchStore.js";
 
-export const LAST_UPDATED = "2026-12-08";
+export const LAST_UPDATED = "2026-12-13";
 
 export const MINIMUM_AGE = 16;
 
@@ -68,7 +68,7 @@ export const PRIVACY_POLICY: PolicySection[] = [
   {
     heading: "Who else receives your data",
     paragraphs: [
-      "Scaleway (Generative APIs): your search text and conversation context are sent to AI language models that Scaleway hosts in France, to plan searches and write recommendations. If the server operator turns on quality scoring, the generated recommendations are also sent there to be rated by a second model. No account identifier is sent with either.",
+      "Scaleway (Generative APIs): your search text and conversation context are sent to AI language models that Scaleway hosts in France, to plan searches and write recommendations. When you continue a saved chat, this context can include artist names, listener counts and source links from cards saved earlier in the chat. If the server operator turns on quality scoring, the generated recommendations are also sent there to be rated by a second model. No account identifier is sent with either.",
       "Brave Search API: your search queries are sent to Brave to find candidate artists. Brave retains query records for up to 90 days for billing and troubleshooting purposes.",
       "MusicBrainz: artist names only — no account identifier and nothing about you — are sent to verify that a suggested artist exists.",
       "Last.fm (optional): if enabled, artist names are sent to fetch images and popularity data. This integration is off unless configured.",
@@ -80,10 +80,10 @@ export const PRIVACY_POLICY: PolicySection[] = [
     paragraphs: [
       `Pipeline telemetry is deleted after ${RETENTION_DAYS} days.`,
       `Feedback on recommendations is deleted after ${FEEDBACK_RETENTION_DAYS} days, or earlier when you delete your account.`,
-      `The bands a conversation found stay in the server's memory for up to ${CONVERSATION_MEMORY_HOURS} hours, so a follow-up can be answered without another search. They are not written to a database, and are gone earlier when you delete your account.`,
-      `A search runs on the server even while the app is closed. Its answer waits in the server's memory for up to ${SEARCH_JOB_KEEP_MINUTES} minutes after it finished, for your app to collect it. It is never written to a database, and is gone earlier when you delete your account or the server restarts.`,
+      `When you continue a chat after a server restart or after its memory expires, the server reads which bands you have seen from the saved cards. A search may also find bands it has yet to show you. These unseen bands stay in server memory for up to ${CONVERSATION_MEMORY_HOURS} hours so you can ask for more.`,
+      `A search runs on the server even while the app is closed. Its answer and its cards are saved with the chat. The search job keeps a replay copy in memory for up to ${SEARCH_JOB_KEEP_MINUTES} minutes after it finishes so your app can collect it. The server clears that copy earlier if it restarts or you delete the chat or your account.`,
       "Your account and taste profile are kept for as long as your account exists, and each conversation until you delete it or your account.",
-      `You can delete a single chat from the Chats list. Its messages and recommendation cards are deleted from the server permanently ${CHAT_DELETION_UNDO_MS / 1000} seconds later, the time you have to undo it, and its search is stopped; if the app is closed before then, the chat is kept. If the server keeps a synced cloud copy it cannot reach just then, the chat leaves that copy once it can. Deleting a chat does not reach what is kept apart from it: feedback you gave on its recommendations keeps its search text and the artists shown until it is deleted after ${FEEDBACK_RETENTION_DAYS} days or with your account, and the bands the conversation found and pipeline telemetry go on the schedules above.`,
+      `You can delete a single chat from the Chats list. Its messages and recommendation cards are deleted from the server permanently ${CHAT_DELETION_UNDO_MS / 1000} seconds later, the time you have to undo it, and its search is stopped. Its remembered bands are cleared at the same time. If the app is closed before then, the chat is kept. If the server keeps a synced cloud copy it cannot reach just then, the chat leaves that copy once it can. Deleting a chat does not reach what is kept apart from it: feedback you gave on its recommendations keeps its search text and the artists shown until it is deleted after ${FEEDBACK_RETENTION_DAYS} days or with your account, and pipeline telemetry is kept on the schedule above.`,
       "When you delete your account, all of it is deleted with it, immediately and permanently.",
     ],
   },

@@ -27,7 +27,7 @@ test("only the latest 20 readable card answers are recalled, in display order", 
   const batches = Array.from({ length: 21 }, (_, i) => storedCards(String(i), "Second"));
   const shown = shownFromStoredMessages([...batches, storedCards(), { role: "assistant" },
     { role: "assistant", batch_json: "{" }, { ...storedCards("Wrong role"), role: "user" },
-    { role: "assistant", batch_json: JSON.stringify({ recommendations: [{ artist: "Partial" }, null] }) },
+    { role: "assistant", batch_json: JSON.stringify({ recommendations: [{ artist: "Partial", why: "A saved card", sourceSignals: [] }, null] }) },
   ]);
   assert.deepEqual(shown.map(answer => answer.map(card => card.name)),
     Array.from({ length: 20 }, (_, i) => [String(i + 1), "Second"]));

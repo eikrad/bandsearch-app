@@ -2,6 +2,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { createApp } from "../src/app.js";
+import { resolveLlmConfig } from "../src/config/models.js";
+import { createRecommendationPipeline } from "../src/recommendationPipeline.js";
+import {
+  braveResults, extractedCandidates, fakeFetch, fakeModelClient, musicbrainzArtists, rankedRecommendations,
+} from "./helpers/researchGraphHarness.js";
 import { createStorage } from "../src/storage/createStorage.js";
 import { createInMemoryChatSessionRepository } from "../src/sessions/chatSessionRepository.js";
 import type { TurnListener } from "../src/agent/conversation/conversationService.js";
@@ -538,6 +543,72 @@ test("legacy validation errors retain the staging status and public code", async
     assert.equal(old.data.error.code, "validation_error");
     assert.deepEqual(job.data, old.data);
   });
+});
+
+test("a fresh pipeline over the same store skips the bands already shown in the owner's chat", async t => {
+  const bands = ["Fen", "Olhava"];
+  const { client: model } = fakeModelClient({
+    extract: () => extractedCandidates(bands.map(name => ({ name }))),
+    rank: ({ user }) => {
+      const first = /^artist: (.+)$/m.exec(user)![1]!;
+      return rankedRecommendations([{ artist: first, why: "Atmospheric guitars. https://blog.example/ffo" }]);
+    },
+  });
+  const { fetchImpl: lookups } = fakeFetch({
+    brave: () => braveResults([{ title: "FFO Alcest", url: "https://blog.example/ffo", description: bands.join(", ") }]),
+    musicbrainz: () => musicbrainzArtists(bands.map(name => ({ id: `mbid-${name}`, name }))),
+  });
+  const http = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : String(input));
+    if (url.hostname === "127.0.0.1") return http(input, init);
+    if (url.hostname !== "model.example") return lookups(input, init);
+    const body = await new Request(input, init).json();
+    assertRecord(body);
+    assert.ok(Array.isArray(body.messages));
+    const { content } = await model.invoke(body.messages);
+    const message = { role: "assistant", content };
+    if (body.stream) {
+      const chunk = { choices: [{ index: 0, delta: message, finish_reason: "stop" }] };
+      return new Response(`data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`, { headers: { "content-type": "text/event-stream" } });
+    }
+    return Response.json({ choices: [{ index: 0, message, finish_reason: "stop" }] });
+  });
+
+  const storage = createStorage();
+  let token: string | undefined;
+  try {
+    for (const expected of bands) {
+      const recommendationPipeline = createRecommendationPipeline({
+        runtimeConfig: {
+          llm: resolveLlmConfig({ SCW_SECRET_KEY: "test", SCW_BASE_URL: "https://model.example/v1" }),
+          braveApiKey: "test", researchMaxReflectionSearches: 0,
+        },
+        preferenceRepository: storage.preferenceRepository,
+      });
+      const app = createApp({ storage, recommendationPipeline, runtimeConfig: { jwtSecret: "saved-chat-test-secret" } });
+      await withServer(app, async base => {
+        if (!token) {
+          const account = await client(base).send("POST", "/auth/register", {
+            email: "listener@example.com", displayName: "Listener", password: "pw",
+          });
+          assert.equal(account.status, 201);
+          token = String(account.data.token);
+        }
+        const api = client(base, token);
+        const messages = expected === "Fen" ? [] : [{ role: "user", content: "bands like Alcest" }];
+        const id = await api.start({ chatId: "saved-chat", query: messages.length ? "more" : "bands like Alcest", messages });
+        const { events } = await api.follow(id);
+        const done = events.at(-1)!.event;
+        assert.equal(done.type, "done", JSON.stringify(done));
+        assertRecord(done.response);
+        assert.ok(Array.isArray(done.response.recommendations));
+        assert.deepEqual(done.response.recommendations.map(card => card.artist), [expected]);
+      });
+    }
+  } finally {
+    await storage.close();
+  }
 });
 
 test("the job keeps its question and cards in its chat before reporting done", async () => {

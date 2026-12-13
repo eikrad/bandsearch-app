@@ -126,14 +126,17 @@ decides how a message is answered (`TurnKind`, reported as `meta.turn`):
 
 `turnRouter.ts` asks the research model (about 0.3 s) with the latest picks in
 order and the unseen bands with their tags. Anything doubtful, a failed router
-or a pick without result becomes a search. Bands already shown in the
-conversation are never shown again, by a pick or by a new search.
+or a pick without result becomes a search. Picks and searches exclude bands
+shown in the latest 20 answers with cards.
 
-`conversationMemory.ts` keeps the found bands per user and conversation
-(`conversationId` in the request, chosen by the client) in memory for two hours;
-never the user's words, never in a database, and not linked to eval telemetry.
-Deleting an account clears them. After a restart a follow-up simply searches.
-A request without a `conversationId` (golden runs) always searches.
+`conversationMemory.ts` caches each user's search candidates and shown bands
+per chat for two hours. Continuing a saved chat after expiry or restart reads
+the owner's saved cards in display order. They supply artist identity, source
+URLs and observed listener counts. Unseen candidates and research snippets
+are available only in the live cache. The first follow-up after restoration
+can answer in words or search. A new search makes picking possible again.
+Deleting a chat or account clears its entries. A legacy `conversationId` alone
+uses the live cache. A one-off question (including a golden run) always searches.
 
 An `answer` carries no `meta.eventId`: it is no batch to rate or score.
 
