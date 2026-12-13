@@ -166,7 +166,7 @@ place and is now under Deferred; #180's premise changed (see item 3).
      #143
    - Architecture 9, ESM migration: #146
    - Phase 10 macOS update check: #145
-   - #245 release re-runs that skip build and publish
+   - ~~#245 release re-runs that skip build and publish~~ ✓ Done: the Release workflow fails while a real release is still a draft, docs/releasing.md has the recovery recipe. The optional upload retry was not added
    - 9.6 CI/CD deploy gate (no issue yet; optional)
    - Tech debt: #133, #171; ~~#168~~, ~~#172~~, ~~#173~~, ~~#174~~, ~~#205~~ ✓ Done
    - Once there is real traffic: #239 (PPI), #240 (input drift)
