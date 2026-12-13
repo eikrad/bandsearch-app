@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Database } from "better-sqlite3";
 
 import {
-  deleteChatStatements, listChatsStatement, listedChat, messageId, renameChatStatement, renamedChatStatement, titleFromQuestion,
+  chatMessagesStatement, deleteChatStatements, listChatsStatement, listedChat, messageId, renameChatStatement, renamedChatStatement, titleFromQuestion,
   turnResult, turnStatements, UNTITLED,
   type ChatQuestion, type ListedChat, type StoredBatch,
 } from "./chatTurn.js";
@@ -22,7 +22,7 @@ export type ChatSessionRepository = {
   /** Deletes the user's chat and its messages for good; false when it is not theirs or does not exist. */
   deleteSession(id: string, userId?: string): Promise<boolean>;
   getSession(id: string, userId?: string): Promise<Record<string, unknown> | null>;
-  getMessages(id: string): Promise<Record<string, unknown>[]>;
+  getMessages(id: string, userId?: string): Promise<Record<string, unknown>[]>;
   addMessage(id: string, message: { role: string; content: string }): Promise<Record<string, unknown>>;
 };
 
@@ -104,7 +104,8 @@ export function createInMemoryChatSessionRepository() {
       if (session) session.updatedAt = now;
       return message;
     },
-    async getMessages(sessionId: string) {
+    async getMessages(sessionId: string, userId = DEFAULT_USER) {
+      if (!sessions.some(session => session.id === sessionId && session.userId === userId)) return [];
       return messages
         .filter((m) => m.sessionId === sessionId)
         .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
@@ -222,10 +223,9 @@ export function createSqliteChatSessionRepository({ db }: { db: Database }) {
       db.prepare(`UPDATE chat_sessions SET updated_at = ? WHERE id = ?`).run(now, sessionId);
       return db.prepare(`SELECT * FROM chat_messages WHERE id = ?`).get(id) as MessageRow;
     },
-    async getMessages(sessionId: string) {
-      return db.prepare(
-        `SELECT * FROM chat_messages WHERE session_id = ? ORDER BY created_at ASC, rowid ASC`,
-      ).all(sessionId) as MessageRow[];
+    async getMessages(sessionId: string, userId = DEFAULT_USER) {
+      const { sql, args } = chatMessagesStatement(sessionId, userId);
+      return db.prepare(sql).all(...args) as MessageRow[];
     },
   };
 }

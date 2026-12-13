@@ -4,7 +4,7 @@ import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { PrivacyPolicyView } from "../src/ui/PrivacyPolicyView.js";
 import { PRIVACY_POLICY } from "../src/ui/privacyPolicyText.js";
-import { SEARCH_JOB_KEEP_MINUTES } from "../../../shared/schemas/src/contracts.js";
+import { CONVERSATION_MEMORY_HOURS, SEARCH_JOB_KEEP_MINUTES } from "../../../shared/schemas/src/contracts.js";
 
 function render() {
   return renderToStaticMarkup(React.createElement(PrivacyPolicyView, { handlers: { onBack: () => {} } }));
@@ -48,6 +48,7 @@ test("a reader can get back out of the privacy policy", () => {
 test("the privacy policy names Scaleway as the only AI provider", () => {
   const text = PRIVACY_POLICY.flatMap((s) => s.paragraphs).join("\n");
   assert.match(text, /^Scaleway[^\n]*search text and conversation context/m);
+  assert.match(text, /^Scaleway[^\n]*cards saved earlier in the chat/m);
   // The Gemini rollback was removed (#303): no server can send data to Google any more.
   assert.doesNotMatch(text, /Gemini|Google/);
 });
@@ -65,9 +66,12 @@ test("the privacy policy discloses stored recommendation feedback, who reads it 
 
 test("the privacy policy says how long a finished search waits on the server and what the device keeps", () => {
   const text = PRIVACY_POLICY.flatMap((s) => s.paragraphs).join("\n");
-  // ADR 0006: an answer waits in the server's memory for the app to collect it,
+  // ADR 0006: a finished job can be replayed independently of the saved chat,
   // and the app keeps the question of a search it is waiting for.
-  assert.match(text, new RegExp(`answer waits in the server's memory for up to ${SEARCH_JOB_KEEP_MINUTES} minutes`));
+  assert.match(text, /answer and its cards are saved with the chat/i);
+  assert.match(text, new RegExp(`replay copy in memory for up to ${SEARCH_JOB_KEEP_MINUTES} minutes`));
+  assert.match(text, /reads which bands you have seen from the saved cards/i);
+  assert.match(text, new RegExp(`unseen bands stay in server memory for up to ${CONVERSATION_MEMORY_HOURS} hours`));
   assert.match(text, /keeps the question of each search whose answer you have not seen yet/);
 });
 
@@ -76,8 +80,9 @@ test("the privacy policy says what deleting a single chat removes, and what it l
   assert.doesNotMatch(text, /conversations are kept for as long as your account exists/, "a chat can now go before the account");
   assert.match(text, /each conversation until you delete it or your account/);
   assert.match(text, /delete a single chat from the Chats list/);
+  assert.match(text, /remembered bands are cleared/);
   assert.match(text, /permanently 8 seconds later, the time you have to undo it/);
-  assert.match(text, /if the app is closed before then, the chat is kept/);
+  assert.match(text, /if the app is closed before then, the chat is kept/i);
   // The feedback row is not part of the chat: its query text outlives the chat.
   assert.match(text, /feedback you gave on its recommendations keeps its search text and the artists shown until it is deleted after 90 days or with your account/);
   assert.match(text, /with the chat it belongs to/);

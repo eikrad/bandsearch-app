@@ -6,6 +6,7 @@ import type { RecommendationPipelineResult } from "../completeRecommendationTurn
 
 import { buildSavedBandContext } from "../savedBandContext.js";
 import type { TurnListener } from "../agent/conversation/conversationService.js";
+import type { RecommendationPipelineInput } from "../recommendationPipeline.js";
 import { sendError } from "../http/errors.js";
 import { handleArtistSearch } from "../http/artistSearchHandler.js";
 import { registerEvalRoutes } from "../eval/evalRoutes.js";
@@ -64,8 +65,9 @@ export type BandsearchRouteContext = {
   resolvedArtistImageClient: { getArtistImageUrl: (name: string) => Promise<string | null> };
   resolvedChatSessionRepository: ChatSessionRepository;
   resolvedRecommendationPipeline?: {
-    recommend: (req: Record<string, unknown>, listener?: TurnListener) => Promise<RecommendationPipelineResult>;
+    recommend: (req: RecommendationPipelineInput, listener?: TurnListener) => Promise<RecommendationPipelineResult>;
     forgetUser?: (userId: string) => void;
+    forgetChat?: (userId: string | undefined, chatId: string) => void;
   };
   getRecommendationReadiness?: (() => Record<string, unknown>) | null;
   logger?: {
@@ -303,6 +305,7 @@ export function registerBandsearchRoutes(app: Express, ctx: BandsearchRouteConte
     // Also without a chat to delete: it may be gone already while a search of
     // the caller's still runs in it. Only the caller's own jobs can match.
     searchJobs.forgetChat(ownerOf(req), req.params.id);
+    resolvedRecommendationPipeline?.forgetChat?.(req.userId, req.params.id);
     if (!deleted) return sendError(res, 404, "not_found", "session not found");
     return res.status(204).end();
   });
@@ -311,7 +314,7 @@ export function registerBandsearchRoutes(app: Express, ctx: BandsearchRouteConte
     const session = await resolvedChatSessionRepository.getSession(req.params.id, req.userId);
     if (!session) return sendError(res, 404, "not_found", "session not found");
     const references = chatReferences(session, session.reference_ids ? await resolvedBandRepository.listSavedBands(req.userId) : undefined);
-    const messages = (await resolvedChatSessionRepository.getMessages(req.params.id)).map(storedMessage);
+    const messages = (await resolvedChatSessionRepository.getMessages(req.params.id, req.userId)).map(storedMessage);
     const latest = [...messages].reverse().find((message) => message.recommendations?.length);
     const feedbackEventId = latest?.eventId && await recommendationFeedback.hasRecord(latest.eventId, req.userId ?? null)
       ? latest.eventId : undefined;

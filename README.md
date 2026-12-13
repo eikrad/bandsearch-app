@@ -13,7 +13,7 @@ Bandsearch is a chat-style desktop app (Linux, Windows, macOS) backed by a Node.
 - **Finds the small bands** — you name bands or describe a sound; a language model plans targeted web searches (Brave) and reads Last.fm's similar-artist lists to collect candidates.
 - **Checks every suggestion** — each band is verified against a real MusicBrainz record before it is shown, and each pick comes with a short explanation and the sources behind it.
 - **Lets you choose how obscure** — *Cult Following*, *Underground* or *Truly Obscure*, each a range of Last.fm listeners.
-- **Holds a conversation** — follow-ups like "more" or "heavier" are answered from bands the chat already found, within seconds; bands already shown are not repeated.
+- **Holds a conversation** — ask for more from the bands a search already found, or ask about a card by its position. Even after a restart, a saved chat remembers the bands in its latest 20 answers with cards and skips them in the next search.
 - **Remembers your taste** — save bands, rate them, add categories and notes, and group them; preference-aware searches take your saved bands into account.
 - **Reopens your latest chat** with its messages and recommendation cards, even on another device signed into the same account. New chat starts clean. Choose saved bands in the empty composer to use just those bands as style references for the whole chat, including after reopening.
 - **Keeps your past chats** — the Chats list shows each one with its name and date; open one to see it as it was, cards included, rename it (it is named from its first question until you do, on every device), or delete it (with 8 seconds to undo). A search stays with the chat it was asked in while you look at another.

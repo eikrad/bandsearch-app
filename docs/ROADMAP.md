@@ -509,6 +509,8 @@ Gate: #144 before the beta ships.
 
 **After v1:**
 
+- [x] ✓ Done — #376. Continuing a saved chat after a restart or cache expiry restores only its shown cards. Follow-ups can answer or search. Picking unseen bands becomes possible again after a new search.
+
 - [ ] #157 — microphone button + Settings toggle. **Engine changed 2026-10-06:**
       `whisper-large-v3` on Scaleway, reached through a new endpoint on our API,
       instead of Android's `SpeechRecognizer` (which sends audio to Google on
