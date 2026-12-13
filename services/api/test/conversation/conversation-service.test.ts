@@ -23,15 +23,15 @@ function storedCards(...artists: string[]) {
   })) }) };
 }
 
-test("only the latest 20 readable card answers are recalled, in display order", () => {
+test("every readable card answer is recalled, in display order", () => {
   const batches = Array.from({ length: 21 }, (_, i) => storedCards(String(i), "Second"));
   const shown = shownFromStoredMessages([...batches, storedCards(), { role: "assistant" },
     { role: "assistant", batch_json: "{" }, { ...storedCards("Wrong role"), role: "user" },
     { role: "assistant", batch_json: JSON.stringify({ recommendations: [{ artist: "Partial", why: "A saved card", sourceSignals: [] }, null] }) },
   ]);
   assert.deepEqual(shown.map(answer => answer.map(card => card.name)),
-    Array.from({ length: 20 }, (_, i) => [String(i + 1), "Second"]));
-  assert.deepEqual(shown[0]![0], {
+    Array.from({ length: 21 }, (_, i) => [String(i), "Second"]));
+  assert.deepEqual(shown[1]![0], {
     name: "1", mbid: "mbid-1", verified: true, evidenceUrls: ["https://blog.example/ffo"],
     listenerCount: 20000, evidenceSnippets: [], sourceQueries: [],
   });
@@ -152,6 +152,28 @@ test("after a restart a request for more searches without offering the earlier b
   assert.deepEqual(artists(more), ["Ghost Bath", "Olhava", "Sundrowned"]);
 });
 
+test("a band shown more than 20 answers ago is still never shown again", async () => {
+  const { ask } = chat({ route: () => ({ action: "pick" }) });
+  const answers = [storedCards("Fen"), ...Array.from({ length: 20 }, (_, i) => storedCards(`Earlier ${i}`))];
+  const recallShown = async () => shownFromStoredMessages(answers);
+  const searched = await ask("more", { recallShown });
+  assert.equal(searched.turn, "search");
+  assert.deepEqual(artists(searched), ["Ghost Bath", "Olhava", "Sundrowned"]);
+  const picked = await ask("more");
+  assert.equal(picked.turn, "pick");
+  assert.deepEqual(artists(picked), ["Adorn", "Heretoir", "Svalbard"], "the search found Fen again, but it was shown long ago");
+});
+
+test("a follow-up sent without the chat's text can still be about the bands it showed", async () => {
+  const { ask, calls, searches } = chat({ route: () => ({ action: "answer" }), answer: () => "Olhava are from Russia." });
+  const recallShown = async () => shownFromStoredMessages([storedCards("Adorn", "Olhava")]);
+  const reply = await ask("where is the second one from?", { messages: [], recallShown });
+  assert.equal(reply.turn, "answer");
+  assert.equal(searches(), 0);
+  const writer = calls.find(call => call.system.startsWith("You are the conversational side"))!;
+  assert.match(writer.user, /\[LATEST_PICKS\]\n1\. Adorn\n2\. Olhava/);
+});
+
 test("after a restart prose follow-ups retain the latest card order and omit stored explanations", async () => {
   const { ask, calls, searches } = chat({ route: () => ({ action: "answer" }), answer: () => "You're welcome." });
   const recallShown = async () => shownFromStoredMessages([storedCards("Fen"), storedCards("Adorn", "Olhava")]);
@@ -183,7 +205,7 @@ test("a failed read falls back to prose and retries on the next cold turn; warm 
 
 test("deleting a chat's memory leaves the same chat id of another user alone", () => {
   const memory = createConversationMemory();
-  const conversation = { candidates: [], shown: [], obscurityTarget: undefined, diagnostics: null };
+  const conversation = { candidates: [], shown: [], seen: [], obscurityTarget: undefined, diagnostics: null };
   for (const owner of ["ana", "bo", undefined]) memory.set(conversationKey(owner, "saved")!, conversation);
   memory.forgetChat("ana", "saved");
   memory.forgetChat(undefined, "saved");
@@ -309,7 +331,7 @@ test("a cancelled message stops, and never falls back to a search", async () => 
 
 test("a deleted account's conversations are forgotten, no one else's", () => {
   const memory = createConversationMemory();
-  const conversation = { candidates: [], shown: [], obscurityTarget: undefined, diagnostics: {
+  const conversation = { candidates: [], shown: [], seen: [], obscurityTarget: undefined, diagnostics: {
     braveHitCount: 0, extractedCandidateCount: 0, verifiedCount: 0, reflectionTriggered: false, searchBudgetUsed: 0,
   } };
   const keys = [conversationKey("user-a", "chat")!, conversationKey("user-b", "chat")!, conversationKey(undefined, "chat")!];

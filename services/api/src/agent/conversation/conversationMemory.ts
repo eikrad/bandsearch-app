@@ -1,15 +1,16 @@
-import { mayBeSameArtist } from "../../../../../shared/schemas/src/artistIdentity.js";
+import { mayBeSameArtist, type ArtistRef } from "../../../../../shared/schemas/src/artistIdentity.js";
 import { CONVERSATION_MEMORY_HOURS, validateRecommendation } from "../../../../../shared/schemas/src/contracts.js";
 import { createTtlCache } from "../../integrations/ttlCache.js";
 import type { VerifiedCandidate } from "../research/candidateVerifier.js";
 import type { PipelineDiagnostics } from "../research/researchGraph.js";
 
+/** The answers the router and the answer writer are shown; `seen` keeps every band. */
 export const MAX_REMEMBERED_ANSWERS = 20;
 
-/** Reads the latest card answers in display order. An unreadable batch has no reliable card positions. */
+/** Reads every card answer in display order. An unreadable batch has no reliable card positions. */
 export function shownFromStoredMessages(messages: Record<string, unknown>[]): VerifiedCandidate[][] {
   const shown: VerifiedCandidate[][] = [];
-  for (let i = messages.length - 1; i >= 0 && shown.length < MAX_REMEMBERED_ANSWERS; i--) {
+  for (let i = messages.length - 1; i >= 0; i--) {
     const row = messages[i]!;
     if (row.role !== "assistant" || typeof row.batch_json !== "string") continue;
     let batch: unknown;
@@ -36,8 +37,10 @@ export function shownFromStoredMessages(messages: Record<string, unknown>[]): Ve
 export type Conversation = {
   /** Every candidate of the latest search, with its evidence. */
   candidates: VerifiedCandidate[];
-  /** The bands of each answer, oldest first. */
+  /** The bands of each of the latest MAX_REMEMBERED_ANSWERS answers, oldest first: what the prompts see. */
   shown: VerifiedCandidate[][];
+  /** Every band the conversation has shown, however long ago: the search never shows them again. */
+  seen: ArtistRef[];
   /** The target the latest search looked for. */
   obscurityTarget: string | undefined;
   diagnostics: PipelineDiagnostics | null;
@@ -78,12 +81,12 @@ export function conversationKey(userId: string | undefined, conversationId: stri
 
 export const bandName = (c: VerifiedCandidate) => c.canonicalName || c.name;
 
-/** Every band the conversation has shown, oldest first. */
-export function shownBands(conversation: Conversation): VerifiedCandidate[] {
-  return conversation.shown.flat();
+/** The identity of a shown band, all `seen` keeps of it. */
+export function artistRef({ name, canonicalName, mbid }: VerifiedCandidate): ArtistRef {
+  return { name, canonicalName, mbid };
 }
 
 /** Shown already, under this or any other spelling: the search treats a possible match as the same band. */
 export function isShown(candidate: VerifiedCandidate, conversation: Conversation): boolean {
-  return shownBands(conversation).some((band) => mayBeSameArtist(band, candidate));
+  return conversation.seen.some((band) => mayBeSameArtist(band, candidate));
 }

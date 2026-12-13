@@ -126,8 +126,10 @@ decides how a message is answered (`TurnKind`, reported as `meta.turn`):
 
 `turnRouter.ts` asks the research model (about 0.3 s) with the latest picks in
 order and the unseen bands with their tags. Anything doubtful, a failed router
-or a pick without result becomes a search. Picks and searches exclude bands
-shown in the latest 20 answers with cards.
+or a pick without result becomes a search. Picks and searches exclude every band
+the chat has shown (`seen`, identity only); the router and the answer writer
+see the bands of the latest 20 answers with cards. A follow-up is routed when
+the client sends the chat's text or the chat has shown bands.
 
 `conversationMemory.ts` caches each user's search candidates and shown bands
 per chat for two hours. Continuing a saved chat after expiry or restart reads
