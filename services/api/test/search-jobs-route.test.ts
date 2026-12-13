@@ -680,6 +680,36 @@ test("a search that finishes after its chat was deleted does not bring the chat 
   });
 });
 
+test("deleting a chat forgets the bands it showed, for its owner only", async () => {
+  const forgotten: Array<[string | undefined, string]> = [];
+  const recommendationPipeline = {
+    recommend: async () => ({ recommendations: [], assistantReply: "Fine.", meta: { turn: "answer" } }),
+    forgetChat: (userId: string | undefined, chatId: string) => { forgotten.push([userId, chatId]); },
+  };
+  await withServer(createApp({ recommendationPipeline }), async (base) => {
+    const api = client(base);
+    await api.follow(await api.start({ chatId: "anonymous-chat", query: "slowcore" }));
+    assert.equal((await api.send("DELETE", "/sessions/anonymous-chat")).status, 204);
+    assert.deepEqual(forgotten, [[undefined, "anonymous-chat"]]);
+  });
+  forgotten.length = 0;
+  const storage = createStorage();
+  try {
+    const app = createApp({ storage, recommendationPipeline, runtimeConfig: { jwtSecret: "search-jobs-route-test-secret" } });
+    await withServer(app, async (base) => {
+      const account = await client(base).send("POST", "/auth/register", { email: "ana@example.com", displayName: "Ana", password: "pw" });
+      const ana = client(base, String(account.data.token));
+      await ana.follow(await ana.start({ chatId: "ana-chat", query: "slowcore" }));
+      assert.equal((await ana.send("DELETE", "/sessions/ana-chat")).status, 204);
+      assert.equal(forgotten.length, 1);
+      assert.equal(forgotten[0]![1], "ana-chat");
+      assert.ok(forgotten[0]![0], "the signed-in owner's id, as the conversation key uses it");
+    });
+  } finally {
+    await storage.close();
+  }
+});
+
 test("deleting a chat leaves other chats' and other users' searches running", async () => {
   const held = heldPipeline();
   const storage = createStorage();
