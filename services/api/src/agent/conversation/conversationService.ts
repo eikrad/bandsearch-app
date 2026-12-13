@@ -192,7 +192,7 @@ export function createConversationService({ graphDeps, memory, model }: Conversa
     signal?.throwIfAborted();
     const conversation: Conversation = { candidates: [], shown, obscurityTarget: undefined, diagnostics: null };
     memory.set(key, conversation);
-    log("info", "conversation_restored", { answers: shown.length, bands: shownBands(conversation).length });
+    if (shown.length > 0) log("info", "conversation_restored", { answers: shown.length, bands: shownBands(conversation).length });
     return conversation;
   }
 

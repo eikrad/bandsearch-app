@@ -166,7 +166,7 @@ test("after a restart prose follow-ups retain the latest card order and omit sto
 });
 
 test("a failed read falls back to prose and retries on the next cold turn; warm turns use memory", async () => {
-  const { ask, calls, memory } = chat({ route: () => ({ action: "answer" }), answer: () => "You're welcome." });
+  const { ask, calls } = chat({ route: () => ({ action: "answer" }), answer: () => "You're welcome." });
   const key = conversationKey("owner", "saved")!;
   let reads = 0;
   const options = { conversationKey: key, recallShown: async () => {
@@ -179,8 +179,24 @@ test("a failed read falls back to prose and retries on the next cold turn; warm 
   assert.match(calls.at(-1)!.user, /Olhava/);
   await ask("thanks again", options);
   assert.equal(reads, 2);
-  memory.forgetChat("owner", "saved");
-  assert.equal(memory.get(key), undefined);
+});
+
+test("deleting a chat's memory leaves the same chat id of another user alone", () => {
+  const memory = createConversationMemory();
+  const conversation = { candidates: [], shown: [], obscurityTarget: undefined, diagnostics: null };
+  for (const owner of ["ana", "bo", undefined]) memory.set(conversationKey(owner, "saved")!, conversation);
+  memory.forgetChat("ana", "saved");
+  memory.forgetChat(undefined, "saved");
+  assert.equal(memory.get(conversationKey("ana", "saved")!), undefined);
+  assert.equal(memory.get(conversationKey(undefined, "saved")!), undefined);
+  assert.ok(memory.get(conversationKey("bo", "saved")!));
+});
+
+test("an older card without evidence fields is recalled with none", () => {
+  const legacy = { role: "assistant", batch_json: JSON.stringify({ recommendations: [{ artist: "Legacy", why: "A saved card", sourceSignals: [] }] }) };
+  assert.deepEqual(shownFromStoredMessages([legacy]), [[{
+    name: "Legacy", mbid: undefined, verified: false, evidenceUrls: [], listenerCount: null, evidenceSnippets: [], sourceQueries: [],
+  }]]);
 });
 
 test("cancelling while saved cards are being read leaves the owner's memory empty", async () => {
