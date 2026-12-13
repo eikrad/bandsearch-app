@@ -11,7 +11,7 @@ import {
   type ResearchGraphInput,
 } from "../research/researchGraph.js";
 import { writeAnswer } from "./answerWriter.js";
-import { isShown, MAX_REMEMBERED_ANSWERS, shownBands, type Conversation, type ConversationMemory } from "./conversationMemory.js";
+import { artistRef, isShown, MAX_REMEMBERED_ANSWERS, type Conversation, type ConversationMemory } from "./conversationMemory.js";
 import { routeTurn } from "./turnRouter.js";
 
 const ROUTE_TIMEOUT_MS = 4000;
@@ -88,7 +88,8 @@ export function createConversationService({ graphDeps, memory, model }: Conversa
 
   async function route(request: TurnRequest, conversation: Conversation | undefined, unseen: VerifiedCandidate[], listener: TurnListener): Promise<TurnKind> {
     const router = modelAt(0);
-    if (request.messages.length === 0 || !router) return "search";
+    // Without the chat's text or its bands there is nothing to follow up on.
+    if (!router || (request.messages.length === 0 && !conversation?.shown.length)) return "search";
     listener.onProgress?.({ stage: "thinking" });
     try {
       const decided = await within(ROUTE_TIMEOUT_MS, listener.signal, (signal) =>
@@ -110,6 +111,7 @@ export function createConversationService({ graphDeps, memory, model }: Conversa
     memory.set(request.conversationKey, {
       ...conversation,
       shown: shown.length > 0 ? [...conversation.shown, shown].slice(-MAX_REMEMBERED_ANSWERS) : conversation.shown,
+      seen: [...conversation.seen, ...shown.map(artistRef)],
     });
   }
 
@@ -120,12 +122,13 @@ export function createConversationService({ graphDeps, memory, model }: Conversa
       messages: request.messages,
       mode: request.mode,
       obscurityTarget: request.obscurityTarget,
-      exclude: conversation ? shownBands(conversation) : undefined,
+      exclude: conversation?.seen,
     };
     const { candidates, ...result } = await invokeResearchGraph({ ...graphDeps, ...listener }, input);
     remember(request, {
       candidates,
       shown: conversation?.shown ?? [],
+      seen: conversation?.seen ?? [],
       obscurityTarget: request.obscurityTarget,
       diagnostics: result.pipelineDiagnostics,
     }, result.recommendations);
@@ -190,9 +193,11 @@ export function createConversationService({ graphDeps, memory, model }: Conversa
       return undefined;
     }
     signal?.throwIfAborted();
-    const conversation: Conversation = { candidates: [], shown, obscurityTarget: undefined, diagnostics: null };
+    const conversation: Conversation = {
+      candidates: [], shown: shown.slice(-MAX_REMEMBERED_ANSWERS), seen: shown.flat().map(artistRef), obscurityTarget: undefined, diagnostics: null,
+    };
     memory.set(key, conversation);
-    if (shown.length > 0) log("info", "conversation_restored", { answers: shown.length, bands: shownBands(conversation).length });
+    if (shown.length > 0) log("info", "conversation_restored", { answers: shown.length, bands: conversation.seen.length });
     return conversation;
   }
 

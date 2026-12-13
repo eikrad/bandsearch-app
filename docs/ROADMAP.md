@@ -509,7 +509,7 @@ Gate: #144 before the beta ships.
 
 **After v1:**
 
-- [x] ✓ Done — #376. Continuing a saved chat after a restart or cache expiry restores only its shown cards. Follow-ups can answer or search. Picking unseen bands becomes possible again after a new search.
+- [x] ✓ Done — #376. Continuing a saved chat after a restart or cache expiry restores only its shown cards. Follow-ups can answer or search, also without the chat's text from the client. Every band the chat has shown stays excluded, not only those of its latest 20 answers. Picking unseen bands becomes possible again after a new search. Chats from before #352 have no stored cards and restore nothing.
 
 - [ ] #157 — microphone button + Settings toggle. **Engine changed 2026-10-06:**
       `whisper-large-v3` on Scaleway, reached through a new endpoint on our API,
