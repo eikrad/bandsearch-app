@@ -3,6 +3,8 @@ import type { SavedArtistItemProps, SavedArtistsHandlers, SavedArtistsViewProps 
 import * as React from "react";
 import { t } from "../i18n/i18n.js";
 import { StatusBanner } from "./StatusBanner.js";
+import { CategoryNoteEditor } from "./CategoryNoteEditor.js";
+import type { CategoryNoteUpdates } from "../savedBandActions.js";
 
 const theme = {
   pageBg: "#0d0f14",
@@ -16,23 +18,33 @@ const theme = {
   buttonBg: "#161e2e",
   buttonBorder: "#243044",
   buttonText: "#c8d4e8",
+  inputBg: "#0b0e18",
+  inputBorder: "#1e2a3a",
 };
 
 function SavedArtistItem({ artist, handlers }: { artist: SavedArtistItemProps; handlers: SavedArtistsHandlers }) {
+  // Open per row, and kept in the row: a failed save leaves what was typed in place.
+  const [isEditing, setEditing] = React.useState(false);
   const itemStyles = {
     li: {
-      display: "flex",
-      alignItems: "center",
-      justifyContent: "space-between",
       padding: "10px 12px",
       backgroundColor: theme.cardBg,
       border: `1px solid ${theme.border}`,
       borderLeft: `3px solid ${artist.isSelected ? theme.accent : theme.border}`,
       borderRadius: "8px",
     },
+    row: { display: "flex", alignItems: "center", justifyContent: "space-between" },
     name: { fontSize: "14px", fontWeight: "600", color: theme.textPrimary },
     meta: { fontSize: "12px", color: theme.textSecondary, marginTop: "2px" },
     actions: { display: "flex", gap: "6px", alignItems: "center" },
+    editBtn: {
+      background: "transparent",
+      border: "none",
+      color: isEditing ? theme.accent : theme.textTertiary,
+      fontSize: "15px",
+      cursor: "pointer",
+      padding: "4px 8px",
+    },
     tickBtn: {
       width: "28px",
       height: "28px",
@@ -65,38 +77,67 @@ function SavedArtistItem({ artist, handlers }: { artist: SavedArtistItemProps; h
     { style: itemStyles.li },
     React.createElement(
       "div",
-      null,
-      React.createElement("p", { style: itemStyles.name }, artist.name),
-      metaParts
-        ? React.createElement("p", { style: itemStyles.meta }, metaParts)
-        : null,
-    ),
-    React.createElement(
-      "div",
-      { style: itemStyles.actions },
+      { style: itemStyles.row },
       React.createElement(
-        "button",
-        {
-          type: "button",
-          className: "tick-btn",
-          "aria-pressed": artist.isSelected,
-          style: itemStyles.tickBtn,
-          onClick: () => handlers.onToggleSelection?.(artist.id),
-          title: t("savedArtists.useAsStyleRef"),
-        },
-        artist.isSelected ? "✓" : "○",
+        "div",
+        null,
+        React.createElement("p", { style: itemStyles.name }, artist.name),
+        metaParts
+          ? React.createElement("p", { style: itemStyles.meta }, metaParts)
+          : null,
       ),
       React.createElement(
-        "button",
-        {
-          type: "button",
-          style: itemStyles.deleteBtn,
-          onClick: () => handlers.onDelete?.(artist.id),
-          "aria-label": t("savedArtists.remove", { name: artist.name }),
-        },
-        "×",
+        "div",
+        { style: itemStyles.actions },
+        React.createElement(
+          "button",
+          {
+            type: "button",
+            className: "edit-btn",
+            "aria-expanded": isEditing,
+            style: itemStyles.editBtn,
+            onClick: () => setEditing((open) => !open),
+            title: t("savedArtists.edit", { name: artist.name }),
+            "aria-label": t("savedArtists.edit", { name: artist.name }),
+          },
+          "···",
+        ),
+        React.createElement(
+          "button",
+          {
+            type: "button",
+            className: "tick-btn",
+            "aria-pressed": artist.isSelected,
+            style: itemStyles.tickBtn,
+            onClick: () => handlers.onToggleSelection?.(artist.id),
+            title: t("savedArtists.useAsStyleRef"),
+          },
+          artist.isSelected ? "✓" : "○",
+        ),
+        React.createElement(
+          "button",
+          {
+            type: "button",
+            style: itemStyles.deleteBtn,
+            onClick: () => handlers.onDelete?.(artist.id),
+            "aria-label": t("savedArtists.remove", { name: artist.name }),
+          },
+          "×",
+        ),
       ),
     ),
+    isEditing
+      ? React.createElement(CategoryNoteEditor, {
+          source: { categories: artist.categoryTags, note: artist.note, noteEdited: artist.noteEdited },
+          theme,
+          onSave: async (updates: CategoryNoteUpdates) => {
+            // Closes only once the save worked; on failure the status line says
+            // so and the typed text stays.
+            if ((await handlers.onSaveCategoryNote?.(artist.id, updates)) === true) setEditing(false);
+          },
+          onClose: () => setEditing(false),
+        })
+      : null,
   );
 }
 

@@ -211,3 +211,33 @@ test("a slow Save followed by Rate keeps the user's chosen rating", async () => 
   assert.equal(app.getState().savedBands[0].rating, 4);
   assert.equal(app.getState().savedBands[0].note, "An atmospheric pick.");
 });
+
+test("updateSavedBand edits exactly the band it is given, even when another saved band shares the name (#380)", async () => {
+  const { app, patched, bands } = appWithFakeServer([
+    { id: "uk", name: "Nirvana", musicbrainzArtistId: "mb-nirvana-uk", categories: [], note: "UK band", noteEdited: false },
+    { id: "us", name: "Nirvana", musicbrainzArtistId: "local-nirvana", categories: [], note: "US band", noteEdited: false },
+  ]);
+
+  const updated = await app.updateSavedBand("us", { categories: ["grunge"] });
+
+  assert.deepEqual(patched, [{ id: "us", body: { categories: ["grunge"] } }], "only the touched field, only that band");
+  assert.deepEqual(updated.categories, ["grunge"]);
+  assert.deepEqual(bands.get("uk")?.categories, []);
+});
+
+test("updateSavedBand with a note marks it as the user's own; with categories only it leaves the note's provenance alone (#380, ADR 0002)", async () => {
+  const { app, bands } = appWithFakeServer([
+    { id: "b1", name: "Fen", musicbrainzArtistId: "mb-fen", categories: [], note: "Model words", noteEdited: false },
+  ]);
+
+  await app.updateSavedBand("b1", { categories: ["atmospheric"] });
+  assert.equal(bands.get("b1")?.noteEdited, false);
+
+  await app.updateSavedBand("b1", { note: "Mine" });
+  assert.equal(bands.get("b1")?.noteEdited, true);
+});
+
+test("updateSavedBand rejects when the server refuses, so the editor can stay open (#380)", async () => {
+  const { app } = appWithFakeServer();
+  await assert.rejects(() => app.updateSavedBand("missing", { note: "x" }));
+});

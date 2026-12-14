@@ -31,6 +31,7 @@ function fakeShellApp(overrides: Partial<SavedArtistsShellCollaborator> = {}): S
     searchArtists: async (): Promise<ArtistSearchResult[]> => [],
     saveBand: async () => ({}),
     deleteSavedBand: async () => ({}),
+    updateSavedBand: async () => ({}),
     exportPreferences: async () => [],
     importPreferences: async () => ({ imported: 0, skipped: 0, failed: 0 }),
     createGroup: async () => ({}),
@@ -275,6 +276,64 @@ test("the mounted screen deletes a saved artist through the app", async () => {
   await screen.handlers().onDelete?.("b1");
 
   assert.deepEqual(deleted, ["b1"]);
+});
+
+// --- Editing a saved band's category and note (#380) ----------------------
+
+test("each saved artist carries its note and whether the note is the user's own", async () => {
+  const screen = await savedScreenWith({
+    listSavedBands: async () => [{ ...CODEINE, note: "Slow and sad", noteEdited: true }, { ...BEDHEAD, note: "Model words" }],
+  });
+
+  const [codeine, bedhead] = screen.shell.getViewProps().artists;
+
+  assert.deepEqual([codeine.note, codeine.noteEdited], ["Slow and sad", true]);
+  assert.deepEqual([bedhead.note, bedhead.noteEdited], ["Model words", false]);
+});
+
+test("the mounted screen saves a band's category and note through the app, by the band's id", async () => {
+  const edits: unknown[] = [];
+  const screen = await savedScreenWith({
+    updateSavedBand: async (id: string, updates) => { edits.push([id, updates]); return {}; },
+  });
+
+  const saved = await screen.handlers().onSaveCategoryNote?.("b1", { categories: ["slowcore", "sadcore"] });
+
+  assert.deepEqual(edits, [["b1", { categories: ["slowcore", "sadcore"] }]]);
+  assert.equal(saved, true);
+  assert.deepEqual(screen.statusMessage(), { type: "success", message: "Saved changes to Codeine." });
+});
+
+test("after saving, the screen shows the band's new categories", async () => {
+  let categories = ["slowcore"];
+  const screen = await savedScreenWith({
+    listSavedBands: async () => [{ ...CODEINE, categories }],
+    updateSavedBand: async (_id: string, updates) => { categories = updates.categories ?? categories; return {}; },
+  });
+
+  await screen.handlers().onSaveCategoryNote?.("b1", { categories: ["sadcore"] });
+
+  assert.deepEqual(screen.shell.getViewProps().artists[0].categoryTags, ["sadcore"]);
+});
+
+test("a failed save says so and reports it, so the editor stays open with what was typed", async () => {
+  const screen = await savedScreenWith({ updateSavedBand: offline });
+
+  const saved = await screen.handlers().onSaveCategoryNote?.("b1", { note: "Typed words" });
+
+  assert.equal(saved, false);
+  assert.deepEqual(screen.statusMessage(), { type: "error", message: "Could not save changes to Codeine." });
+});
+
+test("saving an editor nothing was typed in sends nothing and closes it quietly", async () => {
+  const edits: unknown[] = [];
+  const screen = await savedScreenWith({ updateSavedBand: async (...args) => { edits.push(args); return {}; } });
+
+  const saved = await screen.handlers().onSaveCategoryNote?.("b1", {});
+
+  assert.equal(saved, true);
+  assert.deepEqual(edits, []);
+  assert.equal(screen.statusMessage(), null);
 });
 
 // --- The saved screen says what its actions did (#313) -----------------------

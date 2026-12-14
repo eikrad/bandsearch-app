@@ -9,15 +9,10 @@ import { validateObscurityTarget } from "../../../../shared/schemas/src/contract
 import type { ObscurityTarget } from "../../../../shared/schemas/src/contracts.js";
 import { ObscurityTargetPicker } from "./ObscurityTargetPicker.js";
 import { FeedbackReactionBar } from "./FeedbackReactionBar.js";
-import {
-  categoryNoteUpdates,
-  editCategories,
-  editNote,
-  nextRatingForStarTap,
-  startCategoryNoteDraft,
-} from "../cardActionLogic.js";
+import { nextRatingForStarTap } from "../cardActionLogic.js";
+import { CategoryNoteEditor } from "./CategoryNoteEditor.js";
 
-export function getTheme(modeValue: string) {
+function getTheme(modeValue: string) {
   const isWarm = modeValue === "preference-aware";
   return {
     pageBg: "#0d0f14",
@@ -171,136 +166,6 @@ function RatingStars({
           },
         },
         rating !== null && n <= rating ? "★" : "☆",
-      ),
-    ),
-  );
-}
-
-// The ··· overflow, behind Category/Note. UI_GUIDELINES.md: "Category shapes
-// what gets recommended... the distinction from an artist group — which does
-// not affect recommendations — is otherwise invisible," and a note stays
-// labelled as the model's own words until the user edits it (ADR 0002).
-export function CategoryNoteSheet({
-  card,
-  theme,
-  onSave,
-  onClose,
-}: {
-  card: CardViewProps;
-  theme: ReturnType<typeof getTheme>;
-  onSave: (updates: CategoryNoteUpdates) => void;
-  onClose: () => void;
-}) {
-  // What gets sent is decided by the draft (cardActionLogic.ts), not here.
-  const [draft, setDraft] = React.useState(() => startCategoryNoteDraft(card));
-
-  const fieldLabelStyle: React.CSSProperties = {
-    display: "grid",
-    gap: "4px",
-    fontSize: "12px",
-    color: theme.textTertiary,
-  };
-  const fieldStyle = {
-    backgroundColor: theme.inputBg,
-    color: theme.textPrimary,
-    border: `1px solid ${theme.inputBorder}`,
-    borderRadius: "6px",
-    padding: "6px 10px",
-    fontSize: "13px",
-    fontFamily: "inherit",
-  };
-
-  return React.createElement(
-    "div",
-    {
-      className: "category-note-sheet",
-      style: {
-        marginTop: "8px",
-        padding: "10px",
-        border: `1px solid ${theme.border}`,
-        borderRadius: "8px",
-        backgroundColor: theme.pageBg,
-        display: "grid",
-        gap: "8px",
-      },
-    },
-    React.createElement(
-      "p",
-      { style: { fontSize: "12px", color: theme.textSecondary, margin: 0, lineHeight: 1.4 } },
-      "Category shapes what gets recommended next. An artist group is only for your own organizing — it does not affect recommendations.",
-    ),
-    React.createElement(
-      "label",
-      { style: fieldLabelStyle },
-      "Category (comma-separated)",
-      React.createElement("input", {
-        type: "text",
-        value: draft.categoriesText,
-        onChange: (event: React.ChangeEvent<HTMLInputElement>) => {
-          const text = event.target.value;
-          setDraft((current) => editCategories(current, text));
-        },
-        style: fieldStyle,
-      }),
-    ),
-    React.createElement(
-      "label",
-      { style: fieldLabelStyle },
-      "Note",
-      draft.noteIsAiSuggested
-        ? React.createElement(
-            "span",
-            { style: { fontSize: "11px", fontStyle: "italic" } },
-            "AI-suggested — stays out of future recommendations until you edit it.",
-          )
-        : null,
-      React.createElement("textarea", {
-        value: draft.note,
-        onChange: (event: React.ChangeEvent<HTMLTextAreaElement>) => {
-          const text = event.target.value;
-          setDraft((current) => editNote(current, text));
-        },
-        rows: 3,
-        style: { ...fieldStyle, resize: "vertical" as const },
-      }),
-    ),
-    React.createElement(
-      "div",
-      { style: { display: "flex", gap: "8px", justifyContent: "flex-end" } },
-      React.createElement(
-        "button",
-        {
-          type: "button",
-          onClick: onClose,
-          style: {
-            background: "transparent",
-            border: `1px solid ${theme.border}`,
-            borderRadius: "6px",
-            color: theme.textSecondary,
-            fontSize: "12px",
-            padding: "5px 12px",
-            cursor: "pointer",
-          },
-        },
-        "Cancel",
-      ),
-      React.createElement(
-        "button",
-        {
-          type: "button",
-          onClick: () => onSave(categoryNoteUpdates(draft)),
-          style: {
-            backgroundColor: theme.accent,
-            color: "#0a0d14",
-            border: "none",
-            borderRadius: "6px",
-            fontSize: "12px",
-            fontWeight: 600,
-            padding: "5px 12px",
-            cursor: "pointer",
-          },
-        },
-        "Save",
       ),
     ),
   );
@@ -488,8 +353,8 @@ function RecommendationCard({ card, theme, isMobile, handlers }: { card: CardVie
       renderCardActions(card, theme, handlers, () => setSheetOpen((open) => !open)),
     ),
     sheetOpen
-      ? React.createElement(CategoryNoteSheet, {
-          card,
+      ? React.createElement(CategoryNoteEditor, {
+          source: card,
           theme,
           onSave: (updates: CategoryNoteUpdates) => {
             handlers.onSaveCategoryNote?.(card.target, updates);

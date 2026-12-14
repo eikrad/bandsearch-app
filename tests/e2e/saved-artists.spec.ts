@@ -69,6 +69,36 @@ test("exports the saved artists", async ({ page, request }) => {
   expect((await download).suggestedFilename()).toBe("bandsearch-artists.json");
 });
 
+test("edits a saved artist's category and note without a chat card (#380)", async ({ page, request }) => {
+  const artist = `Mogwai ${Date.now()}`;
+  await seedArtist(page, request, artist);
+  await page.goto("/#/saved");
+  const row = page.locator("li", { hasText: artist }).first();
+  await expect(row).toBeVisible({ timeout: 15000 });
+
+  await row.getByRole("button", { name: `Edit category and note of ${artist}` }).click();
+  const editor = row.locator(".category-note-sheet");
+  await expect(editor.locator("textarea")).toHaveValue("seeded");
+  await editor.getByLabel("Category (comma-separated)").fill("post-rock, instrumental");
+  const patched = page.waitForResponse((response) =>
+    response.url().includes("/preferences/") && response.request().method() === "PATCH");
+  await editor.getByRole("button", { name: "Save", exact: true }).click();
+
+  // Only the touched field goes out; the note keeps its provenance.
+  expect(JSON.parse((await patched).request().postData() ?? "{}")).toEqual({ categories: ["post-rock", "instrumental"] });
+  await expect(editor).toHaveCount(0);
+  await expect(row).toContainText("post-rock, instrumental");
+  await expect(page.getByText(`Saved changes to ${artist}.`)).toBeVisible();
+
+  await row.getByRole("button", { name: `Edit category and note of ${artist}` }).click();
+  await row.locator("textarea").fill("Mine now");
+  const notePatched = page.waitForResponse((response) =>
+    response.url().includes("/preferences/") && response.request().method() === "PATCH");
+  await row.getByRole("button", { name: "Save", exact: true }).click();
+  const body = (await notePatched).request().postData() ?? "{}";
+  expect(JSON.parse(body)).toEqual({ note: "Mine now" });
+});
+
 test("deletes a saved artist", async ({ page, request }) => {
   // A name no other spec seeds, so the count assertion below cannot see a duplicate.
   await seedArtist(page, request, "Slint");

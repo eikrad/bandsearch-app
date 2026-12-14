@@ -7,6 +7,14 @@
     "startClean": "Start clean",
     "chats": "Chats"
   },
+  "categoryNote": {
+    "explain": "Category shapes what gets recommended next. An artist group is only for your own organizing — it does not affect recommendations.",
+    "categoryLabel": "Category (comma-separated)",
+    "noteLabel": "Note",
+    "aiSuggested": "AI-suggested — stays out of future recommendations until you edit it.",
+    "cancel": "Cancel",
+    "save": "Save"
+  },
   "common": {
     "cancel": "Cancel",
     "loading": "Loading…",
@@ -192,8 +200,11 @@
       "importFailed": "Import failed.",
       "createGroupFailed": "Could not create the group {{name}}.",
       "deleteGroupFailed": "Could not delete the group.",
-      "autoGroupFailed": "Could not group by genre."
-    }
+      "autoGroupFailed": "Could not group by genre.",
+      "edited": "Saved changes to {{name}}.",
+      "editFailed": "Could not save changes to {{name}}."
+    },
+    "edit": "Edit category and note of {{name}}"
   },
   "errors": {
     "rateLimited": "Too many recommendation requests in a short window. Wait about a minute, then try again.",

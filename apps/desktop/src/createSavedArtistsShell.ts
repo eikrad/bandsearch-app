@@ -1,5 +1,5 @@
 import { t } from "./i18n/i18n.js";
-import type { SavedBandTarget } from "./savedBandActions.js";
+import type { CategoryNoteUpdates, SavedBandTarget } from "./savedBandActions.js";
 import type { ArtistGroup, ArtistSearchResult, SavedBand } from "./domain.js";
 import type { SavedArtistsViewProps } from "./ui/viewTypes.js";
 import { createStatusMessage, type StatusMessage, type StatusMessageOptions } from "./statusMessage.js";
@@ -17,6 +17,7 @@ export type SavedArtistsShellCollaborator = {
   searchArtists(query: string): Promise<ArtistSearchResult[]>;
   saveBand(target: SavedBandTarget): Promise<unknown>;
   deleteSavedBand(id: string): Promise<unknown>;
+  updateSavedBand(id: string, updates: CategoryNoteUpdates): Promise<unknown>;
   exportPreferences(): Promise<unknown[]>;
   importPreferences(bands: unknown[]): Promise<ImportOutcome>;
   createGroup(name: string): Promise<unknown>;
@@ -102,6 +103,7 @@ export function createSavedArtistsShell({
           rating: band.rating,
           categoryTags: band.categories || [],
           note: band.note || "",
+          noteEdited: band.noteEdited ?? false,
           isSelected: state.selectedIds.includes(band.id),
         })),
         selectedCount: state.selectedIds.length,
@@ -168,6 +170,25 @@ export function createSavedArtistsShell({
       }
       status.show({ type: "success", message: t("savedArtists.status.removed", { name }) });
       await reloadAll();
+    },
+    /**
+     * Saves the fields of a band's Category/Note editor the user touched.
+     * Resolves whether it worked: on failure nothing reloads, and the caller
+     * keeps the editor open so the typed text is not lost.
+     */
+    async editArtist(id: string, updates: CategoryNoteUpdates): Promise<boolean> {
+      // Nothing was touched: there is nothing to save, and nothing to say.
+      if (updates.categories === undefined && updates.note === undefined) return true;
+      const name = state.savedArtists.find((band) => band.id === id)?.name ?? "the artist";
+      try {
+        await app.updateSavedBand(id, updates);
+      } catch {
+        status.show({ type: "error", message: t("savedArtists.status.editFailed", { name }) });
+        return false;
+      }
+      status.show({ type: "success", message: t("savedArtists.status.edited", { name }) });
+      await reloadAll();
+      return true;
     },
     /** The saved artists to download, or undefined when there is nothing to save. */
     async exportArtists(): Promise<unknown[] | undefined> {

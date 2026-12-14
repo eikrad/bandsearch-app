@@ -207,6 +207,20 @@ Category/Note editor (behind `···`):
 - The editor writes only the fields the user edits. Editing a note leaves
   categories unchanged; editing categories leaves the note unchanged.
 
+**In Saved Artists (#380).** Each row has a `···` button ("Edit category and
+note of *name*") beside the style-reference tick and `×`. It opens the same
+editor inline under the row, so a band can be annotated after its card has left
+the chat. The editor is the same component (`CategoryNoteEditor`) with the same
+field rule. It edits the band the row shows, found by its id, never by name, so
+two saved bands that share a name stay apart. Save closes the editor and says
+"Saved changes to *name*."; a failed save says "Could not save changes to
+*name*." and leaves the editor open with what was typed. Saving without having
+touched a field sends nothing.
+
+> **Phone, not yet built.** The row's 44 px targets and the full-screen editor
+> on the phone belong to #156 and #154. Until then the inline panel is used at
+> every width.
+
 ## Connecting State (locked)
 
 Shown at startup while the API is being polled, and when polling gives up. It

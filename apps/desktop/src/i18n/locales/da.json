@@ -7,6 +7,14 @@
     "startClean": "Start forfra",
     "chats": "Chats"
   },
+  "categoryNote": {
+    "explain": "Kategori bestemmer, hvad der bliver anbefalet næste gang. En kunstnergruppe er kun til din egen organisering – den påvirker ikke anbefalinger.",
+    "categoryLabel": "Kategori (adskilt med komma)",
+    "noteLabel": "Note",
+    "aiSuggested": "AI-forslag – holdes uden for fremtidige anbefalinger, indtil du redigerer det.",
+    "cancel": "Annuller",
+    "save": "Gem"
+  },
   "common": {
     "cancel": "Annuller",
     "loading": "Indlæser…",
@@ -192,8 +200,11 @@
       "importFailed": "Import mislykkedes.",
       "createGroupFailed": "Kunne ikke oprette gruppen {{name}}.",
       "deleteGroupFailed": "Kunne ikke slette gruppen.",
-      "autoGroupFailed": "Kunne ikke gruppere efter genre."
-    }
+      "autoGroupFailed": "Kunne ikke gruppere efter genre.",
+      "edited": "Gemte ændringer til {{name}}.",
+      "editFailed": "Kunne ikke gemme ændringer til {{name}}."
+    },
+    "edit": "Rediger kategori og note for {{name}}"
   },
   "errors": {
     "rateLimited": "For mange anbefalingsforespørgsler på kort tid. Vent et minut og prøv igen.",
