@@ -148,7 +148,7 @@ for (const width of [360, 1280]) {
     await page.goto("/");
     const choose = page.getByRole("button", { name: "Choose saved bands" });
     await choose.click();
-    await page.locator("li", { hasText: "Fen" }).getByRole("button").first().click();
+    await page.locator("li", { hasText: "Fen" }).locator("button.tick-btn").click();
     const confirm = page.getByRole("button", { name: "Use as style reference", exact: true });
     await expect(confirm).toBeInViewport();
     await confirm.click();
