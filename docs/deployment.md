@@ -226,6 +226,13 @@ your rights. Two endpoints back the Settings controls:
 | `GET /account/export` | Art. 15/20: everything held about the account (profile, saved bands, groups, chat sessions with messages and recommendation cards, feedback) |
 | `POST /account/delete` | Art. 17: erases every user-scoped row, password-confirmed |
 
+The written records behind the policy are in `docs/privacy/`: the
+[AI literacy note](privacy/ai-literacy.md) (AI Act Art. 4; read it before you
+operate a deployment), the [DPIA screening](privacy/dpia-screening-2026-12-14.md)
+(GDPR Art. 35) and the [processor terms check](privacy/processor-terms-check-2026-12-14.md).
+Redo the screening when one of its listed triggers happens, for example when
+signup opens beyond invitations.
+
 Erasure deletes from every table in `USER_SCOPED_TABLES`
 (`services/api/src/privacy/userDataStore.ts`) in one transaction; a schema test
 checks that every table with a `user_id` column is on that list. Data flows
