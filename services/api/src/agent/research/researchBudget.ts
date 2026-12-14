@@ -6,12 +6,33 @@
  */
 export const RANKING_RESERVE_MS = 20_000;
 
+/**
+ * How long each research node may take. The graph enforces it twice, in
+ * `budget.run(cap, …)` and in the model call's own `timeoutMs`, so it is named
+ * here once: a change to one node's cap is one edit. Ranking's cap is
+ * RANKING_RESERVE_MS above.
+ */
+export const NODE_CAP_MS = {
+  plan: 20_000,
+  /** Extracting candidates from the first round of hits. */
+  extract: 18_000,
+  /** Extracting candidates from a later round's hits. */
+  extractAgain: 12_000,
+  /** The reflector deciding whether another round is needed. */
+  assess: 6_000,
+  /** One Brave search call. */
+  search: 10_000,
+} as const;
+
 export type ResearchBudget = {
   allocate(cap: number): number;
   remaining(): number;
   run<T>(cap: number, work: (signal: AbortSignal) => Promise<T>): Promise<T>;
-  /** Child scope that ends early, leaving up to ms (at most one third) for final ranking. */
-  reserve(ms: number): ResearchBudget;
+  /**
+   * Child scope that ends `ms` before this budget does (at most one third of
+   * what is left), so that time stays free for final ranking.
+   */
+  endingBefore(ms: number): ResearchBudget;
   close(): void;
 };
 
@@ -36,7 +57,7 @@ function deadlineBudget(deadline: number): ResearchBudget {
     remaining,
     allocate: (cap) => Math.min(cap, remaining()),
     // Small configured budgets still need time to gather evidence.
-    reserve(ms) {
+    endingBefore(ms) {
       const child = deadlineBudget(Math.floor(deadline - Math.min(ms, remaining() / 3)));
       children.push(child);
       return child;

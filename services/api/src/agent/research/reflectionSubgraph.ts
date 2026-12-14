@@ -6,7 +6,7 @@ import { type MusicBrainzVerifyClient, type VerifiedCandidate } from "./candidat
 import { runCandidatePoolRound } from "./candidatePoolRound.js";
 import { createRecommendationReflector } from "./recommendationReflector.js";
 import { errorMessage, type ChatModelClient } from "../modelUtils.js";
-import type { ResearchBudget } from "./researchBudget.js";
+import { NODE_CAP_MS, type ResearchBudget } from "./researchBudget.js";
 import type { ResearchCache } from "./researchCache.js";
 import type { SearchPlan } from "./webSearchPlanner.js";
 import type { ChatModelFactory } from "../../llm/chatModel.js";
@@ -74,9 +74,9 @@ export function buildReflectionSubgraph(deps: ReflectionSubgraphDeps) {
         return { nextExtraQueries: [], reflectionUsed: state.reflectionUsed };
       }
       if (deps.budget.remaining() <= 0) return { nextExtraQueries: [], reflectionUsed: true };
-      return deps.budget.run(6000, async (signal) => {
+      return deps.budget.run(NODE_CAP_MS.assess, async (signal) => {
         const reflector = await createRecommendationReflector({
-          timeoutMs: deps.budget.allocate(6000),
+          timeoutMs: deps.budget.allocate(NODE_CAP_MS.assess),
           signal,
           maxExtraQueries: deps.maxReflectionSearches,
           modelClient: deps.modelClient,

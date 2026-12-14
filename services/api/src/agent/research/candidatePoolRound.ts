@@ -1,7 +1,7 @@
 import { findArtist } from "../../../../../shared/schemas/src/artistIdentity.js";
 import { createCandidateExtractor, mergeExtractedCandidates, type ExtractedCandidate, type SearchHitInput } from "./candidateExtractor.js";
 import { mergeVerifiedCandidates, verifyCandidatesWithMusicBrainz, type MusicBrainzVerifyClient, type VerifiedCandidate } from "./candidateVerifier.js";
-import type { ResearchBudget } from "./researchBudget.js";
+import { NODE_CAP_MS, type ResearchBudget } from "./researchBudget.js";
 import type { ResearchCache } from "./researchCache.js";
 import { errorMessage, type ChatModelClient } from "../modelUtils.js";
 import type { ChatModelFactory } from "../../llm/chatModel.js";
@@ -34,7 +34,7 @@ export async function runCandidatePoolRound(
   let fresh: ExtractedCandidate[] = [];
 
   if (input.hits.length > 0 && deps.budget.remaining() > 0) {
-    const extractorBudgetMs = input.phase === "initial" ? 18000 : 12000;
+    const extractorBudgetMs = input.phase === "initial" ? NODE_CAP_MS.extract : NODE_CAP_MS.extractAgain;
     try {
       fresh = await deps.budget.run(extractorBudgetMs, async (signal) => {
         const extract = await createCandidateExtractor({
