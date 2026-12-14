@@ -26,6 +26,9 @@ time.
 | [deployment.md](deployment.md) | Running the API: configuration, storage backends, auth modes, closed-beta admin CLI, Render, privacy duties |
 | [architecture/ARCHITECTURE.md](architecture/ARCHITECTURE.md) | How the system works: components, routes, conversation turns, search jobs, research graph, eval layer, storage, auth, desktop client |
 | [evaluation.md](evaluation.md) | Offline evaluation: golden runs, replay, constraints, run history, dashboard, judge calibration, turn routing |
+| [privacy/ai-literacy.md](privacy/ai-literacy.md) | AI literacy note (AI Act Art. 4): what the system does, where it is weak, what the operator checks, whom to tell |
+| [privacy/dpia-screening-2026-12-14.md](privacy/dpia-screening-2026-12-14.md) | Dated DPIA screening (GDPR Art. 35, WP248): why no full DPIA now, and when to redo it |
+| [privacy/processor-terms-check-2026-12-14.md](privacy/processor-terms-check-2026-12-14.md) | What was checked, and when, about the Turso and Last.fm terms |
 | [releasing.md](releasing.md) | Release process: release-please, Conventional Commits, merge rules, installer builds, signing, in-app updates |
 | [ROADMAP.md](ROADMAP.md) | Work queue and the phase-by-phase record of what is done and open |
 | [maintenance.md](maintenance.md) | Dependency audits, upgrade notes and the maintenance log |
