@@ -20,7 +20,7 @@ import { createLastFmEnrichment } from "./lastFmEnrichment.js";
 import { asksLastFmFirst, enoughFromLastFm } from "./lastFmFirst.js";
 import { createRecommendationRanker } from "./recommendationRanker.js";
 import { buildReflectionSubgraph } from "./reflectionSubgraph.js";
-import { createResearchBudget, RANKING_RESERVE_MS, type ResearchBudget } from "./researchBudget.js";
+import { createResearchBudget, NODE_CAP_MS, RANKING_RESERVE_MS, type ResearchBudget } from "./researchBudget.js";
 import type { ResearchCache } from "./researchCache.js";
 import { createWebSearchPlanner, fallbackSearchPlan, type SearchPlan } from "./webSearchPlanner.js";
 import type { ChatModelFactory } from "../../llm/chatModel.js";
@@ -125,7 +125,7 @@ async function runBraveQueries(
 ): Promise<{ hits: SearchHitInput[]; calls: number }> {
   const brave = createBraveSearchClient({
     apiKey: config.apiKey,
-    timeoutMs: config.budget.allocate(10000),
+    timeoutMs: config.budget.allocate(NODE_CAP_MS.search),
     retries: 1,
     dedupCache: config.dedupCache,
     fetchImpl: config.fetchImpl,
@@ -155,7 +155,7 @@ export async function buildResearchGraph(deps: ResearchGraphDeps, budget: Resear
   const log = deps.onLog ?? (() => {});
 
   // Research ends early so final ranking always has its reserve within the total deadline.
-  const researchScope = budget.reserve(RANKING_RESERVE_MS);
+  const researchScope = budget.endingBefore(RANKING_RESERVE_MS);
   const musicBrainzFor = (signal: AbortSignal) => createMusicBrainzClient({
     timeoutMs: deps.musicBrainzTimeoutMs ?? 5000,
     retries: deps.musicBrainzRetries ?? 1,
@@ -211,9 +211,9 @@ export async function buildResearchGraph(deps: ResearchGraphDeps, budget: Resear
   });
 
   const graph = new StateGraph(RESEARCH_SCHEMA)
-    .addNode("plan", async (state) => researchScope.run(20000, async (signal) => {
+    .addNode("plan", async (state) => researchScope.run(NODE_CAP_MS.plan, async (signal) => {
       const planWeb = await createWebSearchPlanner({
-        timeoutMs: researchScope.allocate(20000),
+        timeoutMs: researchScope.allocate(NODE_CAP_MS.plan),
         signal,
         modelClient: deps.modelClient,
         chatModel: deps.chatModel,

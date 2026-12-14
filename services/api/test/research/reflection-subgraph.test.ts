@@ -6,6 +6,7 @@ import { createResearchBudget } from "../../src/agent/research/researchBudget.js
 import type { MusicBrainzVerifyClient, VerifiedCandidate } from "../../src/agent/research/candidateVerifier.js";
 import type { SearchHitInput } from "../../src/agent/research/candidateExtractor.js";
 import { extractedCandidates, fakeModelClient } from "../helpers/researchGraphHarness.js";
+import { scriptedBudget } from "../helpers/scriptedBudget.js";
 
 /**
  * The reflection loop's routing.
@@ -196,15 +197,11 @@ test("reflection loops up to maxRounds when the reflector keeps asking", async (
 test("reflection stops mid-loop when the budget drains during a round", async () => {
   const searchCalls: string[][] = [];
 
-  // `ResearchBudget` is a plain interface, so a scripted one makes the second
-  // guard — the one on verify_r — deterministic instead of clock-racy. Tying
-  // the drain to "a search has happened" avoids depending on how many times
-  // the graph asks for the remaining time.
-  const drainingBudget = {
-    ...createResearchBudget(120_000),
-    allocate: (cap: number) => cap,
-    remaining: () => (searchCalls.length === 0 ? 120_000 : 1_000),
-  };
+  // A scripted budget makes the second guard, the one on verify_r,
+  // deterministic instead of clock-racy. Tying the drain to "a search has
+  // happened" avoids depending on how many times the graph asks for the
+  // remaining time. `run` honours the script too.
+  const drainingBudget = scriptedBudget(() => (searchCalls.length === 0 ? 120_000 : 1_000));
 
   const logs: { level: string; event: string }[] = [];
   const { client } = fakeModelClient({
