@@ -469,6 +469,16 @@ flowchart TD
 - **Stack:** Tauri (Rust shell) + React (TypeScript)
 - **API process:** spawned as a Node.js child process; production builds use a Tauri-bundled Node sidecar
 - **Screens:** Welcome, Login, Register, Reset Password, Chat, Chats (`#/chats`: past chats to open, rename or delete, `createChatsShell.ts` + `ui/ChatsView.ts`), Saved Artists, Settings, Privacy policy (`#/privacy`) and a Connecting screen while the API starts (responsive layout via `matchMedia`, breakpoint 767 px), plus supporting UI like `FeedbackReactionBar` (Tier 3 eval feedback), `ObscurityTargetPicker` and `UpdateBanner` (in-app update notice)
+- **Content-Security-Policy (#333):** `app.security.csp` in `tauri.conf.json`
+  allows only the bundled script (`script-src 'self'`; Tauri adds its hash),
+  closes `object-src`, `frame-src`, `base-uri` and `form-action`, and keeps
+  inline `style=""` working (`style-src-attr`). `connect-src` allows Tauri's
+  IPC, `https:` (the hosted API and any endpoint saved in Settings), and plain
+  `http` only for `localhost`, `127.0.0.1` and `*.local`, the same exceptions
+  Android will use (#159, #391). It cannot be narrower than `https:` while the
+  endpoint is user-set, so the policy stops injected scripts, not a script that
+  is already running from sending data out. An `http://` endpoint on another
+  host (for example a LAN IP) no longer connects.
 - **API key storage:** OS config directory (`~/.config/bandsearch/config.json` on Linux)
 - **Chat search path:** `chatAppModel.ts` owns the search lifecycle — submit,
   retry, cancel, loading and the last query. `chatRenderAdapter.ts` turns the

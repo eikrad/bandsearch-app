@@ -115,3 +115,54 @@ test("tauri.conf.json enables updater artifacts for signed releases", () => {
     "Expected GitHub latest.json updater endpoint",
   );
 });
+
+/** The window's CSP as directive → sources (#333). `null` or a string would not be a policy we can check. */
+function readCsp(): Record<string, string[]> {
+  const confPath = path.join(root, "src-tauri/tauri.conf.json");
+  const parsed: unknown = JSON.parse(fs.readFileSync(confPath, "utf8"));
+  assert.ok(isRecord(parsed) && isRecord(parsed.app) && isRecord(parsed.app.security));
+  const csp = parsed.app.security.csp;
+  assert.ok(isRecord(csp), "app.security.csp must be set, as an object of directives (#333)");
+  return Object.fromEntries(
+    Object.entries(csp).map(([directive, sources]) => [
+      directive,
+      (Array.isArray(sources) ? sources.map(String) : String(sources).split(/\s+/)).filter(Boolean),
+    ]),
+  );
+}
+
+test("the window has a CSP that allows only the app's own scripts (#333)", () => {
+  const csp = readCsp();
+  assert.deepEqual(csp["default-src"], ["'self'"]);
+  // Tauri adds a hash for the bundled script itself; nothing else may run.
+  assert.deepEqual(csp["script-src"], ["'self'"], "no 'unsafe-inline', no 'unsafe-eval', no remote scripts");
+  for (const directive of ["object-src", "frame-src", "base-uri", "form-action"]) {
+    assert.deepEqual(csp[directive], ["'none'"], `${directive} is not needed and stays closed`);
+  }
+  for (const [directive, sources] of Object.entries(csp)) {
+    assert.ok(!sources.includes("*"), `${directive} must not be a wildcard`);
+    assert.ok(!sources.includes("'unsafe-eval'"), `${directive} must not allow eval`);
+  }
+});
+
+test("the CSP lets the app reach Tauri's IPC and every kind of API endpoint (#333)", () => {
+  const connect = readCsp()["connect-src"] ?? [];
+  // IPC: Linux/macOS use ipc:, Windows http://ipc.localhost, Android https://ipc.localhost.
+  assert.ok(connect.includes("ipc:") && connect.includes("http://ipc.localhost"));
+  // The hosted API and any endpoint the user saves in Settings over https.
+  assert.ok(connect.includes("https:"));
+  // The local sidecar (default http://localhost:3001) and a local-network host.
+  assert.ok(connect.includes("http://localhost:*") && connect.includes("http://127.0.0.1:*"));
+  assert.ok(connect.includes("http://*.local:*"));
+  // Plain http to the internet stays closed.
+  assert.ok(!connect.includes("http:"));
+});
+
+test("the CSP keeps inline style attributes working and loads images only from the bundle (#333)", () => {
+  const csp = readCsp();
+  assert.ok(csp["style-src"]?.includes("'self'"));
+  // Tauri adds a nonce to style-src, which makes 'unsafe-inline' there inert;
+  // the attribute directive is separate and keeps inline style="" working.
+  assert.deepEqual(csp["style-src-attr"], ["'unsafe-inline'"]);
+  assert.ok(csp["img-src"]?.includes("'self'") && csp["img-src"]?.includes("data:"));
+});
