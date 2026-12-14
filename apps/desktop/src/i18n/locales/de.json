@@ -7,6 +7,14 @@
     "startClean": "Neu beginnen",
     "chats": "Chats"
   },
+  "categoryNote": {
+    "explain": "Die Kategorie beeinflusst, was als Nächstes empfohlen wird. Eine Künstlergruppe dient nur deiner eigenen Organisation – sie hat keinen Einfluss auf Empfehlungen.",
+    "categoryLabel": "Kategorie (kommagetrennt)",
+    "noteLabel": "Notiz",
+    "aiSuggested": "Von KI vorgeschlagen – bleibt bis zur Bearbeitung aus zukünftigen Empfehlungen aus.",
+    "cancel": "Abbrechen",
+    "save": "Speichern"
+  },
   "common": {
     "cancel": "Abbrechen",
     "loading": "Wird geladen…",
@@ -192,8 +200,11 @@
       "importFailed": "Import fehlgeschlagen.",
       "createGroupFailed": "Die Gruppe „{{name}}“ konnte nicht erstellt werden.",
       "deleteGroupFailed": "Die Gruppe konnte nicht gelöscht werden.",
-      "autoGroupFailed": "Konnte nicht nach Genre gruppieren."
-    }
+      "autoGroupFailed": "Konnte nicht nach Genre gruppieren.",
+      "edited": "Änderungen an {{name}} gespeichert.",
+      "editFailed": "Änderungen an {{name}} konnten nicht gespeichert werden."
+    },
+    "edit": "Kategorie und Notiz von {{name}} bearbeiten"
   },
   "errors": {
     "rateLimited": "Zu viele Empfehlungsanfragen in kurzer Zeit. Warte etwa eine Minute und versuche es erneut.",

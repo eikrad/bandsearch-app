@@ -504,8 +504,10 @@ flowchart TD
   to preserve annotations even when the collection has not loaded yet. The
   module orders writes by interaction so a slow Save cannot overwrite a later
   rating or annotation. Failed writes leave the next action able to run. The
-  Category/Note sheet sends only fields the user edits, preserving untouched
-  categories and note provenance (ADR 0002).
+  Category/Note editor (`ui/CategoryNoteEditor.ts`, used by the card and by
+  Saved Artists rows) sends only fields the user edits, preserving untouched
+  categories and note provenance (ADR 0002). A Saved Artists row is edited by
+  its id (`updateSavedBand`), not by identity matching (#380).
 
 ---
 

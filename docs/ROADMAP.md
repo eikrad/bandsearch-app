@@ -511,6 +511,8 @@ Gate: #144 before the beta ships.
 
 - [x] ✓ Done — #376. Continuing a saved chat after a restart or cache expiry restores only its shown cards. Follow-ups can answer or search, also without the chat's text from the client. Every band the chat has shown stays excluded, not only those of its latest 20 answers. Picking unseen bands becomes possible again after a new search. Chats from before #352 have no stored cards and restore nothing.
 
+- [x] ✓ Done — #380. Saved Artists: a `···` button on each row opens the Category/Note editor inline and edits the band by its id. The editor is now its own component (`CategoryNoteEditor`), its texts come from `en.json`, and the chat card uses it too. The phone layout (44 px, full screen) stays with #156 and #154.
+
 - [ ] #157 — microphone button + Settings toggle. **Engine changed 2026-10-06:**
       `whisper-large-v3` on Scaleway, reached through a new endpoint on our API,
       instead of Android's `SpeechRecognizer` (which sends audio to Google on

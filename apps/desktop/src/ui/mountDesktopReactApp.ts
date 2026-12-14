@@ -64,6 +64,7 @@ type MountSavedShell = {
   searchArtists(): Promise<unknown>;
   addArtist(artist: { id: string; name: string; disambiguation?: string }): Promise<unknown> | unknown;
   deleteSavedArtist?(id: string): Promise<unknown>;
+  editArtist?(id: string, updates: CategoryNoteUpdates): Promise<boolean>;
   activateStyleRef?(): Promise<unknown>;
   exportArtists?(): Promise<unknown[] | undefined>;
   importFile?(text: string): Promise<unknown>;
@@ -590,6 +591,11 @@ export function createDesktopReactMount({
     onDelete: async (id: string) => {
       await savedArtistsShell?.deleteSavedArtist?.(id);
       return render();
+    },
+    onSaveCategoryNote: async (id: string, updates: CategoryNoteUpdates) => {
+      const saved = (await savedArtistsShell?.editArtist?.(id, updates)) ?? false;
+      await render();
+      return saved;
     },
     onActivateStyleRef: async () => {
       await savedArtistsShell?.activateStyleRef?.();

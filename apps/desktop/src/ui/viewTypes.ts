@@ -42,6 +42,8 @@ export type SavedArtistItemProps = {
   rating?: number | null;
   categoryTags: string[];
   note: string;
+  /** False while the note is still the model's own explanation (ADR 0002). */
+  noteEdited: boolean;
   isSelected: boolean;
 };
 
@@ -71,6 +73,8 @@ export type SavedArtistsHandlers = {
   onSearch?(query: string): unknown;
   onAddArtist?(artist: { id: string; name: string; disambiguation?: string }): unknown;
   onDelete?(id: string): unknown;
+  /** Resolves `true` once the edit is saved; `false` keeps the editor open with what was typed. */
+  onSaveCategoryNote?(id: string, updates: CategoryNoteUpdates): Promise<boolean> | boolean;
   onToggleSelection?(id: string): unknown;
   onActivateStyleRef?(): unknown;
   onCreateGroup?(name: string): unknown;

@@ -782,5 +782,41 @@
   "chat.referenceBands": {
     "status": "draft",
     "source": "d662631a89b4"
+  },
+  "categoryNote.explain": {
+    "status": "draft",
+    "source": "5ed69885e1ba"
+  },
+  "categoryNote.categoryLabel": {
+    "status": "draft",
+    "source": "fa75eca6861b"
+  },
+  "categoryNote.noteLabel": {
+    "status": "draft",
+    "source": "d8da2c49df39"
+  },
+  "categoryNote.aiSuggested": {
+    "status": "draft",
+    "source": "9feaec948c9f"
+  },
+  "categoryNote.cancel": {
+    "status": "draft",
+    "source": "19766ed6ccb2"
+  },
+  "categoryNote.save": {
+    "status": "draft",
+    "source": "1509f561f241"
+  },
+  "savedArtists.status.edited": {
+    "status": "draft",
+    "source": "bcc8541727e7"
+  },
+  "savedArtists.status.editFailed": {
+    "status": "draft",
+    "source": "f4f9fbb27004"
+  },
+  "savedArtists.edit": {
+    "status": "draft",
+    "source": "4c136a13f14e"
   }
 }

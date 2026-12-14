@@ -119,7 +119,7 @@ test("the saved artists screen has no text of its own outside the catalog, in an
     savedArtistsViewProps({ isLoading: true }),
     savedArtistsViewProps(),
     savedArtistsViewProps({
-      artists: [{ id: "a1", name: "Fen", rating: 4, categoryTags: ["blackgaze"], note: "Kept for the drums", isSelected: true }],
+      artists: [{ id: "a1", name: "Fen", rating: 4, categoryTags: ["blackgaze"], note: "Kept for the drums", noteEdited: false, isSelected: true }],
       selectedCount: 1,
       searchResults: [{ id: "mb1", name: "Alcest", disambiguation: "Post-black from England" }],
       groups: [{ id: "g1", name: "Blackgaze", memberIds: [] }],

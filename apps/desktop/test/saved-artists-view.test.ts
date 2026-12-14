@@ -15,8 +15,8 @@ test("SavedArtistsView renders each saved artist name", () => {
     React.createElement(SavedArtistsView, {
       viewProps: savedArtistsViewProps({
         artists: [
-          { id: "b1", name: "Fen", rating: 4, categoryTags: ["post-black"], note: "", isSelected: false },
-          { id: "b2", name: "Alcest", rating: 5, categoryTags: [], note: "", isSelected: false },
+          { id: "b1", name: "Fen", rating: 4, categoryTags: ["post-black"], note: "", noteEdited: false, isSelected: false },
+          { id: "b2", name: "Alcest", rating: 5, categoryTags: [], note: "", noteEdited: false, isSelected: false },
         ],
         isLoading: false,
       }),
@@ -110,7 +110,7 @@ test("SavedArtistsView renders tick button per artist", () => {
   const html = renderToStaticMarkup(
     React.createElement(SavedArtistsView, {
       viewProps: savedArtistsViewProps({
-        artists: [{ id: "b1", name: "Fen", rating: 4, categoryTags: [], note: "", isSelected: false }],
+        artists: [{ id: "b1", name: "Fen", rating: 4, categoryTags: [], note: "", noteEdited: false, isSelected: false }],
         isLoading: false,
         searchResults: [],
         isSearching: false,
@@ -128,7 +128,7 @@ test("SavedArtistsView renders checkmark for selected artist", () => {
   const html = renderToStaticMarkup(
     React.createElement(SavedArtistsView, {
       viewProps: savedArtistsViewProps({
-        artists: [{ id: "b1", name: "Fen", rating: 4, categoryTags: [], note: "", isSelected: true }],
+        artists: [{ id: "b1", name: "Fen", rating: 4, categoryTags: [], note: "", noteEdited: false, isSelected: true }],
         isLoading: false,
         searchResults: [],
         isSearching: false,
@@ -164,7 +164,7 @@ test("SavedArtistsView shows selection bar when selectedCount > 0", () => {
   const html = renderToStaticMarkup(
     React.createElement(SavedArtistsView, {
       viewProps: savedArtistsViewProps({
-        artists: [{ id: "b1", name: "Fen", rating: 4, categoryTags: [], note: "", isSelected: true }],
+        artists: [{ id: "b1", name: "Fen", rating: 4, categoryTags: [], note: "", noteEdited: false, isSelected: true }],
         isLoading: false,
         searchResults: [],
         isSearching: false,
@@ -213,7 +213,7 @@ test("SavedArtistsView renders group sections when groups provided", () => {
   const html = renderToStaticMarkup(
     React.createElement(SavedArtistsView, {
       viewProps: savedArtistsViewProps({
-        artists: [{ id: "b1", name: "Alcest", rating: 5, categoryTags: [], note: "", isSelected: false }],
+        artists: [{ id: "b1", name: "Alcest", rating: 5, categoryTags: [], note: "", noteEdited: false, isSelected: false }],
         groups: [{ id: "g1", name: "Blackgaze", memberIds: ["b1"] }],
         isLoading: false,
         searchResults: [],
@@ -274,4 +274,20 @@ test("SavedArtistsView renders Import file input", () => {
   );
 
   assert.equal(html.includes("Import"), true, "should render Import button or label");
+});
+
+test("each saved artist row offers its Category/Note editor, named after the artist (#380)", () => {
+  const html = renderToStaticMarkup(
+    React.createElement(SavedArtistsView, {
+      viewProps: savedArtistsViewProps({
+        artists: [{ id: "b1", name: "Fen", rating: 4, categoryTags: [], note: "", noteEdited: false, isSelected: false }],
+      }),
+      handlers: {},
+    }),
+  );
+
+  const button = html.match(/<button[^>]*aria-label="Edit category and note of Fen"[^>]*>/)?.[0];
+  assert.ok(button, "an edit button named after the artist");
+  assert.match(button, /aria-expanded="false"/);
+  assert.doesNotMatch(html, /category-note-sheet/, "the editor stays closed until it is asked for");
 });

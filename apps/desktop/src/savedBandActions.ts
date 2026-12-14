@@ -97,6 +97,17 @@ export function createSavedBandActions({
         return remember(result.savedBand);
       });
     },
+    /**
+     * Edits a band the Saved Artists screen already shows, found by its own id:
+     * there is no card whose identity could be matched, and two saved bands can
+     * share a name (#380). Same field rule as `saveCategoryNote`.
+     */
+    updateSavedBand(id: string, updates: CategoryNoteUpdates): Promise<SavedBand> {
+      return write(async () => {
+        const result = await client.updatePreference(id, updates);
+        return remember(result.savedBand);
+      });
+    },
     deleteSavedBand(id: string): Promise<void> {
       return write(async () => {
         await client.deletePreference(id);
