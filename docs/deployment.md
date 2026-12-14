@@ -215,6 +215,15 @@ human-curated" caption. Recommendation cards carry `data-ai-generated="true"`,
 and a finished search returns `aiGenerated`, `generatedAt`, `pipelineVersion`
 and the generating `model` in its `meta`.
 
+When you host Bandsearch for other people outside purely personal or household
+use, you are the data controller for their information. Before inviting them,
+give them your name and a monitored email address, for example in the invitation.
+Explain your lawful basis, handle requests to access, correct or erase data, and
+notify the supervisory authority and affected people of breaches when required.
+The API logs a reminder when registration takes the instance from one account to
+two. Creating the second account with the operator CLI prints the same reminder.
+[European Commission guidance on controller obligations](https://commission.europa.eu/law/law-topic/data-protection/information-business-and-organisations/obligations_en)
+
 The privacy policy is `apps/desktop/src/ui/privacyPolicyText.ts`, shown in the
 app at `#/privacy` and linked from **Settings → Privacy & data**. It names every
 processor that receives data (Scaleway, Brave Search, MusicBrainz, optional

@@ -114,6 +114,8 @@ docs/             architecture, decisions, guides and roadmap
 
 ## Privacy
 
+Self-hosters sharing an instance should give users a monitored privacy contact before inviting them.
+
 Your search text goes to Scaleway (language model, hosted in France) and Brave Search; only artist names go to MusicBrainz and, if enabled, Last.fm. Your account data stays in the database you choose. Recommendations are marked as AI-generated. The privacy policy is in the app under **Settings → Privacy & data**; details are in [docs/deployment.md](docs/deployment.md#privacy-and-transparency).
 
 ## Contributing

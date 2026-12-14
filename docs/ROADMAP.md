@@ -146,7 +146,7 @@ place and is now under Deferred; #180's premise changed (see item 3).
 5. **#238 — desktop defaults to the Render deployment**, local sidecar as an
    explicit choice. Needs 9.5 passed.
 6. **Privacy before real users:** #132 (telemetry opt-out, Art. 21), #135
-   (operator becomes controller), #136 (Art. 4 AI-literacy note, DPIA
+   (operator controller notice ✓ Done), #136 (Art. 4 AI-literacy note, DPIA
    screening). Then #248 (judge scores on live searches), which needs #132.
 7. **Phase 11 — Android.** #159 (endpoint default, shares the default with
    #238), then #156 (the seven views, the largest item) together with #154

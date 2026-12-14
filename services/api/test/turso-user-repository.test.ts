@@ -33,6 +33,10 @@ function mockClient(rows: Record<string, unknown>[] = [], rowsAffected = 1) {
   return {
     calls,
     client: {
+      batch: async (statements: ExecutedStatement[]) => {
+        calls.push(...statements);
+        return [{ rows, rowsAffected }, { rows: [{ n: 1 }], rowsAffected: 0 }];
+      },
       execute: async (stmt: ExecutedStatement) => {
         calls.push(stmt);
         return { rows, rowsAffected };
