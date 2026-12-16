@@ -14,6 +14,19 @@ import { createSqliteBackedTursoClient } from "./helpers/sqliteBackedTursoClient
 const NEW_USER = { email: "a@x.com", displayName: "A", passwordHash: "h", recoveryCodeHash: "r" };
 
 function runDisableContract(adapter: string, makeRepo: () => UserRepository) {
+  test(`[${adapter}] only the second account triggers the controller notice`, async (t) => {
+    const repo = makeRepo();
+    const log = t.mock.method(console, "info", () => {});
+    await repo.create(NEW_USER);
+    await assert.rejects(async () => repo.create(NEW_USER));
+    assert.equal(log.mock.callCount(), 0);
+
+    await Promise.all(["second", "third"].map((name) =>
+      repo.create({ ...NEW_USER, email: name + "@example.org" })));
+    assert.equal(log.mock.callCount(), 1);
+    assert.match(String(log.mock.calls[0].arguments[0]), /data controller/);
+  });
+
   test(`[${adapter}] a new user is not disabled`, async () => {
     const repo = makeRepo();
     const { id } = await repo.create(NEW_USER);

@@ -37,6 +37,18 @@ export type UserRepository = {
   setDisabled(id: string, disabled: boolean): Promise<boolean>;
 };
 
+export function logSharedInstanceNotice(userCount: number): void {
+  if (userCount === 2) {
+    console.info(
+      "This instance now has two accounts. If you host it for others outside purely personal or household use, " +
+      "you are the data controller. Explain your lawful basis, publish your privacy contact, " +
+      "respond to rights requests and report qualifying data breaches. " +
+      "Read the privacy policy in Settings → Privacy & data (#/privacy): " +
+      "https://github.com/eikrad/bandsearch-app/blob/main/apps/desktop/src/ui/privacyPolicyText.ts",
+    );
+  }
+}
+
 export function createInMemoryUserRepository(): UserRepository {
   const users = new Map<string, User>();
 
@@ -58,6 +70,7 @@ export function createInMemoryUserRepository(): UserRepository {
         disabledAt: null,
       };
       users.set(key, user);
+      logSharedInstanceNotice(users.size);
       return publicUser(user);
     },
 
@@ -128,9 +141,13 @@ export function createSqliteUserRepository({ db }: { db: import("better-sqlite3"
       const normalizedEmail = normalizeEmail(email);
       const createdAt = new Date().toISOString();
       try {
-        db.prepare(
-          "INSERT INTO users (id, email, display_name, password_hash, recovery_code_hash, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-        ).run(id, normalizedEmail, displayName, passwordHash, recoveryCodeHash, createdAt);
+        const count = db.transaction(() => {
+          db.prepare(
+            "INSERT INTO users (id, email, display_name, password_hash, recovery_code_hash, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+          ).run(id, normalizedEmail, displayName, passwordHash, recoveryCodeHash, createdAt);
+          return db.prepare("SELECT COUNT(*) FROM users").pluck().get() as number;
+        })();
+        logSharedInstanceNotice(count);
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : String(err);
         if (msg.includes("UNIQUE constraint failed")) return Promise.reject(new Error("email already registered"));

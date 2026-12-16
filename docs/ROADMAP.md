@@ -146,7 +146,7 @@ place and is now under Deferred; #180's premise changed (see item 3).
 5. **#238 — desktop defaults to the Render deployment**, local sidecar as an
    explicit choice. Needs 9.5 passed.
 6. **Privacy before real users:** #132 (telemetry opt-out, Art. 21), #135
-   (operator becomes controller), #136 (Art. 4 AI-literacy note, DPIA
+   (operator controller notice ✓ Done), #136 (Art. 4 AI-literacy note, DPIA
    screening: both written 2026-12-14 in `docs/privacy/`, the processor check
    is half done — Last.fm pages unreadable by the fetcher, Turso's plan, region
    and DPA need the owner; open until then). Then #248 (judge scores on live searches), which needs #132.

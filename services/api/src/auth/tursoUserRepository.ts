@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { TursoClient } from "../turso/tursoClient.js";
-import type { UserRepository } from "./userRepository";
+import { logSharedInstanceNotice, type UserRepository } from "./userRepository.js";
 import { normalizeEmail, publicUser, rowToUser } from "./userModel.js";
 
 export function createTursoUserRepository({ client }: { client: TursoClient }): UserRepository {
@@ -14,12 +14,15 @@ export function createTursoUserRepository({ client }: { client: TursoClient }): 
       const id = randomUUID();
       const normalizedEmail = normalizeEmail(email);
       const createdAt = new Date().toISOString();
-      const result = await client.execute({
-        sql: `INSERT INTO users (id, email, display_name, password_hash, recovery_code_hash, created_at)
-              VALUES (?, ?, ?, ?, ?, ?)
-              RETURNING *`,
-        args: [id, normalizedEmail, displayName, passwordHash, recoveryCodeHash, createdAt],
-      });
+      const [result, count] = await client.batch([
+        {
+          sql: `INSERT INTO users (id, email, display_name, password_hash, recovery_code_hash, created_at)
+                VALUES (?, ?, ?, ?, ?, ?) RETURNING *`,
+          args: [id, normalizedEmail, displayName, passwordHash, recoveryCodeHash, createdAt],
+        },
+        { sql: "SELECT COUNT(*) as n FROM users" },
+      ], "write");
+      logSharedInstanceNotice(Number(count.rows[0].n));
       return publicUser(rowToUser(result.rows[0]));
     },
 

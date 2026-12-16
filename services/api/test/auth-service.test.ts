@@ -22,6 +22,23 @@ async function registerSuccessfully(
 
 // register
 
+test("only the registration that makes the instance shared logs the operator notice", async (t) => {
+  const log = t.mock.method(console, "info", () => {});
+  const svc = freshService();
+  const account = { email: "one@example.org", displayName: "Tester", password: "pw" };
+  await registerSuccessfully(svc, account);
+  assert.equal((await svc.register(account)).ok, false);
+  assert.equal(log.mock.callCount(), 0);
+  await Promise.all(["two", "three"].map((name) =>
+    registerSuccessfully(svc, { ...account, email: name + "@example.org" })));
+  assert.equal(log.mock.callCount(), 1);
+  const notice = String(log.mock.calls[0].arguments[0]);
+  for (const duty of [/controller/i, /lawful basis/i, /rights/i, /breach/i, /contact/i, /#\/privacy/]) {
+    assert.match(notice, duty);
+  }
+  assert.doesNotMatch(notice, /@example.org/);
+});
+
 test("register creates a user and returns token + recoveryCode", async () => {
   const svc = freshService();
   const result = await registerSuccessfully(svc, { email: "alice@x.com", displayName: "Alice", password: "hunter2" });
