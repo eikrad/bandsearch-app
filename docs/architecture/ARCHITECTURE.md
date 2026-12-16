@@ -142,6 +142,16 @@ uses the live cache. A one-off question (including a golden run) always searches
 
 An `answer` carries no `meta.eventId`: it is no batch to rate or score.
 
+**Chat references (#375).** The first message of a chat may carry
+`referenceArtistIds`, the saved bands chosen in the empty composer. The route
+keeps only ids from the user's own saved bands and stores them with the new
+chat (`chat_sessions.reference_ids`). Each later search in that chat, also
+after reopening it, reads them back (`chatReferences()` in
+`sessions/chatTurn.ts`) and uses them as the style references unless the
+request names its own `selectedArtistIds`. An empty list still restricts the
+search: it means "none of my saved bands", not "all of them". Chats created
+before this feature (migration `009`) have no references and search as before.
+
 ### Search jobs
 
 A message is answered by a search job (ADR 0006): `routes/recommendationRoutes.ts`
@@ -293,7 +303,9 @@ the web service. Build, refresh and deploy steps are in
 `ResearchBudget` owns the complete graph deadline (`RESEARCH_TIMEOUT_MS`, default
 180 s), operation caps, abort signals and timer cleanup. Its `run(cap, work)`
 limits the whole operation, including retries, even if a transport ignores
-cancellation. The graph closes every scope on success or failure.
+cancellation. The graph closes every scope on success or failure. The cap of each
+research step (plan, extract, extract again, assess, one Brave call) is set once
+in `NODE_CAP_MS`; the step's `run()` and its model call's timeout both read it.
 
 A child research scope ends up to 20 s (`RANKING_RESERVE_MS`) early, reserving at most one third of a
 small configured budget for final ranking. Main-graph conditional edges bypass
