@@ -4,6 +4,62 @@ Weekly dependency and health checks for the Bandsearch application.
 
 ---
 
+## 2026-12-16
+
+### Checks performed
+- `git fetch origin staging`; branch `claude/eloquent-volta-ijceon` reset to `origin/staging` (`7f72c54`). **No open PRs** at the start of the run. Dependabot #396 (`typescript` 6 -> 7) was closed: #416 replaced ESLint/`typescript-eslint` with oxlint, and TypeScript 7.0.2 is now on `staging`. That ends the blocker reported in the last three entries. No open security-audit issue.
+- GitHub Actions: all CI and Commit-message runs of the feature PRs merged this week (#415-#425) ended green. Three intermediate CI failures (on the branches of #417, #422 and #416) were fixed within those PRs, and #396's last CI run failed before it was closed. The Dependabot "npm_and_yarn in / for typescript" jobs of 2026-12-12 passed. `main` is green: Weekly Security Audit of 2026-12-15 passed; the last CI and Release runs on `main` are those of v0.5.1 (2026-12-08).
+- Releases: v0.5.1 is still the latest. The unpublished v0.5.0 draft (11 assets) is still listed.
+- Toolchain: Node 26.15.0 with npm 11.21.3 from nodejs.org into a scratch directory, SHA-256 checked; 26.15.0 is still the newest 26.x LTS (nodejs.org release index). A copy of it as the stand-in for the gitignored `binaries/node-*` sidecar. Rust 1.97, cargo-audit 0.23.0, RustSec database at `6ec1da0` (2026-12-16). Python 3.13 environment with the CI lint tools (ruff 0.17.7, black 26.12.0) and pip-audit.
+- Baseline (before changes) `npm ci` + `npm run ci` (lint + typecheck + test) - **green**: desktop 667/667, api 1142/1142, eval 121/121, schemas 67/67. Rust on Linux: `cargo build --locked` and `cargo test --locked` (28/28) green, `gen/schemas` unchanged.
+- Security: `npm audit` (all and `--omit=dev`), `cargo audit --file apps/desktop/src-tauri/Cargo.lock`, `pip-audit` on the `uv export` requirements and `pip-audit --local` on the lint-tool environment (34 distributions), the release notes of updated packages. Outdated survey: `npm outdated` (root and workspaces), `npm update --dry-run`, `uv lock --upgrade --dry-run` and `uv lock --check`, `cargo update --dry-run`.
+- Playwright E2E: this time the Chromium download worked, so Playwright 1.66.0 ran with its own build 1259 (in a scratch `PLAYWRIGHT_BROWSERS_PATH`), no stand-in.
+
+### Broken
+- **Nothing broken on `staging`.**
+
+### Fixes applied
+- **Security (npm, `package-lock.json` only, `npm update ws`)**: `ws` 8.23.1 -> 8.23.2 fixes two high-severity remote denial-of-service issues (CVSS 7.5, availability only): GHSA-rx28-c24h-x234 (memory exhaustion: incomplete fragmented messages keep large buffers alive while only a few bytes count toward `maxPayload`) and GHSA-w7p6-25gg-jppr (uncaught `TypeError`, which crashes the process, on compressed frames followed by invalid UTF-8). `ws` comes in only transitively, through the libsql Turso client (`@libsql/isomorphic-ws`), `openai` and `langsmith`, all as a WebSocket *client*. The advisories demonstrate the server side, so exposure here is a malicious or compromised peer. **`npm audit` does not report them yet**: they are repository advisories of `websockets/ws` and not yet in the GitHub Advisory Database. They were found in the `ws` release notes. [GHSA-rx28-c24h-x234](https://github.com/websockets/ws/security/advisories/GHSA-rx28-c24h-x234) · [GHSA-w7p6-25gg-jppr](https://github.com/websockets/ws/security/advisories/GHSA-w7p6-25gg-jppr)
+- **Safe npm updates** (`npm update --before=2026-12-16 <names>`, `package-lock.json` only, `package.json` ranges unchanged). Versions published on the day of the run were left out (`openai` 7.75.0/7.76.0, `ws` 8.23.3, `@types/express-serve-static-core` 5.1.5, `langsmith` 0.15.0). Fresh releases carry the most supply-chain risk, and last week Dependabot's release-age cutoff failed on exactly such versions.
+  - LangChain, moved together: `@langchain/core` 1.5.3 -> 1.5.5, `@langchain/openai` 1.8.7 -> 1.8.8 (needs `@langchain/core` `^1.5.4`), `@langchain/langgraph` 1.7.7 -> 1.8.1 with `@langchain/langgraph-sdk` 1.17.0 -> 1.18.3 (pinned `~1.18.2` by langgraph). `npm ls` shows one deduped `@langchain/core` and no invalid peers. The langgraph changelog for 1.7.8-1.8.1 was checked: it deprecates `streamEvents` v3, stream transformers and `RemoteGraph` streaming (none used here), changes the abort `signal` of graphs invoked *inside* a node (the reflection subgraph is added as a node, not invoked), and changes interrupt/drain handling for checkpointed graphs (none used). Transitive: `openai` 7.71.0 -> 7.74.1, `js-base64` 3.9.10.
+  - API: `express-rate-limit` 8.7.5 -> 8.7.6. It deprecates the default export and logged `WRN_ERL_DEPRECATED_DEFAULT_EXPORT` 23 times in the API tests, so `services/api/src/app.ts` now imports the named `rateLimit` export (separate `refactor(api)` commit; the `.default` interop shim stays for helmet only). `qs` 6.17.2 (transitive, via Express).
+  - Desktop: `i18next` 27.2.11 -> 27.2.13.
+  - Dev tooling: `oxlint` 1.97.0 -> 1.98.0 with all 19 platform bindings (lint still clean with `--deny-warnings`; the 15 `libc` fields in `package-lock.json` are intact), `@playwright/test` / `playwright` / `playwright-core` 1.65.2 -> 1.66.0 (Chromium build 1255 -> 1259; CI installs it with `npx playwright install`), `tsx` 4.23.16, `@types/node` 26.6.12, `@types/react` 19.3.4, `@types/express-serve-static-core` 5.1.4.
+- `allowScripts` unchanged: no package with an install script changed version; `npm ci` is silent.
+- Python and Rust: nothing to change. `uv.lock` has no third-party packages (`uv lock --check` clean). `cargo audit` reports no vulnerable or yanked crate, so `Cargo.lock` was left alone, as in earlier weeks.
+- CI action pins not checked against upstream this week: the GitHub API refused reads of the `actions/*` repositories from this environment. Dependabot tracks them monthly.
+
+### Deferred (minor, not major): Tauri 2.13
+`tauri` 2.13.1 and `@tauri-apps/cli` 2.13.1 (2026-12-12) are out, plus `@tauri-apps/api` 2.13.0. The reasons in the 2026-12-02 entry still hold (new Linux GUI stack, wider `core:default` permissions, regenerated `gen/schemas/`, CI does not compile Windows/macOS, Rust minimum 1.92). The one remaining precondition is a three-platform test build (`docs/releasing.md`, "Test builds"). JS and Rust were again left together on 2.12. Note: #421 set a window CSP this week, so a Tauri 2.13 test build should also check that the CSP still loads the app.
+
+### Security audit results
+| Ecosystem | Tool | Result |
+|---|---|---|
+| npm | `npm audit` | 0 (all) and 0 (`--omit=dev`), before and after. **Not seen by `npm audit`:** two high `ws` advisories (GHSA-rx28-c24h-x234, GHSA-w7p6-25gg-jppr) -> fixed (8.23.2). |
+| Node runtime | nodejs.org | 26.15.0 is still the newest 26.x LTS; no new security release. |
+| Python | `pip-audit` | nothing to audit (`dependencies = []`); the CI tool environment (34 distributions) also clean. |
+| Rust | `cargo audit` | 0 vulnerabilities, 0 yanked (526 crates). Informational warnings unchanged (transitive, no fix within Tauri 2.12): unmaintained `chrono`, `proc-macro-error`, `zbus_names`, `zvariant`, `zvariant_derive`; unsound `glib` 0.18. |
+
+### Other observations
+- v0.5.1 and the Render deployment still run Node 26.14.0, and `ws` 8.23.1 is in their lockfile. Both fixes reach users only with the next release from `main` and the next Render deploy.
+- `uv lock --upgrade --dry-run` prints "Lockfile changes detected" although nothing can be upgraded (no dependencies); `uv lock --check` passes. Not a real change.
+- Unchanged from earlier entries: the clippy `needless_borrow` in `main.rs`, `rust-version = "1.77"` in `Cargo.toml` (Tauri needs 1.90), the updater ticket (#332). The CSP ticket (#333) has its fix on `staging` (#421) and closes when it reaches `main`.
+- A full `cargo update` would change 327 lockfile entries, including the Tauri 2.13 GUI-stack migration.
+
+### Majors / not fixable - flagged, NOT applied
+| Package | Current | Latest | Why held back |
+|---|---|---|---|
+| `helmet` (`services/api`) | 8.3.1 | 9.0.0 | Major (2026-12-09), still no 9.0.x patch. Breaking: CSP directive values must be a string, array or `Set`, HSTS `max-age` capped, empty `Referrer-Policy` invalid, some warnings become errors; Node 22+ (met). The API calls `helmet()` with defaults only, so it is probably a drop-in update. Needs the owner's go-ahead and a separate PR. |
+| `langsmith` (transitive, via `@langchain/core`) | 0.14.6 | 0.15.0 | Pre-1.0 minor (breaking by semver convention), published today. `@langchain/core` accepts `>=0.11.0 <1.0.0`, so a plain `npm update` would take it. Only used for optional tracing (`LANGSMITH_TRACING`). Suggest taking it next week once it has aged. |
+| `tauri` and Tauri crates | 2.12.7 | 3.0.0-alpha.7 | Pre-release of the next major only. (2.13.1 deferred, see above.) |
+
+### Verification
+- After all changes, with Node 26.15.0 and npm 11.21.3: `npm ci`, `npm ls --all` (no errors), `npm run ci` (desktop 667/667, api 1142/1142, eval 121/121, schemas 67/67, no more deprecation warnings), `npm run build --workspace @bandsearch/desktop` and `npm run test:e2e` with the CI dummy keys (39/39) all green. `npm audit`: 0.
+- Rust on Linux (no Rust change): `cargo build --locked`, `cargo test --locked` (28/28) green.
+- Not verified here: Windows (CI runs it) and macOS, and the native desktop builds on those platforms.
+
+---
+
 ## 2026-12-09
 
 ### Checks performed
