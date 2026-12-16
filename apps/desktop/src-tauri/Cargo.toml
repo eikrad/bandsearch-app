@@ -4,6 +4,13 @@ version = "0.5.1"
 edition = "2021"
 rust-version = "1.77"
 
+# The app is a library so Android can load it (`libbandsearch_lib.so` through
+# `tauri::mobile_entry_point`); `main.rs` is the desktop binary that calls it.
+# No staticlib until there is an iOS build.
+[lib]
+name = "bandsearch_lib"
+crate-type = ["cdylib", "rlib"]
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 serde_json = "1"
@@ -11,10 +18,14 @@ serde_json = "1"
 [dependencies]
 tauri = { version = "2", features = [] }
 tauri-plugin-opener = "2"
-tauri-plugin-updater = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 dirs = "7"
+
+# Desktop only: the exact inverse of Tauri's `mobile` cfg alias, so it matches
+# the `cfg(desktop)` code that uses it (desktop.rs).
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-updater = "2"
 
 [dev-dependencies]
 # The mock runtime (tauri::test), for checking the ACL end to end.

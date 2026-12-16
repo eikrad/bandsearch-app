@@ -26,18 +26,23 @@ function stringArray(value: unknown, what: string): string[] {
   return value;
 }
 
-/** The command names from the one list in src/app_commands.rs. */
-function appCommands(): string[] {
+/** One section of the command list in src/app_commands.rs: `shared: [...]` or `desktop: [...]`. */
+function commandSection(section: "shared" | "desktop"): string[] {
   const source = read("src/app_commands.rs");
-  const list = source.match(/\$then!\[([^\]]*)\]/);
-  assert.ok(list, "src/app_commands.rs must call $then![...] with the command list");
+  const list = source.match(new RegExp(`${section}:\\s*\\[([^\\]]*)\\]`));
+  assert.ok(list, `src/app_commands.rs must list the ${section} commands as ${section}: [...]`);
   const names = list[1]
     .split(",")
     .map((name) => name.trim())
     .filter((name) => name.length > 0);
-  assert.ok(names.length > 0, "the command list must not be empty");
+  assert.ok(names.length > 0, `the ${section} command list must not be empty`);
   return names;
 }
+
+/** Commands every platform registers, Android included. */
+const sharedCommands = (): string[] => commandSection("shared");
+/** Desktop-only commands: provisioning secrets for the local sidecar, and the in-app updater. */
+const desktopCommands = (): string[] => commandSection("desktop");
 
 /** App permission identifier -> the commands it allows, as the last build generated them. */
 function appPermissions(): Map<string, string[]> {
@@ -53,52 +58,101 @@ function appPermissions(): Map<string, string[]> {
   return permissions;
 }
 
-/** The permissions capabilities/default.json grants the main window. */
-function grantedPermissions(): string[] {
-  const capability: unknown = JSON.parse(read("capabilities/default.json"));
-  assert.ok(isRecord(capability), "capabilities/default.json must be an object");
-  assert.deepEqual(capability.windows, ["main"]);
-  return stringArray(capability.permissions, "capability permissions");
+interface Capability {
+  windows: unknown;
+  platforms?: unknown;
+  permissions: string[];
 }
 
-test("main.rs registers the app commands from the one list in app_commands.rs", () => {
-  const main = read("src/main.rs");
-  assert.match(main, /\.invoke_handler\(app_commands!\(generate_handler\)\)/);
-  assert.doesNotMatch(main, /generate_handler!\s*\[/, "no second, hand-written command list");
+function capability(file: string): Capability {
+  const parsed: unknown = JSON.parse(read(`capabilities/${file}`));
+  assert.ok(isRecord(parsed), `capabilities/${file} must be an object`);
+  return {
+    windows: parsed.windows,
+    platforms: parsed.platforms,
+    permissions: stringArray(parsed.permissions, `${file} permissions`),
+  };
+}
+
+/** Granted on every platform, Android included. */
+const sharedCapability = (): Capability => capability("default.json");
+/** Granted only on the desktop platforms. */
+const desktopCapability = (): Capability => capability("desktop.json");
+
+/** The commands no permission granted by `granted` allows. */
+function notAllowed(commands: string[], granted: string[]): string[] {
+  const permissions = appPermissions();
+  const grantedSet = new Set(granted);
+  return commands.filter(
+    (command) =>
+      ![...permissions].some(([identifier, allows]) => grantedSet.has(identifier) && allows.includes(command)),
+  );
+}
+
+test("lib.rs registers the app commands from the one list in app_commands.rs", () => {
+  const lib = read("src/lib.rs");
+  assert.match(lib, /\.invoke_handler\(app_commands!\(app_handler\)\)/);
+  assert.doesNotMatch(lib, /generate_handler!\s*\[\s*\w/, "no second, hand-written command list");
 });
 
-test("every app command has a permission and the main window is granted it", () => {
-  const permissions = appPermissions();
-  const granted = new Set(grantedPermissions());
+test("main.rs only starts the library, so desktop and Android run the same app", () => {
+  const main = read("src/main.rs");
+  assert.match(main, /bandsearch_lib::run\(\)/);
+  assert.doesNotMatch(main, /tauri::Builder/);
+});
 
-  const notAllowed = appCommands().filter(
-    (command) =>
-      ![...permissions].some(
-        ([identifier, allows]) => granted.has(identifier) && allows.includes(command),
-      ),
-  );
+test("the desktop capability applies to the desktop platforms only", () => {
+  const desktop = desktopCapability();
+  assert.deepEqual(desktop.windows, ["main"]);
+  assert.deepEqual(desktop.platforms, ["linux", "macOS", "windows"]);
+});
 
+test("the shared capability applies to every platform", () => {
+  const shared = sharedCapability();
+  assert.deepEqual(shared.windows, ["main"]);
+  assert.equal(shared.platforms, undefined, "a platform list here would drop Android or desktop");
+});
+
+test("every shared command has a permission and the shared capability grants it", () => {
   assert.deepEqual(
-    notAllowed,
+    notAllowed(sharedCommands(), sharedCapability().permissions),
     [],
     "add the command to app_commands.rs and its allow-<name> permission to capabilities/default.json, " +
       "then build once (cargo check) so gen/schemas/acl-manifests.json is regenerated",
   );
 });
 
-test("the main window is granted no app permission beyond the registered commands", () => {
+test("every desktop command has a permission and the desktop capability grants it", () => {
+  assert.deepEqual(
+    notAllowed(desktopCommands(), desktopCapability().permissions),
+    [],
+    "add the command to app_commands.rs and its allow-<name> permission to capabilities/desktop.json, " +
+      "then build once (cargo check) so gen/schemas/acl-manifests.json is regenerated",
+  );
+});
+
+test("Android is granted no desktop-only command", () => {
   const permissions = appPermissions();
-  const commands = new Set(appCommands());
+  const desktopOnly = new Set(desktopCommands());
+  const leaked = sharedCapability().permissions.filter((identifier) =>
+    (permissions.get(identifier) ?? []).some((command) => desktopOnly.has(command)),
+  );
+  assert.deepEqual(leaked, [], "desktop-only permissions belong in capabilities/desktop.json");
+});
 
-  const surplus = grantedPermissions()
-    .filter((identifier) => !identifier.includes(":"))
-    .filter((identifier) => !(permissions.get(identifier) ?? []).some((c) => commands.has(c)));
+test("no capability grants an app permission beyond its registered commands", () => {
+  const permissions = appPermissions();
+  const surplus = (granted: string[], commands: Set<string>) =>
+    granted
+      .filter((identifier) => !identifier.includes(":"))
+      .filter((identifier) => !(permissions.get(identifier) ?? []).some((c) => commands.has(c)));
 
-  assert.deepEqual(surplus, []);
+  assert.deepEqual(surplus(sharedCapability().permissions, new Set(sharedCommands())), []);
+  assert.deepEqual(surplus(desktopCapability().permissions, new Set(desktopCommands())), []);
 });
 
 test("the main window gets exactly the plugin permissions the frontend uses", () => {
-  const plugin = grantedPermissions().filter((identifier) => identifier.includes(":"));
+  const plugin = sharedCapability().permissions.filter((identifier) => identifier.includes(":"));
 
   assert.deepEqual(plugin.sort(), [
     // listen() for the update-available event, among the core defaults.
@@ -110,4 +164,9 @@ test("the main window gets exactly the plugin permissions the frontend uses", ()
     // No updater:* permission: the frontend installs through the app's own
     // install_update command, and the Rust updater API is not behind the ACL.
   ]);
+  assert.deepEqual(
+    desktopCapability().permissions.filter((identifier) => identifier.includes(":")),
+    [],
+    "the desktop capability grants app commands only",
+  );
 });

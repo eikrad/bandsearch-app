@@ -166,3 +166,21 @@ test("the CSP keeps inline style attributes working and loads images only from t
   assert.deepEqual(csp["style-src-attr"], ["'unsafe-inline'"]);
   assert.ok(csp["img-src"]?.includes("'self'") && csp["img-src"]?.includes("data:"));
 });
+
+test("tauri.android.conf.json builds Android without the desktop sidecar", () => {
+  const parsed: unknown = JSON.parse(fs.readFileSync(path.join(root, "src-tauri/tauri.android.conf.json"), "utf8"));
+  assert.ok(typeof parsed === "object" && parsed !== null, "tauri.android.conf.json must be an object");
+  const conf = parsed as {
+    bundle?: { externalBin?: unknown; android?: { minSdkVersion?: unknown } };
+    app?: { windows?: { label?: unknown; title?: unknown; useHttpsScheme?: unknown }[] };
+  };
+  // A JSON merge patch: null removes the desktop Node sidecar, which has no Android build.
+  assert.equal(conf.bundle?.externalBin, null);
+  assert.equal(conf.bundle?.android?.minSdkVersion, 29);
+  // RFC 7396 replaces arrays whole, so the window repeats its label and title.
+  const [main] = conf.app?.windows ?? [];
+  assert.equal(main?.label, "main");
+  assert.equal(main?.title, "Bandsearch");
+  // Origin https://tauri.localhost (#321); the CSP of #333 has to allow it.
+  assert.equal(main?.useHttpsScheme, true);
+});
