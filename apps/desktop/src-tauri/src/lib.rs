@@ -10,6 +10,7 @@ mod app_commands;
 mod config;
 #[cfg(desktop)]
 mod desktop;
+mod diagnostics;
 
 use config::{BandsearchConfig, ConfigError, ConfigStore};
 
@@ -134,6 +135,10 @@ macro_rules! app_handler {
 /// it is the library's entry point.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // First, so a panic anywhere after this reaches logcat in a release build.
+    #[cfg(target_os = "android")]
+    diagnostics::install_panic_hook(diagnostics::android_log_sink);
+
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(app_commands!(app_handler))
@@ -147,6 +152,8 @@ pub fn run() {
             app.manage(store);
             #[cfg(desktop)]
             desktop::setup(app)?;
+            #[cfg(feature = "panic-test-trigger")]
+            diagnostics::schedule_test_panic();
             Ok(())
         });
     #[cfg(desktop)]
