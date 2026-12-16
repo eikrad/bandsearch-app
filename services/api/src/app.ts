@@ -2,16 +2,15 @@ import express from "express";
 import type { Request, Response, NextFunction } from "express";
 import helmetLib from "helmet";
 import cors from "cors";
-import rateLimitLib from "express-rate-limit";
+import { rateLimit } from "express-rate-limit";
 import { createNoOpEvalRepository, type EvalRepository } from "./eval/evalRepository.js";
 import { createNoOpEvalWorker, createEvalWorker } from "./eval/evalWorker.js";
 import type { EvalWorker } from "./eval/evalWorker.js";
 import { createRecommendationFeedback } from "./feedback/recommendationFeedback.js";
 import { createJudgeWorker, createNoOpJudgeWorker, judgeModelFor } from "./eval/judgeWorker.js";
 
-// ESM/CJS interop — these modules may wrap their export in a .default in some build environments
+// ESM/CJS interop — helmet may wrap its export in a .default in some build environments
 const helmet = ((helmetLib as unknown as { default?: typeof helmetLib }).default) ?? helmetLib;
-const rateLimit = ((rateLimitLib as unknown as { default?: typeof rateLimitLib }).default) ?? rateLimitLib;
 
 // Read package.json version (CJS-compatible)
 // eslint-disable-next-line @typescript-eslint/no-require-imports
