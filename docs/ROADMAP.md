@@ -485,8 +485,9 @@ Gate: #144 before the beta ships.
 
 - [ ] #390 — Android Tauri shell (crate split, `cfg(desktop)` module, panic logger).
       Code in review: lib/desktop split, per-target command permissions, one
-      settings file under `config_dir`, release panic → logcat. Open: the
-      arm64 APK build and the phone checks (startup path, panic marker in logcat).
+      settings file under `config_dir`, release panic → logcat, Android Gradle
+      project committed; the arm64 release APK builds, signs and verifies. Open:
+      the phone checks (startup path, panic marker in logcat).
 - [ ] #159 — hosted API by default (production URL compiled in, Settings
       override kept), Connecting screen at once instead of an ~80 s blank page.
 - [ ] #391 — manifest, network and backup rules, portrait lock.

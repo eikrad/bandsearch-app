@@ -184,3 +184,20 @@ test("tauri.android.conf.json builds Android without the desktop sidecar", () =>
   // Origin https://tauri.localhost (#321); the CSP of #333 has to allow it.
   assert.equal(main?.useHttpsScheme, true);
 });
+
+test("the committed Android project pins #323's toolchain", () => {
+  const android = path.join(root, "src-tauri/gen/android");
+  const readAndroid = (file: string) => fs.readFileSync(path.join(android, file), "utf8");
+  // AGP 9.5.2 in both places the template names it (it generates 9.3.1).
+  for (const file of ["build.gradle.kts", "buildSrc/build.gradle.kts"]) {
+    assert.match(readAndroid(file), /com\.android\.tools\.build:gradle:9\.5\.2"/, file);
+  }
+  assert.match(readAndroid("gradle/wrapper/gradle-wrapper.properties"), /gradle-9\.6\.1-bin\.zip/);
+  // tauri.android.conf.json is read only by `tauri android init`; after that the
+  // Gradle file decides, so the two must agree.
+  const app = readAndroid("app/build.gradle.kts");
+  assert.match(app, /minSdk = 29\b/);
+  assert.match(app, /targetSdk = 37\b/);
+  // The NDK comes from NDK_HOME (r30), never a version pinned in the project.
+  assert.doesNotMatch(app, /ndkVersion/);
+});

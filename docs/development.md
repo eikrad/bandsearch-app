@@ -135,7 +135,14 @@ Forgetting step 3 fails the build; `npm test` and `cargo test` check the same.
 
 `tauri.android.conf.json` drops the Node sidecar (`externalBin: null`) and sets
 `minSdkVersion` 29 and `useHttpsScheme` (origin `https://tauri.localhost`). The
-toolchain is the one in `docs/superpowers/plans/2026-08-30-android.md`.
+toolchain is the one in `docs/superpowers/plans/2026-08-30-android.md` (JDK 21,
+NDK r30 via `NDK_HOME`, platform 37, AGP 9.5.2, Gradle 9.6.1).
+
+The Gradle project `tauri android init` generated is committed in
+`src-tauri/gen/android/`, with AGP raised from the template's 9.3.1 to 9.5.2. Do not
+re-run `init` over it: change the Gradle files directly. `tauri.android.conf.json`
+is read only by `init`, so a later `minSdkVersion` change there does nothing
+(test/tauri-config.test.ts keeps the two in step).
 
 ```bash
 cd apps/desktop
