@@ -3,45 +3,15 @@
 //! (menu, updater, local API sidecar and its secrets) live in `desktop.rs`.
 
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager, State};
 
 #[macro_use]
 mod app_commands;
+mod config;
 #[cfg(desktop)]
 mod desktop;
 
-#[derive(Default, Deserialize, Serialize)]
-struct BandsearchConfig {
-    /// Key for the API's LLM provider (Scaleway by default, ADR 0004), handed to
-    /// the local sidecar. Named for its role, not a vendor, so a provider change
-    /// does not touch the config file, the commands or their permissions again.
-    #[serde(default)]
-    llm_api_key: String,
-    /// Read from configs written before the Scaleway switch, never written back:
-    /// a Gemini key cannot run the default provider, and an unusable secret on
-    /// disk is data kept for nothing. The next save drops it.
-    #[serde(default, skip_serializing)]
-    gemini_api_key: String,
-    #[serde(default)]
-    brave_api_key: String,
-    #[serde(default)]
-    onboarding_completed: bool,
-    #[serde(default)]
-    turso_database_url: String,
-    #[serde(default)]
-    turso_auth_token: String,
-    #[serde(default)]
-    jwt_secret: String,
-    #[serde(default)]
-    api_endpoint_url: String,
-}
-
-impl BandsearchConfig {
-    fn has_legacy_gemini_key(&self) -> bool {
-        !self.gemini_api_key.trim().is_empty()
-    }
-}
+use config::{BandsearchConfig, ConfigError, ConfigStore};
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -53,7 +23,11 @@ struct LlmConfigStatus {
     llm_key_from_env: bool,
     brave_key_from_env: bool,
     turso_from_env: bool,
+    /// The stored override; blank means the platform default.
     api_endpoint_url: String,
+    /// Set when the settings file could not be read; the other fields are then
+    /// defaults, and the frontend must show this rather than act on them.
+    config_error: Option<String>,
 }
 
 /// Returns true when the named environment variable is set to a non-blank value.
@@ -76,41 +50,20 @@ fn is_valid_http_url(value: &str) -> bool {
         || (v.starts_with("https://") && v.len() > "https://".len())
 }
 
-fn config_file_path() -> Result<PathBuf, String> {
-    let base = dirs::config_dir().ok_or_else(|| "config directory not found".to_string())?;
-    Ok(base.join("bandsearch").join("config.json"))
-}
-
-fn load_config() -> BandsearchConfig {
-    let Ok(path) = config_file_path() else {
-        return BandsearchConfig::default();
-    };
-    let Ok(data) = std::fs::read_to_string(&path) else {
-        return BandsearchConfig::default();
-    };
-    let cfg: BandsearchConfig = serde_json::from_str(&data).unwrap_or_default();
-    if cfg.has_legacy_gemini_key() {
-        // Rewriting the file is what drops the key (it is never serialized).
-        let _ = persist_config(&cfg);
-    }
-    cfg
-}
-
-fn persist_config(cfg: &BandsearchConfig) -> Result<(), String> {
-    let path = config_file_path()?;
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
-    let data = serde_json::to_string_pretty(cfg).map_err(|e| e.to_string())?;
-    std::fs::write(path, data).map_err(|e| e.to_string())
-}
-
 /// Name of the variable the API reads its LLM key from (Scaleway, ADR 0004).
 const LLM_KEY_ENV: &str = "SCW_SECRET_KEY";
 
-#[tauri::command]
-fn llm_config_status() -> Result<LlmConfigStatus, String> {
-    let cfg = load_config();
+/// What `llm_config_status` reports for a load result. An unreadable file still
+/// answers (with defaults and the error): a failed command reads to the frontend
+/// as "no Tauri host" and sends it to browser storage instead.
+fn config_status(loaded: Result<BandsearchConfig, ConfigError>) -> LlmConfigStatus {
+    let (cfg, config_error) = match loaded {
+        Ok(cfg) => (cfg, None),
+        Err(error) => {
+            eprintln!("[bandsearch] {error}");
+            (BandsearchConfig::default(), Some(error.to_string()))
+        }
+    };
     let llm_in_config = !cfg.llm_api_key.trim().is_empty();
     let brave_in_config = !cfg.brave_api_key.trim().is_empty();
     let turso_in_config = !cfg.turso_database_url.trim().is_empty();
@@ -119,7 +72,7 @@ fn llm_config_status() -> Result<LlmConfigStatus, String> {
     let brave_key_from_env = !brave_in_config && (env_non_empty("BRAVE_API_KEY") || env_non_empty("BRAVE_SEARCH_API_KEY"));
     let turso_from_env = !turso_in_config && env_non_empty("TURSO_DATABASE_URL");
 
-    Ok(LlmConfigStatus {
+    LlmConfigStatus {
         has_stored_key: llm_in_config || llm_key_from_env,
         has_brave_key: brave_in_config || brave_key_from_env,
         onboarding_complete: cfg.onboarding_completed,
@@ -128,18 +81,26 @@ fn llm_config_status() -> Result<LlmConfigStatus, String> {
         brave_key_from_env,
         turso_from_env,
         api_endpoint_url: cfg.api_endpoint_url.trim().to_string(),
-    })
+        config_error,
+    }
 }
 
 #[tauri::command]
-fn save_api_endpoint_url(app: AppHandle, req: SaveApiEndpointUrlRequest) -> Result<(), String> {
+fn llm_config_status(store: State<'_, ConfigStore>) -> Result<LlmConfigStatus, String> {
+    Ok(config_status(store.load()))
+}
+
+#[tauri::command]
+fn save_api_endpoint_url(
+    app: AppHandle,
+    store: State<'_, ConfigStore>,
+    req: SaveApiEndpointUrlRequest,
+) -> Result<(), String> {
     let trimmed = req.url.trim();
     if !trimmed.is_empty() && !is_valid_http_url(trimmed) {
         return Err("API endpoint must be an http(s) URL".into());
     }
-    let mut cfg = load_config();
-    cfg.api_endpoint_url = trimmed.to_string();
-    persist_config(&cfg)?;
+    store.update(|cfg| cfg.api_endpoint_url = trimmed.to_string())?;
     // On desktop a remote endpoint stops the local sidecar; clearing it (blank
     // URL) restarts the sidecar with the stored keys.
     on_config_changed(&app);
@@ -147,10 +108,8 @@ fn save_api_endpoint_url(app: AppHandle, req: SaveApiEndpointUrlRequest) -> Resu
 }
 
 #[tauri::command]
-fn complete_onboarding() -> Result<(), String> {
-    let mut cfg = load_config();
-    cfg.onboarding_completed = true;
-    persist_config(&cfg)
+fn complete_onboarding(store: State<'_, ConfigStore>) -> Result<(), String> {
+    Ok(store.update(|cfg| cfg.onboarding_completed = true)?)
 }
 
 /// Lets the platform react to a config change made by a shared command.
@@ -177,9 +136,21 @@ macro_rules! app_handler {
 pub fn run() {
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(app_commands!(app_handler));
+        .invoke_handler(app_commands!(app_handler))
+        .setup(|app| {
+            let config_dir = app
+                .path()
+                .config_dir()
+                .map_err(|error| format!("no config directory for the settings file: {error}"))?;
+            let store = ConfigStore::in_config_dir(&config_dir);
+            eprintln!("[bandsearch] settings file: {}", store.path().display());
+            app.manage(store);
+            #[cfg(desktop)]
+            desktop::setup(app)?;
+            Ok(())
+        });
     #[cfg(desktop)]
-    let builder = desktop::configure(builder).setup(|app| desktop::setup(app));
+    let builder = desktop::configure(builder);
     builder
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
@@ -322,14 +293,6 @@ mod tests {
     }
 
     #[test]
-    fn config_defaults_api_endpoint_url_to_empty_when_absent() {
-        // Older config.json files predate the field; serde(default) must keep them valid.
-        let cfg: BandsearchConfig = serde_json::from_str(r#"{"brave_api_key":"k"}"#)
-            .expect("config without api_endpoint_url must still parse");
-        assert_eq!(cfg.api_endpoint_url, "");
-    }
-
-    #[test]
     fn config_round_trips_api_endpoint_url() {
         let cfg: BandsearchConfig =
             serde_json::from_str(r#"{"api_endpoint_url":"https://remote.example"}"#)
@@ -348,6 +311,7 @@ mod tests {
             brave_key_from_env: false,
             turso_from_env: false,
             api_endpoint_url: "https://remote.example".to_string(),
+            config_error: None,
         };
         let value = serde_json::to_value(&status).expect("status must serialize");
         assert_eq!(value["apiEndpointUrl"], "https://remote.example");
@@ -355,17 +319,30 @@ mod tests {
     }
 
     #[test]
-    fn a_legacy_gemini_key_is_read_but_never_written_back() {
-        // A Gemini key cannot run the Scaleway default; keeping an unusable
-        // secret on disk would only be data held for nothing.
-        let cfg: BandsearchConfig =
-            serde_json::from_str(r#"{"gemini_api_key":"old-gemini","brave_api_key":"b"}"#)
-                .expect("an old config must still parse");
-        assert!(cfg.has_legacy_gemini_key());
-        assert_eq!(cfg.llm_api_key, "");
-        let written = serde_json::to_value(&cfg).expect("config must serialize");
-        assert!(written.get("gemini_api_key").is_none(), "the Gemini key is dropped on the next save");
-        assert_eq!(written["brave_api_key"], "b");
+    fn llm_config_status_serializes_no_config_error_as_null() {
+        let value = serde_json::to_value(config_status(Ok(BandsearchConfig::default()))).unwrap();
+        assert_eq!(value["configError"], serde_json::Value::Null);
+    }
+
+    #[test]
+    fn an_unreadable_config_still_answers_with_defaults_and_the_error() {
+        let error = ConfigError::Malformed {
+            path: "/cfg/bandsearch/config.json".into(),
+            reason: "expected value at line 1 column 1".into(),
+        };
+        let value = serde_json::to_value(config_status(Err(error))).unwrap();
+        assert_eq!(value["apiEndpointUrl"], "");
+        assert_eq!(value["onboardingComplete"], false);
+        let message = value["configError"].as_str().expect("the error reaches the frontend");
+        assert!(message.contains("/cfg/bandsearch/config.json"), "{message}");
+    }
+
+    #[test]
+    fn the_settings_file_stays_where_desktop_kept_it() {
+        // Tauri's config_dir must be the directory dirs::config_dir() gave before
+        // the split, or existing desktop users would lose their settings.
+        let app = tauri::test::mock_app();
+        assert_eq!(app.path().config_dir().ok(), dirs::config_dir());
     }
 
     #[test]

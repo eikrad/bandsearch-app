@@ -2,7 +2,8 @@
 //! commands that hand it secrets. Compiled only under `cfg(desktop)` (see lib.rs), so
 //! an Android build has none of it: no sidecar, no provisioning commands, no updater.
 
-use crate::{load_config, persist_config, LLM_KEY_ENV};
+use crate::config::{BandsearchConfig, ConfigStore};
+use crate::LLM_KEY_ENV;
 use serde::{Deserialize, Serialize};
 use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
@@ -50,14 +51,12 @@ fn should_run_local_sidecar(api_endpoint_url: &str) -> bool {
     api_endpoint_url.trim().is_empty()
 }
 
-fn llm_key_for_spawn() -> Option<String> {
-    let cfg = load_config();
+fn llm_key_for_spawn(cfg: &BandsearchConfig) -> Option<String> {
     let trimmed = cfg.llm_api_key.trim();
     if trimmed.is_empty() { None } else { Some(trimmed.to_string()) }
 }
 
-fn brave_key_for_spawn() -> Option<String> {
-    let cfg = load_config();
+fn brave_key_for_spawn(cfg: &BandsearchConfig) -> Option<String> {
     let trimmed = cfg.brave_api_key.trim();
     if !trimmed.is_empty() {
         return Some(trimmed.to_string());
@@ -94,23 +93,23 @@ fn generate_jwt_secret() -> String {
 
 /// Returns a stable JWT secret for the API sidecar.
 /// Priority: JWT_SECRET env var → stored config value → generate + persist.
-fn ensure_jwt_secret() -> String {
+fn ensure_jwt_secret(store: &ConfigStore, cfg: &mut BandsearchConfig) -> String {
     if let Ok(v) = std::env::var("JWT_SECRET") {
         let v = v.trim().to_string();
         if !v.is_empty() { return v; }
     }
-    let mut cfg = load_config();
     if !cfg.jwt_secret.trim().is_empty() {
         return cfg.jwt_secret.trim().to_string();
     }
     let secret = generate_jwt_secret();
     cfg.jwt_secret = secret.clone();
-    let _ = persist_config(&cfg);
+    if let Err(error) = store.save(cfg) {
+        eprintln!("[bandsearch] {error}");
+    }
     secret
 }
 
-fn turso_for_spawn() -> (Option<String>, Option<String>) {
-    let cfg = load_config();
+fn turso_for_spawn(cfg: &BandsearchConfig) -> (Option<String>, Option<String>) {
     let url = cfg.turso_database_url.trim().to_string();
     let token = cfg.turso_auth_token.trim().to_string();
     let url_opt = if url.is_empty() { None } else { Some(url) };
@@ -338,13 +337,22 @@ fn restart_api_sidecar(
 /// and reconciles the running process with it: (re)start the sidecar when no remote
 /// endpoint is set, otherwise stop it. Every settings change funnels through here so
 /// the invariant "local sidecar runs iff no remote endpoint" holds in one place.
-pub(crate) fn reconcile_sidecar(api: &ApiProcess, workspace_root: &Path) {
-    let cfg = load_config();
+/// An unreadable settings file runs no sidecar: the stored endpoint is unknown, and
+/// the Settings screen shows the error (llm_config_status).
+pub(crate) fn reconcile_sidecar(api: &ApiProcess, workspace_root: &Path, store: &ConfigStore) {
+    let mut cfg = match store.load() {
+        Ok(cfg) => cfg,
+        Err(error) => {
+            eprintln!("[bandsearch] {error} — not starting the local API");
+            stop_api_sidecar(api);
+            return;
+        }
+    };
     if should_run_local_sidecar(&cfg.api_endpoint_url) {
-        let llm = llm_key_for_spawn();
-        let brave = brave_key_for_spawn();
-        let (turso_url, turso_tok) = turso_for_spawn();
-        let jwt = ensure_jwt_secret();
+        let llm = llm_key_for_spawn(&cfg);
+        let brave = brave_key_for_spawn(&cfg);
+        let (turso_url, turso_tok) = turso_for_spawn(&cfg);
+        let jwt = ensure_jwt_secret(store, &mut cfg);
         restart_api_sidecar(api, workspace_root, llm.as_deref(), brave.as_deref(), turso_url.as_deref(), turso_tok.as_deref(), &jwt);
     } else {
         eprintln!("[bandsearch] remote API endpoint configured — stopping local sidecar");
@@ -393,17 +401,18 @@ fn build_app_menu(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
 pub(crate) fn save_llm_api_key(
     workspace: State<'_, WorkspaceRoot>,
     api: State<'_, ApiProcess>,
+    store: State<'_, ConfigStore>,
     req: SaveLlmApiKeyRequest,
 ) -> Result<(), String> {
     let trimmed = req.api_key.trim();
     if trimmed.is_empty() {
         return Err("API key is empty".into());
     }
-    let mut cfg = load_config();
-    cfg.llm_api_key = trimmed.to_string();
-    cfg.onboarding_completed = true;
-    persist_config(&cfg)?;
-    reconcile_sidecar(api.inner(), &workspace.0);
+    store.update(|cfg| {
+        cfg.llm_api_key = trimmed.to_string();
+        cfg.onboarding_completed = true;
+    })?;
+    reconcile_sidecar(api.inner(), &workspace.0, store.inner());
     Ok(())
 }
 
@@ -411,16 +420,15 @@ pub(crate) fn save_llm_api_key(
 pub(crate) fn save_brave_api_key(
     workspace: State<'_, WorkspaceRoot>,
     api: State<'_, ApiProcess>,
+    store: State<'_, ConfigStore>,
     req: SaveBraveApiKeyRequest,
 ) -> Result<(), String> {
     let trimmed = req.api_key.trim();
     if trimmed.is_empty() {
         return Err("Brave API key is empty".into());
     }
-    let mut cfg = load_config();
-    cfg.brave_api_key = trimmed.to_string();
-    persist_config(&cfg)?;
-    reconcile_sidecar(api.inner(), &workspace.0);
+    store.update(|cfg| cfg.brave_api_key = trimmed.to_string())?;
+    reconcile_sidecar(api.inner(), &workspace.0, store.inner());
     Ok(())
 }
 
@@ -428,17 +436,18 @@ pub(crate) fn save_brave_api_key(
 pub(crate) fn save_turso_config(
     workspace: State<'_, WorkspaceRoot>,
     api: State<'_, ApiProcess>,
+    store: State<'_, ConfigStore>,
     req: SaveTursoConfigRequest,
 ) -> Result<(), String> {
     let url = req.database_url.trim();
     if url.is_empty() {
         return Err("database URL is empty".into());
     }
-    let mut cfg = load_config();
-    cfg.turso_database_url = url.to_string();
-    cfg.turso_auth_token = req.auth_token.trim().to_string();
-    persist_config(&cfg)?;
-    reconcile_sidecar(api.inner(), &workspace.0);
+    store.update(|cfg| {
+        cfg.turso_database_url = url.to_string();
+        cfg.turso_auth_token = req.auth_token.trim().to_string();
+    })?;
+    reconcile_sidecar(api.inner(), &workspace.0, store.inner());
     Ok(())
 }
 
@@ -446,12 +455,13 @@ pub(crate) fn save_turso_config(
 pub(crate) fn clear_turso_config(
     workspace: State<'_, WorkspaceRoot>,
     api: State<'_, ApiProcess>,
+    store: State<'_, ConfigStore>,
 ) -> Result<(), String> {
-    let mut cfg = load_config();
-    cfg.turso_database_url = String::new();
-    cfg.turso_auth_token = String::new();
-    persist_config(&cfg)?;
-    reconcile_sidecar(api.inner(), &workspace.0);
+    store.update(|cfg| {
+        cfg.turso_database_url = String::new();
+        cfg.turso_auth_token = String::new();
+    })?;
+    reconcile_sidecar(api.inner(), &workspace.0, store.inner());
     Ok(())
 }
 
@@ -486,7 +496,8 @@ pub(crate) fn configure(builder: tauri::Builder<Wry>) -> tauri::Builder<Wry> {
         })
 }
 
-/// The desktop part of `setup`: menu, update check, local sidecar.
+/// The desktop part of `setup`: menu, update check, local sidecar. Runs after the
+/// shared setup has managed the ConfigStore.
 pub(crate) fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let menu = build_app_menu(app.handle())?;
     app.set_menu(menu)?;
@@ -510,7 +521,7 @@ pub(crate) fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Erro
 
     let api = ApiProcess(Mutex::new(None));
     // Start the local sidecar only when no remote endpoint is configured.
-    reconcile_sidecar(&api, &workspace_root);
+    reconcile_sidecar(&api, &workspace_root, app.state::<ConfigStore>().inner());
 
     app.manage(api);
     app.manage(WorkspaceRoot(workspace_root));
@@ -519,10 +530,14 @@ pub(crate) fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Erro
 
 /// Reconciles the sidecar with the stored config after a shared command changed it.
 pub(crate) fn on_config_changed(app: &AppHandle) {
-    let (Some(api), Some(workspace)) = (app.try_state::<ApiProcess>(), app.try_state::<WorkspaceRoot>()) else {
+    let (Some(api), Some(workspace), Some(store)) = (
+        app.try_state::<ApiProcess>(),
+        app.try_state::<WorkspaceRoot>(),
+        app.try_state::<ConfigStore>(),
+    ) else {
         return;
     };
-    reconcile_sidecar(api.inner(), &workspace.0);
+    reconcile_sidecar(api.inner(), &workspace.0, store.inner());
 }
 
 
@@ -694,14 +709,14 @@ mod tests {
 
     #[test]
     fn a_config_without_an_endpoint_runs_the_local_sidecar() {
-        let cfg: crate::BandsearchConfig = serde_json::from_str(r#"{"brave_api_key":"k"}"#)
+        let cfg: BandsearchConfig = serde_json::from_str(r#"{"brave_api_key":"k"}"#)
             .expect("config without api_endpoint_url must still parse");
         assert!(should_run_local_sidecar(&cfg.api_endpoint_url));
     }
 
     #[test]
     fn a_config_with_an_endpoint_stops_the_local_sidecar() {
-        let cfg: crate::BandsearchConfig =
+        let cfg: BandsearchConfig =
             serde_json::from_str(r#"{"api_endpoint_url":"https://remote.example"}"#)
                 .expect("config with api_endpoint_url must parse");
         assert!(!should_run_local_sidecar(&cfg.api_endpoint_url));

@@ -54,6 +54,8 @@ export function createDesktopSettingsController(options: DesktopSettingsControll
           tursoFromEnv?: boolean;
           onboardingComplete?: boolean;
           apiEndpointUrl?: string;
+          /** Set when the shell could not read its config file (#390); every other field is then a default. */
+          configError?: string | null;
         };
       } catch {
         // A failed invoke means there is no Tauri host answering — the browser
@@ -75,18 +77,21 @@ export function createDesktopSettingsController(options: DesktopSettingsControll
         hasStoredKey: Boolean(r?.hasStoredKey),
         onboardingComplete: Boolean(r?.onboardingComplete),
         apiEndpointUrl: String(r?.apiEndpointUrl ?? "").trim(),
+        // Not empty means the endpoint above is a default, not what the user stored.
+        configError: String(r?.configError ?? ""),
       };
     }
     try {
       const ls = globalThis.localStorage;
-      if (!ls) return { hasStoredKey: false, onboardingComplete: false, apiEndpointUrl: "" };
+      if (!ls) return { hasStoredKey: false, onboardingComplete: false, apiEndpointUrl: "", configError: "" };
       return {
         hasStoredKey: Boolean(ls.getItem("bandsearch_llm_api_key")?.trim()),
         onboardingComplete: ls.getItem(FIRST_RUN_ONBOARDING_STORAGE_KEY) === "1",
         apiEndpointUrl: String(ls.getItem(API_ENDPOINT_STORAGE_KEY) ?? "").trim(),
+        configError: "",
       };
     } catch {
-      return { hasStoredKey: false, onboardingComplete: false, apiEndpointUrl: "" };
+      return { hasStoredKey: false, onboardingComplete: false, apiEndpointUrl: "", configError: "" };
     }
   }
 
@@ -114,6 +119,7 @@ export function createDesktopSettingsController(options: DesktopSettingsControll
     let braveKeyFromEnv = false;
     let tursoFromEnv = false;
     let apiEndpointUrl = "";
+    let configError = "";
 
     const r = await readStatus();
     if (r !== null) {
@@ -124,6 +130,7 @@ export function createDesktopSettingsController(options: DesktopSettingsControll
       braveKeyFromEnv = Boolean(r?.braveKeyFromEnv);
       tursoFromEnv = Boolean(r?.tursoFromEnv);
       apiEndpointUrl = String(r?.apiEndpointUrl ?? "").trim();
+      configError = String(r?.configError ?? "");
     } else {
       try {
         const ls = globalThis.localStorage;
@@ -152,7 +159,11 @@ export function createDesktopSettingsController(options: DesktopSettingsControll
       llmStatusMessage: llmStatus,
       braveStatusMessage: braveStatus,
       tursoStatusMessage: tursoStatus,
-      apiEndpointStatusMessage: apiEndpointStatus,
+      // An unreadable config file shows where the endpoint is set: the endpoint on
+      // screen is then a default, not the stored one. The shell's own message names
+      // the file, like the shell's save errors shown in the other cards.
+      apiEndpointStatusMessage:
+        apiEndpointStatus ?? (configError ? { type: "error" as const, text: configError } : null),
     };
   }
 

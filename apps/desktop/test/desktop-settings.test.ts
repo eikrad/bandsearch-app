@@ -124,7 +124,7 @@ test("createDesktopSettingsController getBootstrapGate reads onboarding flag fro
     invokeTauri: async () => ({ hasStoredKey: false, onboardingComplete: true }),
   });
   const gate = await ctrl.getBootstrapGate();
-  assert.deepEqual(gate, { hasStoredKey: false, onboardingComplete: true, apiEndpointUrl: "" });
+  assert.deepEqual(gate, { hasStoredKey: false, onboardingComplete: true, apiEndpointUrl: "", configError: "" });
 });
 
 test("createDesktopSettingsController completeOnboarding invokes Tauri command", async () => {
@@ -394,4 +394,41 @@ test("settings view falls back to browser storage when the Tauri invoke fails", 
 
   assert.equal(props.hasStoredKey, true);
   assert.equal(props.hasBraveKey, true);
+});
+
+// ── Unreadable or malformed config file (#390) ─────────────────────────────
+// The shell answers with `configError` instead of failing the call: a failed
+// invoke reads as "no Tauri host" and would fall back to browser storage, which
+// on Android means silently using the hosted default.
+
+const brokenConfig = "Settings file /cfg/bandsearch/config.json is not valid JSON: expected value at line 1 column 1";
+
+test("the settings view shows the shell's config error in the API endpoint card", async () => {
+  const ctrl = createDesktopSettingsController({
+    invokeTauri: async () => ({ hasStoredKey: false, apiEndpointUrl: "", configError: brokenConfig }),
+  });
+  const props = await ctrl.getSettingsViewProps();
+  assert.deepEqual(props.apiEndpointStatusMessage, { type: "error", text: brokenConfig });
+});
+
+test("the settings view shows no config error when the shell reports none", async () => {
+  const ctrl = createDesktopSettingsController({
+    invokeTauri: async () => ({ hasStoredKey: true, configError: null }),
+  });
+  const props = await ctrl.getSettingsViewProps();
+  assert.equal(props.apiEndpointStatusMessage, null);
+});
+
+test("the bootstrap gate passes the shell's config error on instead of browser storage", async () => {
+  const ctrl = createDesktopSettingsController({
+    invokeTauri: async () => ({ hasStoredKey: false, apiEndpointUrl: "", configError: brokenConfig }),
+  });
+  const gate = await ctrl.getBootstrapGate();
+  assert.equal(gate.configError, brokenConfig);
+  assert.equal(gate.apiEndpointUrl, "");
+});
+
+test("the bootstrap gate reports an empty config error when the config is fine", async () => {
+  const ctrl = createDesktopSettingsController({ invokeTauri: async () => ({ hasStoredKey: true }) });
+  assert.equal((await ctrl.getBootstrapGate()).configError, "");
 });
