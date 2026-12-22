@@ -22,7 +22,7 @@ const LONG_WAIT_AFTER_ATTEMPTS = 4;
  *
  * Exists because an unreachable API used to be indistinguishable from "auth is
  * switched off" (#155), which dropped the user into a chat where every request
- * then failed. A hosted instance that has spun down takes 30-60s to answer, so
+ * then failed. A hosted instance that has spun down can take over a minute to answer, so
  * the honest thing is to say so and keep trying.
  */
 export function ConnectingView({

@@ -373,3 +373,14 @@ test("a quality check read waits for a save still on its way", async () => {
   assert.equal(await loaded, false);
   assert.deepEqual(methods, ["PUT", "GET"]);
 });
+
+test("a stalled status request has an abort signal and a malformed answer cannot admit a user", async () => {
+  let signal: AbortSignal | null | undefined;
+  const client = createAuthApiClient({
+    apiBaseUrl: "https://music.example",
+    fetchImpl: async (_, init) => { signal = init?.signal; return jsonResponse({}); },
+  });
+  const result = await client.getAuthStatus();
+  assert.ok(signal instanceof AbortSignal);
+  assert.equal(result.reachable, false);
+});

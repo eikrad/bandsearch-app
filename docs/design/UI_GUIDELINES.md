@@ -236,10 +236,11 @@ failed.
 | `failed` | "Could not reach the server" | "Try again" button, min 44px tall. |
 
 - **Never show a bare spinner here.** A spinner looks identical at second 1 and
-  second 60; a hosted instance that has spun down takes 30–60s to wake, so the
-  screen must say what is happening and acknowledge a long wait.
-- **Only reached when the first status check fails.** A healthy API routes
-  straight to its destination — no detour, no flash of this screen.
+  second 60. The first message already says that waking an idle server can
+  take over a minute.
+- **Mount before the first status check**, including on a healthy server.
+  Allow 15 seconds per check and a 120 second retry budget. Preserve a deep
+  link when the session is admitted. Back must never reopen a finished wait.
 - The `failed` copy points at Settings, since a wrong API endpoint produces the
   same symptom as an unreachable one.
 

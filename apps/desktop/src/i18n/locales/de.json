@@ -72,8 +72,8 @@
     "waitingTitle": "Server wird gestartet",
     "longWaitTitle": "Starte noch…",
     "failedTitle": "Server nicht erreichbar",
-    "waitingBody": "Das kann einen Moment dauern, wenn der Server inaktiv war.",
-    "longWaitBody": "Ein inaktiver Server braucht bis zu einer Minute, um hochzufahren.",
+    "waitingBody": "Ein inaktiver Server kann über eine Minute brauchen, um hochzufahren.",
+    "longWaitBody": "Bandsearch versucht immer noch, eine Verbindung herzustellen. du kannst dieses Fenster offen lassen.",
     "failedBody": "Der Server antwortet nicht. Prüfe deine Verbindung oder den API-Endpunkt in den Einstellungen.",
     "retry": "Nochmal versuchen"
   },

@@ -70,7 +70,8 @@ test("a first launch offers Welcome without asking the API anything", async () =
 test("startup sends a user without a token to login when accounts are on", async () => {
   const h = harness({ statuses: [ACCOUNTS_ON()] });
 
-  await h.session.start({ offerWelcome: false });
+  h.session.start({ offerWelcome: false });
+  await h.session.connectIfWaiting();
 
   assert.equal(h.route(), "login");
   assert.equal(h.statusCalls(), 1, "a healthy start costs exactly one status check");
@@ -79,16 +80,18 @@ test("startup sends a user without a token to login when accounts are on", async
 test("startup keeps a deep link when the gate lets the user in", async () => {
   const h = harness({ statuses: [AUTH_OFF], route: "saved" });
 
-  await h.session.start({ offerWelcome: false });
+  h.session.start({ offerWelcome: false });
+  await h.session.connectIfWaiting();
 
   assert.equal(h.route(), "saved");
-  assert.deepEqual(h.navigations, [], "no navigation, so no needless render");
+  assert.deepEqual(h.navigations, ["connecting", "saved"]);
 });
 
 test("startup does not leave a let-in user on an auth screen", async () => {
   const h = harness({ statuses: [AUTH_OFF], route: "login" });
 
-  await h.session.start({ offerWelcome: false });
+  h.session.start({ offerWelcome: false });
+  await h.session.connectIfWaiting();
 
   assert.equal(h.route(), "home");
 });
@@ -98,7 +101,8 @@ test("a cold API puts the user on Connecting, which keeps trying once on screen"
   const attempts: unknown[] = [];
   h.session.subscribe(() => attempts.push(h.session.connectingViewProps()));
 
-  await h.session.start({ offerWelcome: false });
+  h.session.start({ offerWelcome: false });
+  assert.equal(h.statusCalls(), 0);
   assert.equal(h.route(), "connecting");
   assert.deepEqual(h.session.connectingViewProps(), { state: "waiting", attempt: 1 });
 
@@ -109,7 +113,7 @@ test("a cold API puts the user on Connecting, which keeps trying once on screen"
 });
 
 test("an API that never answers ends on the failed Connecting state", async () => {
-  // Each attempt advances the clock 40 s, so the 90 s budget runs out on the third.
+  // Each attempt advances the clock 40 s, so the 120 s budget runs out on the third.
   let clock = 0;
   const session = createAppSession({
     auth: { getAuthStatus: async () => { clock += 40_000; return DOWN; } } as unknown as AppSessionDeps["auth"],
@@ -162,7 +166,8 @@ test("leaving Welcome while the API is cold shows Connecting and keeps trying", 
 
 test("once the gate has passed, entering the chat costs no request", async () => {
   const h = harness({ statuses: [AUTH_OFF], route: "settings" });
-  await h.session.start({ offerWelcome: false });
+  h.session.start({ offerWelcome: false });
+  await h.session.connectIfWaiting();
 
   await h.session.enterApp();
 
@@ -174,7 +179,8 @@ test("once the gate has passed, entering the chat costs no request", async () =>
 
 test("logging in stores the token and entering the app then lands on the chat", async () => {
   const h = harness({ statuses: [ACCOUNTS_ON()] });
-  await h.session.start({ offerWelcome: false });
+  h.session.start({ offerWelcome: false });
+  await h.session.connectIfWaiting();
 
   await h.session.login("a@b.c", "pw");
   await h.session.enterApp();
@@ -193,7 +199,8 @@ test("a refused login throws the API's message and keeps no token", async () => 
 
 test("registering the first account makes Settings offer export and deletion", async () => {
   const h = harness({ statuses: [ACCOUNTS_ON(0), ACCOUNTS_ON(1)] });
-  await h.session.start({ offerWelcome: false });
+  h.session.start({ offerWelcome: false });
+  await h.session.connectIfWaiting();
   assert.equal(h.route(), "register");
   assert.equal(h.session.accountsEnabled(), false);
 
@@ -207,7 +214,8 @@ test("registering the first account makes Settings offer export and deletion", a
 
 test("deleting an account on a closed deployment with other users goes to login", async () => {
   const h = harness({ statuses: [ACCOUNTS_ON(3, true), ACCOUNTS_ON(2, true)], token: "t" });
-  await h.session.start({ offerWelcome: false });
+  h.session.start({ offerWelcome: false });
+  await h.session.connectIfWaiting();
 
   const result = await h.session.deleteAccount("pw");
   await h.session.enterApp();
@@ -219,7 +227,8 @@ test("deleting an account on a closed deployment with other users goes to login"
 
 test("deleting the only account of a personal install goes to register", async () => {
   const h = harness({ statuses: [ACCOUNTS_ON(1), ACCOUNTS_ON(0)], token: "t" });
-  await h.session.start({ offerWelcome: false });
+  h.session.start({ offerWelcome: false });
+  await h.session.connectIfWaiting();
 
   await h.session.deleteAccount("pw");
   await h.session.enterApp();
@@ -247,7 +256,8 @@ test("resetting a password signs the user out and returns the new recovery code"
 
 test("a rejected token signs out, goes to login, and the gate is asked again", async () => {
   const h = harness({ statuses: [AUTH_OFF, ACCOUNTS_ON()], token: "t" });
-  await h.session.start({ offerWelcome: false });
+  h.session.start({ offerWelcome: false });
+  await h.session.connectIfWaiting();
 
   h.session.unauthorized();
   assert.equal(h.route(), "login");
@@ -260,7 +270,8 @@ test("a rejected token signs out, goes to login, and the gate is asked again", a
 test("the register screen asks for an invite on a closed deployment", async () => {
   const h = harness({ statuses: [ACCOUNTS_ON(0, true)] });
 
-  await h.session.start({ offerWelcome: false });
+  h.session.start({ offerWelcome: false });
+  await h.session.connectIfWaiting();
 
   assert.equal(h.session.inviteRequired(), true);
   assert.equal(h.route(), "login", "an empty closed deployment is no invitation to register");

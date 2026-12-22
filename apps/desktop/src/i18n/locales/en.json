@@ -72,8 +72,8 @@
     "waitingTitle": "Starting the server",
     "longWaitTitle": "Still starting…",
     "failedTitle": "Could not reach the server",
-    "waitingBody": "This can take a moment if the server has been idle.",
-    "longWaitBody": "A server that has been idle can take up to a minute to wake up.",
+    "waitingBody": "An idle server can take over a minute to wake up.",
+    "longWaitBody": "Bandsearch is still trying to connect. You can leave this window open.",
     "failedBody": "The server did not respond. Check your connection, or the API endpoint in Settings.",
     "retry": "Try again"
   },
