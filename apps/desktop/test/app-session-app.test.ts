@@ -24,6 +24,7 @@ async function bootApp({
     localStorage: Object.getOwnPropertyDescriptor(globalThis, "localStorage"),
   };
   const storage = new Map<string, string>(token ? [["bandsearch_auth_token", token]] : []);
+  storage.set("bandsearch_server", "http://localhost:3001");
   Object.defineProperty(globalThis, "location", { value: { hash: "" }, configurable: true, writable: true });
   Object.defineProperty(globalThis, "localStorage", {
     value: {

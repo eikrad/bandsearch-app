@@ -56,3 +56,9 @@ test("the retry button is wired to the handler", () => {
   assert.equal(retried, 1);
 });
 
+
+test("a configuration failure identifies the file and offers retry", () => {
+  const html = render({ state: "config-error" });
+  assert.match(html, /bandsearch\/config\.json/);
+  assert.match(html, /Try again/);
+});

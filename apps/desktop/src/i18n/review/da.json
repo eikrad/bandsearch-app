@@ -870,5 +870,13 @@
   "privacy.telemetryRights": {
     "status": "draft",
     "source": "073119257808"
+  },
+  "connecting.configTitle": {
+    "status": "draft",
+    "source": "f32137fba71f"
+  },
+  "connecting.configBody": {
+    "status": "draft",
+    "source": "37bf1d5e4635"
   }
 }

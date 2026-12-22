@@ -67,6 +67,8 @@
     "skip": "Spring over for nu"
   },
   "connecting": {
+    "configTitle": "Kunne ikke indlæse forbindelsesindstillinger",
+    "configBody": "Kontrollér, at bandsearch/config.json kan læses og indeholder gyldige indstillinger, og at Bandsearch kan få adgang til enhedens lager. Prøv derefter igen.",
     "waitingTitle": "Starter serveren",
     "longWaitTitle": "Starter stadig…",
     "failedTitle": "Kunne ikke oprette forbindelse til serveren",

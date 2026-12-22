@@ -1,4 +1,4 @@
-const CHAT_SESSION_ID_KEY = "bandsearch_chat_session_id";
+export const CHAT_SESSION_ID_KEY = "bandsearch_chat_session_id";
 
 export function getChatSessionId(): string | null {
   try {

@@ -37,7 +37,7 @@ export type PendingSearchStore = {
   clear(): void;
 };
 
-const PENDING_SEARCH_KEY = "bandsearch_pending_search";
+export const PENDING_SEARCH_KEY = "bandsearch_pending_search";
 
 /** Enough for every chat a user plausibly leaves a search in; older ones are dropped first. */
 export const MAX_KEPT_SEARCHES = 20;

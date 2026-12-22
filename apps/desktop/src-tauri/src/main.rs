@@ -120,38 +120,67 @@ fn config_file_path() -> Result<PathBuf, String> {
     Ok(base.join("bandsearch").join("config.json"))
 }
 
-fn load_config() -> BandsearchConfig {
-    let Ok(path) = config_file_path() else {
-        return BandsearchConfig::default();
+fn load_config_at(path: &Path) -> Result<BandsearchConfig, String> {
+    let data = match std::fs::read_to_string(path) {
+        Ok(data) => data,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(BandsearchConfig::default()),
+        Err(e) => return Err(e.to_string()),
     };
-    let Ok(data) = std::fs::read_to_string(&path) else {
-        return BandsearchConfig::default();
-    };
-    let cfg: BandsearchConfig = serde_json::from_str(&data).unwrap_or_default();
-    if cfg.has_legacy_gemini_key() {
-        // Rewriting the file is what drops the key (it is never serialized).
-        let _ = persist_config(&cfg);
+    // Serde also accepts positional arrays for structs, including [] as all defaults.
+    if !data.trim_start().starts_with('{') {
+        return Err("Expected a JSON object in config.json".into());
     }
-    cfg
+    let cfg: BandsearchConfig = serde_json::from_str(&data).map_err(|e| e.to_string())?;
+    if !cfg.api_endpoint_url.trim().is_empty() && !is_valid_http_url(&cfg.api_endpoint_url) {
+        return Err("Invalid API endpoint in config.json".into());
+    }
+    Ok(cfg)
 }
 
-fn persist_config(cfg: &BandsearchConfig) -> Result<(), String> {
+fn load_config() -> Result<BandsearchConfig, String> {
     let path = config_file_path()?;
+    let cfg = load_config_at(&path)?;
+    if cfg.has_legacy_gemini_key() {
+        let _ = persist_config_at(&path, &cfg);
+    }
+    Ok(cfg)
+}
+
+fn persist_config_at(path: &Path, cfg: &BandsearchConfig) -> Result<(), String> {
+    use std::io::Write;
+    // Never replace a file we cannot understand, even if it changed since launch.
+    load_config_at(path)?;
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
-    let data = serde_json::to_string_pretty(cfg).map_err(|e| e.to_string())?;
-    std::fs::write(path, data).map_err(|e| e.to_string())
+    let data = serde_json::to_vec_pretty(cfg).map_err(|e| e.to_string())?;
+    let temp = path.with_extension(format!("{}.tmp", random_hex()));
+    let mut options = std::fs::OpenOptions::new();
+    options.create_new(true).write(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options.open(&temp).map_err(|e| e.to_string())?;
+    let written = file.write_all(&data).and_then(|_| file.sync_all());
+    drop(file);
+    written.and_then(|_| std::fs::rename(&temp, path)).map_err(|e| {
+        let _ = std::fs::remove_file(&temp);
+        e.to_string()
+    })
 }
 
-fn llm_key_for_spawn() -> Option<String> {
-    let cfg = load_config();
+fn persist_config(cfg: &BandsearchConfig) -> Result<(), String> {
+    persist_config_at(&config_file_path()?, cfg)
+}
+
+fn llm_key_for_spawn(cfg: &BandsearchConfig) -> Option<String> {
     let trimmed = cfg.llm_api_key.trim();
     if trimmed.is_empty() { None } else { Some(trimmed.to_string()) }
 }
 
-fn brave_key_for_spawn() -> Option<String> {
-    let cfg = load_config();
+fn brave_key_for_spawn(cfg: &BandsearchConfig) -> Option<String> {
     let trimmed = cfg.brave_api_key.trim();
     if !trimmed.is_empty() {
         return Some(trimmed.to_string());
@@ -167,7 +196,7 @@ fn brave_key_for_spawn() -> Option<String> {
 }
 
 /// Generates a 32-byte hex secret from /dev/urandom (Unix) or RandomState fallback.
-fn generate_jwt_secret() -> String {
+fn random_hex() -> String {
     #[cfg(unix)]
     {
         use std::io::Read;
@@ -188,23 +217,19 @@ fn generate_jwt_secret() -> String {
 
 /// Returns a stable JWT secret for the API sidecar.
 /// Priority: JWT_SECRET env var → stored config value → generate + persist.
-fn ensure_jwt_secret() -> String {
+fn ensure_jwt_secret(cfg: &mut BandsearchConfig) -> Result<String, String> {
     if let Ok(v) = std::env::var("JWT_SECRET") {
         let v = v.trim().to_string();
-        if !v.is_empty() { return v; }
+        if !v.is_empty() { return Ok(v); }
     }
-    let mut cfg = load_config();
-    if !cfg.jwt_secret.trim().is_empty() {
-        return cfg.jwt_secret.trim().to_string();
+    if cfg.jwt_secret.trim().is_empty() {
+        cfg.jwt_secret = random_hex();
+        persist_config(cfg)?;
     }
-    let secret = generate_jwt_secret();
-    cfg.jwt_secret = secret.clone();
-    let _ = persist_config(&cfg);
-    secret
+    Ok(cfg.jwt_secret.trim().to_string())
 }
 
-fn turso_for_spawn() -> (Option<String>, Option<String>) {
-    let cfg = load_config();
+fn turso_for_spawn(cfg: &BandsearchConfig) -> (Option<String>, Option<String>) {
     let url = cfg.turso_database_url.trim().to_string();
     let token = cfg.turso_auth_token.trim().to_string();
     let url_opt = if url.is_empty() { None } else { Some(url) };
@@ -435,18 +460,18 @@ fn restart_api_sidecar(
 /// and reconciles the running process with it: (re)start the sidecar when no remote
 /// endpoint is set, otherwise stop it. Every settings change funnels through here so
 /// the invariant "local sidecar runs iff no remote endpoint" holds in one place.
-fn reconcile_sidecar(api: &ApiProcess, workspace_root: &Path) {
-    let cfg = load_config();
+fn reconcile_sidecar(api: &ApiProcess, workspace_root: &Path, mut cfg: BandsearchConfig) -> Result<(), String> {
     if should_run_local_sidecar(&cfg.api_endpoint_url) {
-        let llm = llm_key_for_spawn();
-        let brave = brave_key_for_spawn();
-        let (turso_url, turso_tok) = turso_for_spawn();
-        let jwt = ensure_jwt_secret();
+        let llm = llm_key_for_spawn(&cfg);
+        let brave = brave_key_for_spawn(&cfg);
+        let (turso_url, turso_tok) = turso_for_spawn(&cfg);
+        let jwt = ensure_jwt_secret(&mut cfg)?;
         restart_api_sidecar(api, workspace_root, llm.as_deref(), brave.as_deref(), turso_url.as_deref(), turso_tok.as_deref(), &jwt);
     } else {
         eprintln!("[bandsearch] remote API endpoint configured — stopping local sidecar");
         stop_api_sidecar(api);
     }
+    Ok(())
 }
 
 /// Whether this build can install an update in place. macOS ships no signed
@@ -488,7 +513,7 @@ fn build_app_menu(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
 
 #[tauri::command]
 fn llm_config_status() -> Result<LlmConfigStatus, String> {
-    let cfg = load_config();
+    let cfg = load_config()?;
     let llm_in_config = !cfg.llm_api_key.trim().is_empty();
     let brave_in_config = !cfg.brave_api_key.trim().is_empty();
     let turso_in_config = !cfg.turso_database_url.trim().is_empty();
@@ -519,12 +544,11 @@ fn save_llm_api_key(
     if trimmed.is_empty() {
         return Err("API key is empty".into());
     }
-    let mut cfg = load_config();
+    let mut cfg = load_config()?;
     cfg.llm_api_key = trimmed.to_string();
     cfg.onboarding_completed = true;
     persist_config(&cfg)?;
-    reconcile_sidecar(api.inner(), &workspace.0);
-    Ok(())
+    reconcile_sidecar(api.inner(), &workspace.0, cfg)
 }
 
 #[tauri::command]
@@ -537,11 +561,10 @@ fn save_brave_api_key(
     if trimmed.is_empty() {
         return Err("Brave API key is empty".into());
     }
-    let mut cfg = load_config();
+    let mut cfg = load_config()?;
     cfg.brave_api_key = trimmed.to_string();
     persist_config(&cfg)?;
-    reconcile_sidecar(api.inner(), &workspace.0);
-    Ok(())
+    reconcile_sidecar(api.inner(), &workspace.0, cfg)
 }
 
 #[tauri::command]
@@ -554,12 +577,11 @@ fn save_turso_config(
     if url.is_empty() {
         return Err("database URL is empty".into());
     }
-    let mut cfg = load_config();
+    let mut cfg = load_config()?;
     cfg.turso_database_url = url.to_string();
     cfg.turso_auth_token = req.auth_token.trim().to_string();
     persist_config(&cfg)?;
-    reconcile_sidecar(api.inner(), &workspace.0);
-    Ok(())
+    reconcile_sidecar(api.inner(), &workspace.0, cfg)
 }
 
 #[tauri::command]
@@ -567,12 +589,11 @@ fn clear_turso_config(
     workspace: State<'_, WorkspaceRoot>,
     api: State<'_, ApiProcess>,
 ) -> Result<(), String> {
-    let mut cfg = load_config();
+    let mut cfg = load_config()?;
     cfg.turso_database_url = String::new();
     cfg.turso_auth_token = String::new();
     persist_config(&cfg)?;
-    reconcile_sidecar(api.inner(), &workspace.0);
-    Ok(())
+    reconcile_sidecar(api.inner(), &workspace.0, cfg)
 }
 
 #[tauri::command]
@@ -585,18 +606,17 @@ fn save_api_endpoint_url(
     if !trimmed.is_empty() && !is_valid_http_url(trimmed) {
         return Err("API endpoint must be an http(s) URL".into());
     }
-    let mut cfg = load_config();
+    let mut cfg = load_config()?;
     cfg.api_endpoint_url = trimmed.to_string();
     persist_config(&cfg)?;
     // Reconcile the sidecar: a remote endpoint stops the local one; clearing it
     // (blank URL) restarts the local sidecar with the stored keys.
-    reconcile_sidecar(api.inner(), &workspace.0);
-    Ok(())
+    reconcile_sidecar(api.inner(), &workspace.0, cfg)
 }
 
 #[tauri::command]
 fn complete_onboarding() -> Result<(), String> {
-    let mut cfg = load_config();
+    let mut cfg = load_config()?;
     cfg.onboarding_completed = true;
     persist_config(&cfg)
 }
@@ -645,7 +665,10 @@ fn main() {
 
             let api = ApiProcess(Mutex::new(None));
             // Start the local sidecar only when no remote endpoint is configured.
-            reconcile_sidecar(&api, &workspace_root);
+            // Keep the window alive so the webview can explain a broken config.
+            if let Err(e) = load_config().and_then(|cfg| reconcile_sidecar(&api, &workspace_root, cfg)) {
+                eprintln!("[bandsearch] API setup failed: {e}");
+            }
 
             app.manage(api);
             app.manage(WorkspaceRoot(workspace_root));
@@ -921,6 +944,24 @@ mod tests {
         assert!(!is_valid_http_url("http://"));
         assert!(!is_valid_http_url("https://"));
         assert!(!is_valid_http_url("bandsearch.onrender.com"));
+    }
+
+    #[test]
+    fn only_a_missing_config_gets_defaults_and_bad_files_survive_saves() {
+        let path = std::env::temp_dir().join(format!("bandsearch-{}.json", random_hex()));
+        let mut cfg = load_config_at(&path).unwrap();
+        assert_eq!(cfg.api_endpoint_url, "");
+        cfg.api_endpoint_url = "https://music.example".into();
+        persist_config_at(&path, &cfg).unwrap();
+        assert_eq!(load_config_at(&path).unwrap().api_endpoint_url, cfg.api_endpoint_url);
+        for bad in ["{", "null", "[]", r#"{"api_endpoint_url":4}"#, r#"{"api_endpoint_url":"broken"}"#] {
+            std::fs::write(&path, bad).unwrap();
+            assert!(load_config_at(&path).is_err());
+            assert!(persist_config_at(&path, &cfg).is_err());
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), bad);
+        }
+        std::fs::remove_file(&path).unwrap();
+        assert!(load_config_at(&std::env::temp_dir()).is_err());
     }
 
     #[test]

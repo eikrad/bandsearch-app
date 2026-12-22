@@ -1,3 +1,5 @@
+import { invoke, isTauri } from "@tauri-apps/api/core";
+import { showConfigError } from "./ui/ConnectingView.js";
 import { onLanguageChange } from "./i18n/i18n.js";
 import { bootstrapDesktopApp, bootstrapDesktopReactApp } from "./index.js";
 import { keepApiAwake } from "./keepApiAwake.js";
@@ -6,7 +8,7 @@ import { createSavedArtistsShell } from "./createSavedArtistsShell.js";
 import { createChatsShell } from "./createChatsShell.js";
 import { createDesktopSettingsController } from "./desktopSettings.js";
 import { shouldOfferWelcomeScreen } from "./firstRunOnboarding.js";
-import { getAuthToken, setAuthToken, clearAuthToken } from "./authTokenStore.js";
+import { bindSessionToServer, getAuthToken, setAuthToken, clearAuthToken } from "./authTokenStore.js";
 import { createAuthApiClient } from "./authApiClient.js";
 import { createAppSession } from "./appSession.js";
 import { createAuthAwareFetch } from "./authAwareFetch.js";
@@ -47,18 +49,8 @@ function subscribeViewportChanges(target: ViewportController, rerender: () => vo
   }
 }
 
-function createDefaultTauriInvoke(): ((cmd: string, args?: Record<string, unknown>) => Promise<unknown>) | undefined {
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { invoke } = require("@tauri-apps/api/core") as { invoke: (cmd: string, args?: Record<string, unknown>) => Promise<unknown> };
-    return (cmd: string, args?: Record<string, unknown>) => invoke(cmd, args);
-  } catch {
-    return undefined;
-  }
-}
-
 /** Production default: subscribe to main.rs's `update-available` event. Absent (returns
- * undefined) outside a Tauri host, same fallback shape as createDefaultTauriInvoke. */
+ * undefined) outside a Tauri host, including browser development. */
 function createDefaultUpdateListener(): ((handler: (payload: UpdateAvailablePayload) => void) => void) | undefined {
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -105,11 +97,13 @@ export type ActionHandlers = {
  * the module loader.
  */
 export type StartDesktopBrowserAppDeps = {
+  showConfigError?: typeof showConfigError;
   bootstrapDesktopApp?: typeof bootstrapDesktopApp;
   bootstrapDesktopReactApp?: typeof bootstrapDesktopReactApp;
 };
 
 export type StartDesktopBrowserAppOptions = {
+  reload?: () => void;
   apiBaseUrl?: string;
   fetchImpl?: typeof fetch;
   viewport?: string;
@@ -128,18 +122,19 @@ export async function startDesktopBrowserApp({
   fetchImpl,
   viewport = "desktop",
   actionHandlers = {},
+  reload = () => globalThis.location.reload(),
   invokeTauri,
   listenUpdateAvailable,
   updateDismissalStorage,
   sleep,
   now,
   deps = {},
-}: StartDesktopBrowserAppOptions = {}): Promise<ReturnType<typeof bootstrapDesktopReactApp>> {
+}: StartDesktopBrowserAppOptions = {}): Promise<ReturnType<typeof bootstrapDesktopReactApp> | undefined> {
   const {
     bootstrapDesktopApp: bootstrapApp = bootstrapDesktopApp,
     bootstrapDesktopReactApp: bootstrapReactApp = bootstrapDesktopReactApp,
   } = deps;
-  const resolvedInvoke = typeof invokeTauri === "function" ? invokeTauri : createDefaultTauriInvoke();
+  const resolvedInvoke = invokeTauri ?? (isTauri() ? invoke : undefined);
   const resolvedListenUpdateAvailable = listenUpdateAvailable ?? createDefaultUpdateListener();
   const updateStorage = updateDismissalStorage ?? createDefaultUpdateDismissalStorage();
   const resolvedFetch = fetchImpl ?? fetch;
@@ -185,8 +180,15 @@ export async function startDesktopBrowserApp({
 
   // Read the persisted config before building API clients so a configured remote
   // endpoint becomes the base URL for every caller (chat, auth, preferences).
-  const gate = await settings.getBootstrapGate();
-  if (gate.apiEndpointUrl) resolvedBaseUrl = normalizeBase(gate.apiEndpointUrl);
+  let gate;
+  try {
+    gate = await settings.getBootstrapGate();
+    if (gate.apiEndpointUrl) resolvedBaseUrl = normalizeBase(gate.apiEndpointUrl);
+    bindSessionToServer(resolvedBaseUrl);
+  } catch {
+    (deps.showConfigError ?? showConfigError)(reload);
+    return;
+  }
 
   const authClient = createAuthApiClient({ apiBaseUrl: resolvedBaseUrl, fetchImpl: authAwareFetch, getToken: getAuthToken });
   let resetChatForAccount = () => {};

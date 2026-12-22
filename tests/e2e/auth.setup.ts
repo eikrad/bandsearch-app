@@ -39,11 +39,12 @@ setup("authenticate", async ({ page, request }) => {
   // from a page on the app's origin rather than from the API request context.
   await page.goto("/");
   await page.evaluate(
-    ([tokenKey, tokenValue, onboardingKey]) => {
+    ([tokenKey, tokenValue, onboardingKey, baseUrl]) => {
+      localStorage.setItem("bandsearch_server", baseUrl);
       localStorage.setItem(tokenKey, tokenValue);
       localStorage.setItem(onboardingKey, "1");
     },
-    [AUTH_TOKEN_STORAGE_KEY, token, ONBOARDING_STORAGE_KEY] as const,
+    [AUTH_TOKEN_STORAGE_KEY, token, ONBOARDING_STORAGE_KEY, E2E_API_BASE_URL] as const,
   );
 
   await page.context().storageState({ path: E2E_STORAGE_STATE });
