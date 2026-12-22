@@ -129,9 +129,15 @@
     },
     "privacy": {
       "title": "Privatsfære og data",
-      "intro": "Læs, hvad Bandsearch indsamler, og hvorfor, eller hent en kopi af alt, det har gemt om dig.",
+      "intro": "Læs, hvordan Bandsearch bruger dine data, eller download en kopi af dine kontooplysninger.",
       "policy": "Privatsfærepolitik",
       "export": "Eksportér mine data",
+      "qualityChecks": "Tillad automatiske kvalitetstjek",
+      "qualityHelp": "Hvis denne server udfører kvalitetstjek, kan den gemme din søgetekst og resultater og sende dem til en anden AI-model til scoring. Hvis du slår dette fra, fortsætter anbefalinger med at virke. Feedback, du vælger at sende, gemmes stadig.",
+      "saving": "Gemmer…",
+      "loadFailed": "Kunne ikke indlæse din indstilling for kvalitetstjek.",
+      "saveFailed": "Kunne ikke bekræfte din ændring. Prøv at gemme igen.",
+      "retry": "Prøv igen",
       "deleteWarning": "Sletning af din konto sletter dine gemte kunstnere, grupper og chatforløb. Dette kan ikke fortrydes.",
       "deleteConfirm": "Bekræft din adgangskode for at slette denne konto permanent",
       "deletePermanently": "Slet permanent",
@@ -222,7 +228,14 @@
   },
   "privacy": {
     "storedConversations": "Dine samtaler: de chatforløb og beskedudvekslinger, du har med assistenten, herunder anbefalingskortene, der vises i hver chat, samt navnet på hver chat: taget fra det første spørgsmål i chatten eller det navn, du har givet den.",
-    "lastUpdated": "Sidst opdateret {{date}}"
+    "lastUpdated": "Sidst opdateret {{date}}",
+    "telemetry": "Hvis denne server udfører kvalitetstjek, kan den registrere din søgetekst, anbefalede kunstnere og scores. Disse registreringer har ingen direkte kontoidentifikator, men chat-ID og anbefalingsbatch-ID kan knytte dem til din konto via gemte chats eller feedback. Din konto gemmer datoen for, hvornår du fravalgte tjek, indtil du slår dem til igen.",
+    "scaleway": "Scaleway hoster AI-modellerne i Frankrig. De modtager din søgetekst og samtalekontekst for at planlægge søgninger og skrive anbefalinger. Dette kan omfatte kunstnernavne, lytterantal og kildelinks fra kort, der er gemt tidligere i chatten. Hvis denne server udfører kvalitetstjek og du tillader dem, kan den sende din søgetekst og anbefalinger til en anden model der for scoring. Ingen af anmodningerne indeholder en kontoidentifikator.",
+    "telemetryRetention": "Registreringer foretaget, før du fravælger, forbliver indtil den planlagte sletning, normalt efter {{days}} dage. Sletning af din konto eller en chat sletter ikke disse kvalitetsregistreringer.",
+    "accountDeletion": "Sletning af din konto fjerner permanent dens profil, gemte kunstnere, chats, indstilling for kvalitetstjek og feedback.",
+    "exportRights": "Du kan downloade dine kontooplysninger, herunder din indstilling for kvalitetstjek, fra Indstillinger → Privatliv & data → Eksporter mine data (Art. 15 og 20). Automatiske kvalitetsregistreringer opbevares separat og er uden for denne eksport.",
+    "deleteRights": "Du kan slette din konto permanent fra det samme sted (Art. 17).",
+    "telemetryRights": "Du kan rette dine gemte kunstnere direkte (Art. 16). For at protestere mod automatiske tjek (Art. 21) skal du slå Indstillinger → Privatliv & data → Tillad automatiske kvalitetstjek fra. Serveren tjekker dit valg, når en søgning er færdig. Tjek, der allerede er i gang, kan fuldføres. Feedback, du vælger at sende, gemmes stadig. Du kan også kontakte den person, der driver din implementering, for at protestere."
   },
   "chats": {
     "title": "Chats",

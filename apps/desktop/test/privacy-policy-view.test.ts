@@ -96,3 +96,12 @@ test("the privacy policy says each chat's name is kept, the automatic one or the
   const text = PRIVACY_POLICY.flatMap((s) => s.paragraphs).join("\n");
   assert.match(text, /chat's name: taken from its first question, or the one you gave it/);
 });
+
+test("the policy explains account quality checks, linkable records, retention and voluntary feedback", () => {
+  const text = PRIVACY_POLICY.flatMap(section => section.paragraphs).join("\n");
+  assert.match(text, /Settings → Privacy & data → Allow automatic quality checks/);
+  assert.match(text, /chat ID.*batch ID.*account/i);
+  assert.doesNotMatch(text, /anonymous records|cannot be traced back/i);
+  assert.match(text, /before you opt out.*90 days/i);
+  assert.match(text, /feedback you choose to send is still stored/i);
+});

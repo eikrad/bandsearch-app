@@ -129,9 +129,15 @@
     },
     "privacy": {
       "title": "Datenschutz & Daten",
-      "intro": "Lies, was Bandsearch sammelt und warum, oder lade eine Kopie aller über dich gespeicherten Daten herunter.",
+      "intro": "Lies, wie Bandsearch deine Daten nutzt, oder lade eine Kopie deiner Kontodaten herunter.",
       "policy": "Datenschutzrichtlinie",
       "export": "Meine Daten exportieren",
+      "qualityChecks": "Automatische Qualitätsprüfungen zulassen",
+      "qualityHelp": "Führt dieser Server Qualitätsprüfungen durch, kann er deine Suchtexte und Ergebnisse speichern und an ein zweites KI-Modell zur Bewertung senden. Wenn du das deaktivierst, bleiben Empfehlungen trotzdem aktiv. Feedback, das du bewusst sendest, wird weiterhin gespeichert.",
+      "saving": "Speichern…",
+      "loadFailed": "Deine Einstellung für Qualitätsprüfungen konnte nicht geladen werden.",
+      "saveFailed": "Deine Änderung konnte nicht bestätigt werden. Versuche es erneut zu speichern.",
+      "retry": "Erneut versuchen",
       "deleteWarning": "Wenn du dein Konto löschst, werden deine gespeicherten Künstler, Gruppen und Chatverläufe gelöscht. Das kann nicht rückgängig gemacht werden.",
       "deleteConfirm": "Bestätige dein Passwort, um dieses Konto dauerhaft zu löschen",
       "deletePermanently": "Dauerhaft löschen",
@@ -222,7 +228,14 @@
   },
   "privacy": {
     "storedConversations": "Deine Gespräche: die Chat-Sitzungen und Nachrichten, die du mit dem Assistenten austauschst, inklusive der in jedem Chat angezeigten Empfehlungskarten sowie der Name jedes Chats: abgeleitet von der ersten Frage oder dem von dir vergebenen Namen.",
-    "lastUpdated": "Zuletzt aktualisiert: {{date}}"
+    "lastUpdated": "Zuletzt aktualisiert: {{date}}",
+    "telemetry": "Führt dieser Server Qualitätsprüfungen durch, kann er deine Suchtexte, empfohlene Künstler und Bewertungen aufzeichnen. Diese Aufzeichnungen enthalten keine direkte Kontokennung, aber die Chat-ID und die Empfehlungs-Batch-ID können sie über gespeicherte Chats oder Feedback mit deinem Konto verknüpfen. Dein Konto speichert das Datum deiner Ablehnung, bis du die Prüfungen wieder aktivierst.",
+    "scaleway": "Scaleway hostet die KI-Modelle in Frankreich. Sie erhalten deinen Suchtext und den Gesprächsverlauf, um Suchen zu planen und Empfehlungen zu schreiben. Das kann Künstler-Namen, Hörerzahlen und Quellenlinks von früher im Chat gespeicherten Karten umfassen. Führt dieser Server Qualitätsprüfungen durch und erlaubst du sie, kann er deinen Suchtext und Empfehlungen zur Bewertung an ein zweites Modell dort senden. Keine der Anfragen enthält eine Kontokennung.",
+    "telemetryRetention": "Aufzeichnungen, die vor deiner Ablehnung erstellt wurden, bleiben bis zur geplanten Löschung, normalerweise nach {{days}} Tagen. Das Löschen deines Kontos oder eines Chats entfernt diese Qualitätsaufzeichnungen nicht.",
+    "accountDeletion": "Das Löschen deines Kontos entfernt dauerhaft dein Profil, gespeicherte Künstler, Chats, die Einstellung für Qualitätsprüfungen und Feedback.",
+    "exportRights": "Du kannst deine Kontodaten, inklusive deiner Einstellung für Qualitätsprüfungen, unter Einstellungen → Datenschutz & Daten → Meine Daten exportieren (Art. 15 und 20) herunterladen. Automatische Qualitätsaufzeichnungen werden separat gespeichert und sind nicht Teil dieses Exports.",
+    "deleteRights": "Du kannst dein Konto dauerhaft vom selben Ort aus löschen (Art. 17).",
+    "telemetryRights": "Du kannst deine gespeicherten Künstler direkt korrigieren (Art. 16). Um automatischen Prüfungen zu widersprechen (Art. 21), deaktiviere Einstellungen → Datenschutz & Daten → Automatische Qualitätsprüfungen zulassen. Der Server prüft deine Wahl, wenn eine Suche abgeschlossen ist. Bereits laufende Prüfungen können noch abgeschlossen werden. Feedback, das du bewusst sendest, wird weiterhin gespeichert. Du kannst auch die Person kontaktieren, die deine Instanz betreibt, um Widerspruch einzulegen."
   },
   "chats": {
     "title": "Chats",

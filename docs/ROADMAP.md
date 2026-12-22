@@ -145,11 +145,11 @@ place and is now under Deferred; #180's premise changed (see item 3).
    for a few days.~~ ✓ Done (#303).
 5. **#238 — desktop defaults to the Render deployment**, local sidecar as an
    explicit choice. Needs 9.5 passed.
-6. **Privacy before real users:** #132 (telemetry opt-out, Art. 21), #135
+6. **Privacy before real users:** #132 (per-account telemetry opt-out, Art. 21 ✓ Done), #135
    (operator controller notice ✓ Done), #136 (Art. 4 AI-literacy note, DPIA
    screening: both written 2026-12-14 in `docs/privacy/`, the processor check
    is half done — Last.fm pages unreadable by the fetcher, Turso's plan, region
-   and DPA need the owner; open until then). Then #248 (judge scores on live searches), which needs #132.
+   and DPA need the owner; open until then). Then #248 (judge scores on live searches), which must respect the account choice from #132.
 7. **Phase 11 — Android.** #159 (endpoint default, shares the default with
    #238), then #156 (the seven views, the largest item) together with #154
    (card action touch targets, the same 44 px rule), #157, #158. #259 (spoken
@@ -192,7 +192,7 @@ The constraints this order satisfies:
 9.5  Render + Turso ───┘        ├─→ #238 desktop defaults to Render
                                 ├─→ Phase 11 Android (cannot work without a reachable API)
                                 ├─→ 9.6 CI/CD deploy gate (optional)
-                                └─→ #248 live judge scores (also needs #132)
+                                └─→ #248 live judge scores (honour #132)
 
 #257 search quality ─→ reflection (#180) ─→ #251 judge gate
 #237 stable on Render for a few days ─→ remove Gemini ✓ (#303)

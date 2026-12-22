@@ -120,6 +120,14 @@ does not change the name.
 - Don't ask “Are you sure?” before deleting a chat; Undo is the safety net.
 - Don't delete on the server before the undo window has passed.
 
+## Automatic quality checks
+
+In Settings → Privacy & data, a listener unchecks “Allow automatic quality
+checks”. While “Saving…” is shown, the box stays checked and disabled. A
+failed save keeps that value and offers “Try again”. After the server confirms
+the change, the box clears. The listener can still send “Spot on” and that
+feedback is stored. With no account the checkbox is absent.
+
 ## Error State Example
 
 ### Do

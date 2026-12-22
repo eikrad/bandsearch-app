@@ -333,3 +333,21 @@ test("public authentication requests never send a previous login token", async (
   await client.resetPassword({ email: credentials.email, recoveryCode: "rec", newPassword: "new" });
   for (const call of calls) assert.equal(call.headers?.authorization, undefined);
 });
+
+test("the quality check setting reads and writes the signed-in account on the configured server", async () => {
+  const { fetchImpl, calls } = fakeFetch([
+    jsonResponse({ allowed: true }), jsonResponse({ allowed: false }),
+    jsonResponse({ allowed: "false" }), errorResponse(503, { allowed: true }),
+  ]);
+  const client = createAuthApiClient({ apiBaseUrl: "https://api.example/", fetchImpl, getToken: () => "current" });
+  assert.equal(await client.evalTelemetry.load(), true);
+  assert.equal(await client.evalTelemetry.save(false), false);
+  assert.deepEqual(calls.map(call => call.method), ["GET", "PUT"]);
+  assert.deepEqual(calls[1].body, { allowed: false });
+  for (const call of calls) {
+    assert.equal(call.url, "https://api.example/account/eval-telemetry");
+    assert.equal(call.headers?.authorization, "Bearer current");
+  }
+  await assert.rejects(client.evalTelemetry.load());
+  await assert.rejects(client.evalTelemetry.save(true));
+});

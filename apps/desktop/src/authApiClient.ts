@@ -37,7 +37,13 @@ export type DeleteAccountResult =
   | { ok: true; erased: Record<string, number> }
   | { ok: false; error: string };
 
+export type EvalTelemetryClient = {
+  load(): Promise<boolean>;
+  save(allowed: boolean): Promise<boolean>;
+};
+
 export type AuthApiClient = {
+  evalTelemetry: EvalTelemetryClient;
   getAuthStatus(): Promise<AuthStatus>;
   register(input: { email: string; displayName: string; password: string; inviteCode?: string }): Promise<RegisterResult>;
   login(input: { email: string; password: string }): Promise<LoginResult>;
@@ -81,7 +87,23 @@ export function createAuthApiClient({
     return err?.message ?? fallback;
   }
 
+  async function evalTelemetry(allowed?: boolean): Promise<boolean> {
+    const response = await fetchImpl(`${base}/account/eval-telemetry`, allowed === undefined
+      ? { method: "GET", headers: accountHeaders() }
+      : {
+          method: "PUT",
+          headers: { ...accountHeaders(), "content-type": "application/json" },
+          body: JSON.stringify({ allowed }),
+        });
+    if (!response.ok) throw new Error("eval_telemetry_unavailable");
+    const data = await response.json() as { allowed?: unknown };
+    if (typeof data?.allowed !== "boolean") throw new Error("invalid_eval_telemetry_response");
+    return data.allowed;
+  }
+
   return {
+    evalTelemetry: { load: () => evalTelemetry(), save: evalTelemetry },
+
     async getAuthStatus(): Promise<AuthStatus> {
       try {
         const res = await fetchImpl(`${base}/auth/status`, { method: "GET" });

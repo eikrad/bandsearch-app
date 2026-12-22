@@ -322,3 +322,15 @@ test("settings hides account deletion when accounts are not enabled", () => {
 
   assert.equal(html.includes("Delete account"), false, "no account, nothing to delete");
 });
+
+test("automatic quality checks are available only for accounts with a working settings client", () => {
+  const evalTelemetry = { load: async () => true, save: async (allowed: boolean) => allowed };
+  function render(accountsEnabled: boolean, client?: typeof evalTelemetry) {
+    return renderToStaticMarkup(React.createElement(SettingsView, {
+      viewProps: { ...baseViewProps, accountsEnabled }, handlers: { ...baseHandlers, evalTelemetry: client },
+    }));
+  }
+  assert.doesNotMatch(render(false, evalTelemetry), /Allow automatic quality checks/);
+  assert.doesNotMatch(render(true), /Allow automatic quality checks/);
+  assert.match(render(true, evalTelemetry), /If this server runs quality checks/);
+});

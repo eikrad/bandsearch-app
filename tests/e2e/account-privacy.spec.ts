@@ -71,3 +71,82 @@ test("an unrated saved artist survives the export without gaining a rating", asy
   const bedhead = bundle.savedBands?.find((b) => b.name === "Bedhead");
   expect(bedhead?.rating ?? null).toBeNull();
 });
+
+test("automatic quality checks can be switched off by keyboard and restored after a reload", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/#/settings");
+  const checkbox = page.getByRole("checkbox", { name: "Allow automatic quality checks" });
+  await expect(checkbox).toBeChecked();
+  await expect(checkbox).toBeEnabled();
+  const token = await page.evaluate(key => localStorage.getItem(key), AUTH_TOKEN_STORAGE_KEY);
+  try {
+    await checkbox.press("Space");
+    await expect(checkbox).not.toBeChecked();
+    await page.reload();
+    await expect(checkbox).toBeEnabled();
+    await expect(checkbox).not.toBeChecked();
+    const download = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Export my data" }).click();
+    const bundle = JSON.parse(await readFile(await (await download).path(), "utf8")) as { user: { evalOptedOutAt: string } };
+    expect(bundle.user.evalOptedOutAt).toBeTruthy();
+    await checkbox.click();
+    await expect(checkbox).toBeChecked();
+  } finally {
+    // The test database survives a failed run and is shared by the suite.
+    await page.request.put(`${E2E_API_BASE_URL}/account/eval-telemetry`, {
+      headers: { authorization: `Bearer ${token}` }, data: { allowed: true },
+    });
+  }
+});
+
+test("automatic quality checks wait for the server without blocking Settings and retry a failed change", async ({ page }) => {
+  let release!: () => void;
+  const waiting = new Promise<void>(resolve => { release = resolve; });
+  let saves = 0;
+  await page.route("**/account/eval-telemetry", async route => {
+    const request = route.request();
+    expect(request.headers().authorization).toMatch(/^Bearer /);
+    if (request.method() === "GET") {
+      await waiting;
+      await route.fulfill({ json: { allowed: true } });
+    } else {
+      expect(request.method()).toBe("PUT");
+      expect(request.postDataJSON()).toEqual({ allowed: false });
+      if (++saves === 1) await route.fulfill({ status: 503, json: {} });
+      else await route.fulfill({ json: { allowed: false } });
+    }
+  });
+  await page.goto("/#/settings");
+  const checkbox = page.getByRole("checkbox", { name: "Allow automatic quality checks" });
+  await expect(page.getByRole("button", { name: "Export my data" })).toBeEnabled();
+  await expect(checkbox).toBeDisabled();
+  release();
+  await expect(checkbox).toBeChecked();
+  await checkbox.click();
+  await expect(page.getByRole("alert")).toContainText("Could not confirm your change");
+  await expect(checkbox).toBeChecked();
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(checkbox).not.toBeChecked();
+  await expect(checkbox).toBeEnabled();
+  expect(saves).toBe(2);
+});
+
+test("automatic quality checks recover from a failed load and fit translated labels at 360 px", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.route("**/account/eval-telemetry", route => route.fulfill({ status: 503, json: {} }), { times: 1 });
+  await page.goto("/#/settings");
+  const checkbox = page.getByRole("checkbox");
+  await expect(page.getByRole("alert")).toContainText("Could not load your quality check setting");
+  await expect(checkbox).toBeDisabled();
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(checkbox).toBeEnabled();
+  for (const language of ["Deutsch", "Dansk"]) {
+    const button = page.getByRole("button", { name: language });
+    await button.click();
+    await expect(button).toHaveAttribute("aria-pressed", "true");
+    const label = page.locator("label").filter({ has: checkbox });
+    const bounds = await label.boundingBox();
+    expect(bounds?.height).toBeGreaterThanOrEqual(44);
+    expect(await label.evaluate(node => node.scrollWidth <= node.clientWidth && node.getBoundingClientRect().right <= 360)).toBe(true);
+  }
+});

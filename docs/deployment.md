@@ -58,7 +58,8 @@ than falling back to another store.
 | `turso-sync` | Local replica (`TURSO_SYNC_PATH`) synced with Turso Cloud; reads and writes stay local, so it keeps working offline |
 
 Eval telemetry never lives on Turso: with `EVAL_DASHBOARD_ENABLED=true` it goes
-to the local SQLite file at `DATABASE_PATH`, otherwise nothing is recorded.
+to the local SQLite file at `DATABASE_PATH` (in memory for a memory install).
+With the dashboard disabled the server records no live quality data.
 Recommendation feedback (`POST /recommendations/:eventId/feedback`) is account
 data, works with the dashboard off, takes its owner from the authenticated
 identity and is kept for 90 days.
@@ -71,6 +72,13 @@ Migration `008_chat_renamed_at.sql` records which chat names the user chose
 fails, the last chat is not restored at launch, and renaming fails.
 Migration `009_chat_references.sql` adds the nullable saved-band ID list on
 chat sessions. Apply it before the API starts accepting new chat questions.
+Migration `010_eval_opt_out.sql` adds `users.eval_opted_out_at` (NULL allows
+automatic quality checks). Run `npm run migrate` for ledger-managed SQLite or
+the Turso command below for both Turso modes. Verify that sync replicas have
+the column before serving traffic. Older versions ignore opt-outs. Keep
+`EVAL_DASHBOARD_ENABLED=false` during mixed-version rollout and rollback,
+and keep the column when rolling back.
+
 Nothing runs migrations on Render, which deploys as soon as `main` moves, so run
 them before you merge `staging` into `main`.
 Run the migrations with the following command:
@@ -228,12 +236,25 @@ The privacy policy is `apps/desktop/src/ui/privacyPolicyText.ts`, shown in the
 app at `#/privacy` and linked from **Settings → Privacy & data**. It names every
 processor that receives data (Scaleway, Brave Search, MusicBrainz, optional
 Last.fm and Turso), the lawful basis, retention periods and how to exercise
-your rights. Two endpoints back the Settings controls:
+your rights. The Settings controls use these account routes.
 
 | Endpoint | Purpose |
 |----------|---------|
-| `GET /account/export` | Art. 15/20: everything held about the account (profile, saved bands, groups, chat sessions with messages and recommendation cards, feedback) |
+| `GET /account/eval-telemetry`, `PUT /account/eval-telemetry` | Read or change automatic quality checks for the authenticated account. PUT takes exactly `{"allowed":false}` or `{"allowed":true}`. Both return the saved choice, even with live evaluation off. |
+| `GET /account/export` | Art. 15/20 account data (profile including `evalOptedOutAt`, saved bands, groups, chat sessions with messages and recommendation cards, feedback) |
 | `POST /account/delete` | Art. 17: erases every user-scoped row, password-confirmed |
+
+The server reads the account once when a search finishes. A check already
+started can finish. A second server sharing the Turso database may see an
+older choice until replicas sync. A memory deployment loses the choice along
+with the account on restart. Earlier events and scores remain outside account
+export and deletion until the purge (90 days by default, at startup and daily
+while evaluation is enabled). A chat ID or batch ID may link them to an account.
+
+Leave `EVAL_REPLAY_DIR` unset on servers with users. It can record requests
+before the account check. Restrict access to all `/eval/*` routes if enabling
+evaluation. The dashboard password only protects the HTML page, leaving the
+events, metrics and baseline endpoints accessible without that password.
 
 The written records behind the policy are in `docs/privacy/`: the
 [AI literacy note](privacy/ai-literacy.md) (AI Act Art. 4; read it before you

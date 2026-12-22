@@ -301,6 +301,23 @@ missing in German or Danish falls back to English.
 > files. Until then this section describes Welcome, Sign-in, Register, Reset
 > password, Connecting, Settings, Saved Artists and the update banner.
 
+## Settings → Privacy & data (locked)
+
+- Show **Allow automatic quality checks** only for an account with a working
+  settings client. Place the checkbox below the policy and export buttons,
+  above account deletion. Keep it visible at all widths.
+- Load on each visit without delaying the rest of Settings. The checkbox is
+  disabled while loading and saving. Show the last confirmed value until the
+  server replies. Checking the box allows checks if the server runs them.
+- Use a wrapping 14 px label with a 44 px minimum hit height, an 8 px gap and
+  visible keyboard focus. Link the 12 px `textTertiary` explanation to the
+  checkbox. Mention the stored search and results, possible second model and
+  the separate storage of feedback. Keep the 760 px page maximum and 32 px
+  horizontal padding (16 px at 767 px and below).
+- Announce loading and saving as a local status. On failure keep the box
+  disabled, announce an inline alert and offer **Try again** (44 × 44 px
+  minimum). Retry repeats the failed read or the requested save.
+
 ## Interaction and State Design
 
 ### Chat and request states

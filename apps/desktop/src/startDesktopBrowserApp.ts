@@ -229,6 +229,7 @@ export async function startDesktopBrowserApp({
     savedArtistsShell,
     chatsShell,
     getSettingsViewProps: async () => ({ ...(await settings.getSettingsViewProps()), accountsEnabled: session.accountsEnabled() }),
+    evalTelemetry: authClient.evalTelemetry,
     onExportAccountData: async () => {
       const result = await authClient.exportAccountData();
       if (result.ok === false) throw new Error(result.error);

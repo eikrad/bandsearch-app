@@ -108,7 +108,7 @@ Registered by `routes/registerBandsearchRoutes.ts` (auth, recommendations, sessi
 | Artists | `GET /artists/search`, `GET /artists/image` |
 | Preferences | `GET/POST /preferences`, `PATCH/DELETE /preferences/:id`, `GET /preferences/context`, `GET /preferences/export`, `POST /preferences/import`, `POST /preferences/turso/test` |
 | Preference groups | `GET/POST /preferences/groups`, `POST /preferences/groups/auto`, `PATCH/DELETE /preferences/groups/:id`, `POST /preferences/groups/:id/artists`, `DELETE /preferences/groups/:id/artists/:savedBandId` |
-| Account (GDPR) | `GET /account/export` (Art. 15/20 data export), `POST /account/delete` (Art. 17 erasure, password-confirmed) — see [deployment.md § Privacy and transparency](../deployment.md#privacy-and-transparency) |
+| Account (GDPR) | `GET` and `PUT /account/eval-telemetry` (Art. 21, `{"allowed":boolean}`), `GET /account/export` (Art. 15/20 data export), `POST /account/delete` (Art. 17 erasure, password-confirmed) — see [deployment.md § Privacy and transparency](../deployment.md#privacy-and-transparency) |
 | Eval (404 unless `EVAL_DASHBOARD_ENABLED=true`) | `GET /eval/events`, `GET /eval/metrics`, `POST /eval/baseline`, `GET /eval/baselines`, `GET /eval/dashboard` (Basic Auth if `EVAL_DASHBOARD_PASSWORD` is set) |
 
 ---
@@ -341,9 +341,20 @@ empty discovery result.
 
 An async, non-blocking quality-scoring system that runs once a search job has its answer, off the path to the user, and only with `EVAL_DASHBOARD_ENABLED=true`. Full design in [2026-05-29-eval-architecture.md](2026-05-29-eval-architecture.md).
 
+At completion, `withEvalPreference` checks the account identified at search
+start. A missing user, a failed lookup or a non-null `users.eval_opted_out_at`
+skips the entire worker, including the judge. No user ID means the server
+setting applies. The wrapper also covers injected workers and must cover any
+new live scoring path (#248). Re-enabling checks never replays old batches.
+The user ID stays out of the event, but its chat and batch IDs can link it to
+account data. The choice lives on the user row and is exported as
+`user.evalOptedOutAt`. Settings loads it separately when the privacy card
+mounts. Neither a slow read nor a failed save blocks other controls.
+
 ```mermaid
 flowchart LR
-    RESPONSE[Search job\nfinished] -->|async · non-blocking| EVAL
+    RESPONSE[Search job\nfinished] -->|async · non-blocking| CHOICE{Account allows checks?}
+    CHOICE -->|yes or no account| EVAL
 
     subgraph EVAL [Evaluation Pipeline]
         direction TB
@@ -358,12 +369,12 @@ flowchart LR
 
 | Tier | Mechanism | When | Signals |
 |-------|-----------|------|---------|
-| **1 — Automatic metrics** | Runs immediately | After every request | Obscurity score (Last.fm listener count), funnel counts (hits / extracted / verified), search source quality |
-| **1.5 — Deterministic checks** | Runs immediately | After every request | Citation support rate (evidence URLs per recommendation), generic-why detection |
-| **2 — LLM-as-Judge** | Async, fire-and-forget | When `SCW_SECRET_KEY` is set (and eval is enabled) | The Scaleway judge (`SCW_JUDGE_MODEL`) scores each band on `relevance`, `obscurity_fit`, `evidence_quality`, `discovery_value` |
-Eval data is stored in `recommendation_events`, `band_eval_scores` and `eval_baselines`, in a local SQLite file (never Turso) and only while `EVAL_DASHBOARD_ENABLED=true`; otherwise the eval store is a no-op.
+| **1 — Automatic metrics** | Runs immediately | Eligible batches | Obscurity score (Last.fm listener count), funnel counts (hits / extracted / verified), search source quality |
+| **1.5 — Deterministic checks** | Runs immediately | Eligible batches | Citation support rate (evidence URLs per recommendation), generic-why detection |
+| **2 — LLM-as-Judge** | Async, fire-and-forget | Eligible batches with a configured judge | The Scaleway judge (`SCW_JUDGE_MODEL`) scores each band on `relevance`, `obscurity_fit`, `evidence_quality`, `discovery_value` |
+Eval data is stored in `recommendation_events`, `band_eval_scores` and `eval_baselines`, in local SQLite (in memory for memory installs) and only while `EVAL_DASHBOARD_ENABLED=true`; otherwise the eval store is a no-op.
 
-A dashboard at `GET /eval/dashboard` visualizes this data; set `EVAL_DASHBOARD_ENABLED=true` to expose it, and `EVAL_DASHBOARD_PASSWORD` to gate it behind HTTP Basic Auth (recommended whenever the API is publicly reachable — see `.env.example`).
+`EVAL_DASHBOARD_PASSWORD` protects the HTML at `GET /eval/dashboard` only. Restrict access to the JSON routes separately.
 
 Recommendation feedback (the one-tap batch reactions) is not eval data
 (#307). It lives
@@ -435,16 +446,13 @@ its cards again (`sessions/chatTurn.ts`).
 
 ### Auth store
 
-Same backend as preferences. Tables: `users` (bcrypt-hashed passwords, `disabled_at`) and `invites` (SHA-256 hashed codes bound to one email). JWTs with 30-day expiry; password recovery via single-use recovery codes.
+Same backend as preferences. Tables: `users` (bcrypt-hashed passwords, `disabled_at`, `eval_opted_out_at`) and `invites` (SHA-256 hashed codes bound to one email). JWTs with 30-day expiry; password recovery via single-use recovery codes.
 
-Memory mode keeps all account repositories and eval feedback ephemeral and has
-no durable account export/erasure (`userDataStore: null`). Optional eval telemetry
-retains its local store because feedback references its events. The
-recommendation-feedback module composes that store with account export/erasure
-for SQLite, Turso and the sync replica. The local store remains readable when
-the dashboard is disabled; dashboard visibility does not remove existing
-account data. Startup refuses an unavailable local feedback store rather than
-substituting an empty in-memory store.
+Memory mode loses the account and its choice on restart and has no durable
+account export or erasure (`userDataStore: null`). SQLite, Turso and the sync
+replica export and erase feedback alongside the account, even when automatic
+checks are disabled. The feedback row carries the batch ID and can exist
+without a corresponding evaluation event.
 
 ---
 
@@ -480,7 +488,7 @@ flowchart TD
 
 - **Stack:** Tauri (Rust shell) + React (TypeScript)
 - **API process:** spawned as a Node.js child process; production builds use a Tauri-bundled Node sidecar
-- **Screens:** Welcome, Login, Register, Reset Password, Chat, Chats (`#/chats`: past chats to open, rename or delete, `createChatsShell.ts` + `ui/ChatsView.ts`), Saved Artists, Settings, Privacy policy (`#/privacy`) and a Connecting screen while the API starts (responsive layout via `matchMedia`, breakpoint 767 px), plus supporting UI like `FeedbackReactionBar` (Tier 3 eval feedback), `ObscurityTargetPicker` and `UpdateBanner` (in-app update notice)
+- **Screens:** Welcome, Login, Register, Reset Password, Chat, Chats (`#/chats`: past chats to open, rename or delete, `createChatsShell.ts` + `ui/ChatsView.ts`), Saved Artists, Settings, Privacy policy (`#/privacy`) and a Connecting screen while the API starts (responsive layout via `matchMedia`, breakpoint 767 px), plus supporting UI like `FeedbackReactionBar` (voluntary recommendation feedback), `ObscurityTargetPicker` and `UpdateBanner` (in-app update notice)
 - **Content-Security-Policy (#333):** `app.security.csp` in `tauri.conf.json`
   allows only the bundled script (`script-src 'self'`; Tauri adds its hash),
   closes `object-src`, `frame-src`, `base-uri` and `form-action`, and keeps
