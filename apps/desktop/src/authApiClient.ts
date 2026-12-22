@@ -60,10 +60,13 @@ export function createAuthApiClient({
 }): AuthApiClient {
   const base = apiBaseUrl.endsWith("/") ? apiBaseUrl.slice(0, -1) : apiBaseUrl;
 
+  function accountHeaders(): Record<string, string> {
+    const token = getToken?.();
+    return token ? { authorization: `Bearer ${token}` } : {};
+  }
+
   async function post(path: string, body: Record<string, string>) {
-    const headers: Record<string, string> = { "content-type": "application/json" };
-    const token = typeof getToken === "function" ? getToken() : null;
-    if (token) headers["authorization"] = `Bearer ${token}`;
+    const headers = { "content-type": "application/json", ...(path.startsWith("/account/") ? accountHeaders() : {}) };
     const res = await fetchImpl(`${base}${path}`, {
       method: "POST",
       headers,
@@ -122,11 +125,8 @@ export function createAuthApiClient({
     },
 
     async exportAccountData(): Promise<ExportAccountDataResult> {
-      const headers: Record<string, string> = {};
-      const token = typeof getToken === "function" ? getToken() : null;
-      if (token) headers["authorization"] = `Bearer ${token}`;
       try {
-        const res = await fetchImpl(`${base}/account/export`, { method: "GET", headers });
+        const res = await fetchImpl(`${base}/account/export`, { method: "GET", headers: accountHeaders() });
         const data = (await res.json()) as Record<string, unknown>;
         // A failed export must not be handed to the download path: the user
         // would get a file named like their data containing an error body.

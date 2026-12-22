@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { startDesktopBrowserApp } from "../src/startDesktopBrowserApp.js";
+import { setAuthToken } from "../src/authTokenStore.js";
 import { bootstrapDesktopApp, bootstrapDesktopReactApp } from "../src/index.js";
 import { jsonResponse, errorResponse } from "./helpers/fakeResponse.js";
 import { fakeMediaQueryList, fakeWindow } from "./helpers/fakeDom.js";
@@ -307,7 +308,7 @@ test("a healthy API never shows the connecting screen", async () => {
  * mount. The privacy policy promises Art. 15/17/20 through Settings, so these
  * handlers existing is a compliance claim, not a convenience.
  */
-async function startWithAccount(overrides: { userCount?: number; enabled?: boolean } = {}) {
+async function startWithAccount(overrides: { userCount?: number; enabled?: boolean; observe?: (url: string, init?: RequestInit) => void } = {}) {
   const { userCount = 1, enabled = true } = overrides;
   let mountOptions: Record<string, unknown> = {};
 
@@ -315,7 +316,8 @@ async function startWithAccount(overrides: { userCount?: number; enabled?: boole
     invokeTauri: async (cmd) =>
       cmd === "llm_config_status" ? { hasStoredKey: true, onboardingComplete: true } : {},
     updateDismissalStorage: fakeUpdateStorage(),
-    fetchImpl: async (url) => {
+    fetchImpl: async (url, init) => {
+      overrides.observe?.(String(url), init);
       if (String(url).endsWith("/auth/status")) return jsonResponse({ enabled, userCount });
       if (String(url).endsWith("/account/export")) return jsonResponse({ user: { id: "u1" }, savedBands: [] });
       return jsonResponse({});
@@ -333,6 +335,24 @@ async function startWithAccount(overrides: { userCount?: number; enabled?: boole
 
   return mountOptions;
 }
+
+test("export and deletion identify the current account even after a new login", async (t) => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  Object.defineProperty(globalThis, "localStorage", { value: fakeUpdateStorage(), configurable: true });
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, "localStorage", original);
+    else Reflect.deleteProperty(globalThis, "localStorage");
+  });
+  const headers: (string | null)[] = [];
+  const options = await startWithAccount({ observe(url, init) {
+    if (url.includes("/account/")) headers.push(new Headers(init?.headers).get("authorization"));
+  } });
+  setAuthToken("first");
+  await (options.onExportAccountData as () => Promise<unknown>)();
+  setAuthToken("second");
+  await (options.onDeleteAccount as (password: string) => Promise<unknown>)("password");
+  assert.deepEqual(headers, ["Bearer first", "Bearer second"]);
+});
 
 test("the app supplies an export handler, so 'Export my data' can work", async () => {
   const options = await startWithAccount();

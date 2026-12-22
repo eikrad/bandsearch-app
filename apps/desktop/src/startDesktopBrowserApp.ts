@@ -188,7 +188,7 @@ export async function startDesktopBrowserApp({
   const gate = await settings.getBootstrapGate();
   if (gate.apiEndpointUrl) resolvedBaseUrl = normalizeBase(gate.apiEndpointUrl);
 
-  const authClient = createAuthApiClient({ apiBaseUrl: resolvedBaseUrl, fetchImpl: authAwareFetch });
+  const authClient = createAuthApiClient({ apiBaseUrl: resolvedBaseUrl, fetchImpl: authAwareFetch, getToken: getAuthToken });
   let resetChatForAccount = () => {};
   const session = createAppSession({
     auth: authClient,
