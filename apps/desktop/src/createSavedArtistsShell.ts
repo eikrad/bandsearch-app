@@ -1,3 +1,4 @@
+import { BandsearchHttpError } from "./chatClient.js";
 import { t } from "./i18n/i18n.js";
 import type { CategoryNoteUpdates, SavedBandTarget } from "./savedBandActions.js";
 import type { ArtistGroup, ArtistSearchResult, SavedBand } from "./domain.js";
@@ -214,8 +215,9 @@ export function createSavedArtistsShell({
       }
       try {
         status.show(describeImport(await app.importPreferences(bands)));
-      } catch {
-        status.show({ type: "error", message: t("savedArtists.status.importFailed") });
+      } catch (error) {
+        const tooLarge = error instanceof BandsearchHttpError && error.status === 413;
+        status.show({ type: "error", message: tooLarge ? t("savedArtists.status.importTooLarge") : t("savedArtists.status.importFailed") });
         return;
       }
       await reloadAll();

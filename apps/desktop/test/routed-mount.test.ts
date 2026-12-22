@@ -265,3 +265,23 @@ test("a navigation renders the new screen once, even when the browser echoes it"
 
   assert.deepEqual(renders.map(renderedComponentName), ["SettingsView"]);
 });
+
+test("a config read failing on a visit to Settings offers retry instead of a blank screen", async () => {
+  const renders: ReactElement[] = [];
+  let failed = true;
+  const app = createDesktopReactMount({
+    shell: makeShell(), router: makeRouter("settings"),
+    getSettingsViewProps: async () => {
+      if (failed) throw new Error("unreadable");
+      return {};
+    },
+    createRootImpl: () => recordingRoot(renders),
+    resolveContainer: () => fakeContainer(),
+  });
+  await app.mount();
+  assert.equal(renderedComponentName(renders[0]), "ConnectingView");
+  failed = false;
+  const { handlers } = routedViewOf(renders[0]).props as { handlers: { onRetry(): Promise<void> } };
+  await handlers.onRetry();
+  assert.equal(renderedComponentName(renders[1]), "SettingsView");
+});

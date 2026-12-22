@@ -137,7 +137,9 @@ place and is now under Deferred; #180's premise changed (see item 3).
 4. ~~**Remove Gemini (last step of #237)** once Scaleway has run stably on Render
    for a few days.~~ ✓ Done (#303).
 5. **#238 — desktop defaults to the Render deployment**, local sidecar as an
-   explicit choice. Phase 9.5 passed.
+   explicit choice in source checkouts ✓ Done. Phase 9.5 passed. Installers
+   have no API source. Deploy the larger artist import limit on Render before
+   releasing the desktop update ([release order](deployment.md#hosting-on-render)).
 6. **Privacy before real users:** #132 (per-account telemetry opt-out, Art. 21 ✓ Done), #135
    (operator controller notice ✓ Done), #136 (Art. 4 AI-literacy note, DPIA
    screening: both written 2026-12-14 in `docs/privacy/`, the processor check
@@ -380,6 +382,9 @@ Deploy the Express API as a Render Web Service.
 
 ### 9.4 — Desktop app: configurable API endpoint ✓ Done
 
+> Historical behavior, superseded by #238. Blank now selects Hosted. Only
+> explicit Local starts a sidecar and exposes key cards. Switching reloads the app.
+
 **Files:** `apps/desktop/src/`, `apps/desktop/src-tauri/`
 
 The desktop app currently assumes the API runs as a local Tauri sidecar on `localhost`. For a cloud deployment, users need to be able to point the app at a remote API URL.
@@ -621,13 +626,13 @@ Resolved in `9bc4058` — `readStatus()` in `geminiDesktopSettings.ts` is the si
 
 ---
 
-### 6. Bearer token forwarded to user-configured remote endpoints
+### 6. Bearer token forwarded to user-configured remote endpoints ✓ Done
 
-**Files:** `apps/desktop/src/startDesktopBrowserApp.ts`, `apps/desktop/src/authAwareFetch.ts`
-
-`authAwareFetch` injects `Authorization: Bearer <token>` on every request. Once a user overrides the API endpoint in Settings, all requests — including auth API calls — go to the user-supplied URL carrying the JWT. In a self-hosted scenario with a trusted operator-supplied URL this is correct behaviour; if the URL were somehow corrupted (e.g. a stored config tampered on disk) the token could be sent to an unintended host.
-
-**Note (low priority, no immediate action):** The desktop is a local trust boundary, so this risk is low. Document the invariant in `authAwareFetch.ts`: tokens are sent to `apiBaseUrl` only, and `apiBaseUrl` originates from either the default localhost or the URL the user explicitly saved in Settings. Revisit if the app ever accepts the endpoint from a non-user source (e.g. a deep-link or QR code).
+Resolved by #238. Startup compares `bandsearch_server` with the selected
+base URL before creating auth and chat clients. A changed or missing marker
+clears the token, pending searches and remembered chat ID. A failed native
+read stops startup without changing the marker. Only enter trusted server
+addresses, as they receive credentials supplied after switching.
 
 ---
 

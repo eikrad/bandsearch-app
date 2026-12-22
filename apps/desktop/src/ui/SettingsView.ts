@@ -306,123 +306,64 @@ function TursoConfigCard({ hasTursoConfig, statusMessage, onSave, onClear, fromE
   );
 }
 
-interface ApiEndpointCardProps {
-  apiEndpointUrl: string;
+type ConnectionProps = {
+  apiBaseUrl?: string;
+  defaultApiEndpointUrl?: string;
+  apiEndpointUrl?: string;
+  usesLocalApi?: boolean;
+  localApiAvailable?: boolean;
+  localApiStartFailed?: boolean;
+};
+
+type SaveEndpoint = (url: string, useLocalApi?: boolean) => void;
+
+function ApiEndpointCard({ connection, statusMessage, onSave }: {
+  connection: ConnectionProps;
   statusMessage: StatusMessage;
-  onSave?: (url: string) => void;
-}
-
-function ApiEndpointCard({ apiEndpointUrl, statusMessage, onSave }: ApiEndpointCardProps) {
-  const isRemote = Boolean(apiEndpointUrl);
-  // Like TursoConfigCard, the input starts empty: the current endpoint is shown in
-  // the description, the field is only for entering a new value. This keeps the two
-  // cards consistent and avoids a stale value lingering after t("settings.endpoint.reset").
+  onSave?: SaveEndpoint;
+}) {
+  const { apiBaseUrl, apiEndpointUrl, usesLocalApi, localApiAvailable, localApiStartFailed, defaultApiEndpointUrl } = connection;
   const [draft, setDraft] = React.useState("");
-
+  const address = { url: apiBaseUrl ?? apiEndpointUrl ?? "" };
+  const selected = usesLocalApi ? t("settings.endpoint.local", address)
+    : apiEndpointUrl ? t("settings.endpoint.custom", address) : t("settings.endpoint.hosted", address);
+  const canSwitchToHosted = defaultApiEndpointUrl && (usesLocalApi || apiEndpointUrl);
+  const canSwitchToLocal = localApiAvailable && !usesLocalApi;
   return React.createElement(
-    "section",
-    {
-      style: {
-        marginTop: "12px",
-        padding: "16px",
-        borderRadius: "10px",
-        border: `1px solid ${palette.border}`,
-        backgroundColor: palette.cardBg,
+    "section", { className: "connection-card" },
+    React.createElement("h2", null, t("settings.endpoint.title")),
+    React.createElement("p", { className: "server-address" }, selected),
+    localApiAvailable === false
+      ? React.createElement("p", { role: usesLocalApi ? "alert" : undefined }, t("settings.endpoint.unavailable"))
+      : localApiStartFailed && React.createElement("p", { role: "alert" }, t("settings.endpoint.startFailed")),
+    React.createElement("p", null, t("settings.endpoint.warning")),
+    onSave && React.createElement("div", { className: "connection-actions" },
+      canSwitchToHosted && React.createElement("button", {
+        type: "button", className: "action-btn connection-choice", onClick: () => onSave("", false),
+        title: defaultApiEndpointUrl,
+      }, t("settings.endpoint.useHosted")),
+      canSwitchToLocal && React.createElement("button", {
+        type: "button", className: "action-btn connection-choice", onClick: () => onSave("", true),
+      }, t("settings.endpoint.useLocal")),
+    ),
+    onSave && React.createElement("form", {
+      onSubmit: (event: React.FormEvent) => {
+        event.preventDefault();
+        if (draft.trim()) onSave(draft.trim(), false);
       },
     },
-    React.createElement(
-      "p",
-      { style: { fontSize: "12px", fontWeight: "600", color: palette.textSecondary, marginBottom: "4px" } },
-      t("settings.endpoint.title"),
+      React.createElement("label", { htmlFor: "api-endpoint-url" }, t("settings.endpoint.url")),
+      React.createElement("input", {
+        id: "api-endpoint-url", name: "api-endpoint-url", type: "text", autoComplete: "off",
+        value: draft, onChange: (event: React.ChangeEvent<HTMLInputElement>) => setDraft(event.target.value),
+        placeholder: t("settings.endpoint.urlReplace"),
+      }),
+      React.createElement("button", {
+        type: "submit", className: "action-btn connection-choice", disabled: !draft.trim(),
+      }, t("settings.endpoint.save")),
     ),
-    React.createElement(
-      "p",
-      { style: { fontSize: "12px", color: palette.textTertiary, marginBottom: "12px" } },
-      isRemote
-        ? t("settings.endpoint.remote", { url: apiEndpointUrl })
-        : t("settings.endpoint.local"),
-    ),
-    React.createElement(
-      "label",
-      {
-        htmlFor: "api-endpoint-url",
-        style: { display: "block", fontSize: "12px", color: palette.textSecondary, marginBottom: "6px" },
-      },
-      t("settings.endpoint.url"),
-    ),
-    React.createElement("input", {
-      id: "api-endpoint-url",
-      name: "api-endpoint-url",
-      type: "text",
-      autoComplete: "off",
-      value: draft,
-      onChange: (e: React.ChangeEvent<HTMLInputElement>) => setDraft(e.target.value),
-      placeholder: isRemote ? t("settings.endpoint.urlReplace") : "https://bandsearch-api.onrender.com",
-      style: {
-        width: "100%",
-        boxSizing: "border-box",
-        backgroundColor: palette.inputBg,
-        color: palette.textPrimary,
-        border: `1px solid ${palette.border}`,
-        borderRadius: "8px",
-        padding: "10px 12px",
-        fontSize: "14px",
-        marginBottom: "12px",
-      },
-    }),
-    statusMessage
-      ? React.createElement(
-          "p",
-          {
-            role: "status",
-            style: {
-              fontSize: "13px",
-              color: statusMessage.type === "error" ? "#e57373" : palette.accent,
-              marginBottom: "12px",
-            },
-          },
-          statusMessage.text,
-        )
-      : null,
-    React.createElement(
-      "button",
-      {
-        type: "button",
-        onClick: () => onSave?.(draft.trim()),
-        style: {
-          backgroundColor: palette.accent,
-          color: "#0a0d14",
-          border: "none",
-          borderRadius: "8px",
-          padding: "10px 18px",
-          fontWeight: "600",
-          fontSize: "13px",
-          cursor: "pointer",
-        },
-      },
-      t("settings.endpoint.save"),
-    ),
-    isRemote
-      ? React.createElement(
-          "button",
-          {
-            type: "button",
-            onClick: () => onSave?.(""),
-            style: {
-              backgroundColor: "transparent",
-              color: palette.textSecondary,
-              border: `1px solid ${palette.border}`,
-              borderRadius: "8px",
-              padding: "10px 18px",
-              fontWeight: "600",
-              fontSize: "13px",
-              cursor: "pointer",
-              marginTop: "8px",
-            },
-          },
-          t("settings.endpoint.reset"),
-        )
-      : null,
+    statusMessage && React.createElement("p", { role: statusMessage.type === "error" ? "alert" : "status" }, statusMessage.text),
+    React.createElement("p", { className: "connection-help" }, t("settings.endpoint.transfer")),
   );
 }
 
@@ -679,7 +620,7 @@ function PrivacyCard({
     React.createElement(
       "p",
       { style: { fontSize: "12px", color: palette.textTertiary, marginBottom: "12px" } },
-      t("settings.privacy.intro"),
+      accountsEnabled ? t("settings.privacy.intro") : t("settings.privacy.signedOut"),
     ),
     React.createElement(
       "div",
@@ -705,7 +646,7 @@ function PrivacyCard({
       // locked rule in UI_GUIDELINES.md: "No control may render without an
       // action behind it." A dead t("settings.privacy.export") is worse than none, because
       // the privacy policy points users at it.
-      !onExportAccountData ? null : React.createElement(
+      !accountsEnabled || !onExportAccountData ? null : React.createElement(
         "button",
         {
           type: "button",
@@ -743,7 +684,7 @@ function PrivacyCard({
 }
 
 interface SettingsViewProps {
-  viewProps: {
+  viewProps: ConnectionProps & {
     headerTitle?: string;
     headerSubtitle?: string;
     hasStoredKey?: boolean;
@@ -752,7 +693,6 @@ interface SettingsViewProps {
     llmKeyFromEnv?: boolean;
     braveKeyFromEnv?: boolean;
     tursoFromEnv?: boolean;
-    apiEndpointUrl?: string;
     llmStatusMessage?: StatusMessage;
     braveStatusMessage?: StatusMessage;
     tursoStatusMessage?: StatusMessage;
@@ -766,7 +706,7 @@ interface SettingsViewProps {
     onSaveBraveApiKey?: (key: string) => void;
     onSaveTursoConfig?: (url: string, token: string) => void;
     onClearTursoConfig?: () => void;
-    onSaveApiEndpointUrl?: (url: string) => void;
+    onSaveApiEndpointUrl?: SaveEndpoint;
     onNavigatePrivacy?: () => void;
     evalTelemetry?: EvalTelemetryClient;
     onExportAccountData?: () => void;
@@ -806,22 +746,8 @@ export function SettingsView({ viewProps, handlers }: SettingsViewProps) {
         )
       : null;
 
-  const isRemote = Boolean(viewProps.apiEndpointUrl);
-  const serverManagedNote = isRemote
-    ? React.createElement(
-        "p",
-        {
-          role: "note",
-          style: {
-            marginTop: "12px",
-            fontSize: "12px",
-            color: palette.textTertiary,
-            lineHeight: 1.45,
-          },
-        },
-        t("settings.endpoint.keysInactive"),
-      )
-    : null;
+  const local = viewProps.usesLocalApi && viewProps.localApiAvailable;
+  const needsSetup = viewProps.usesLocalApi && (!local || viewProps.localApiStartFailed);
 
   return React.createElement(
     "main",
@@ -854,12 +780,12 @@ export function SettingsView({ viewProps, handlers }: SettingsViewProps) {
           null,
           React.createElement(
             "h1",
-            { style: { fontSize: "20px", fontWeight: "700", letterSpacing: "-0.02em", marginBottom: "4px" } },
+            { style: { fontSize: "15px", fontWeight: "700", letterSpacing: "-0.02em", marginBottom: "4px" } },
             viewProps.headerTitle || t("settings.title"),
           ),
-          React.createElement("p", { style: { fontSize: "13px", color: palette.textSecondary } }, subtitle),
+          local && React.createElement("p", { style: { fontSize: "13px", color: palette.textSecondary } }, subtitle),
         ),
-        React.createElement(
+        !needsSetup && React.createElement(
           "button",
           {
             type: "button",
@@ -875,21 +801,20 @@ export function SettingsView({ viewProps, handlers }: SettingsViewProps) {
               flexShrink: 0,
             },
           },
-          t("settings.back"),
+          viewProps.accountsEnabled ? t("settings.back") : t("common.back"),
         ),
       ),
       React.createElement("hr", { style: { border: "none", borderTop: `1px solid ${palette.border}`, margin: "0" } }),
     ),
-    banner,
+    local && banner,
     React.createElement(LanguageCard, {
       onLanguageChange: handlers.onLanguageChange ?? ((language: Language) => void setLanguage(language)),
     }),
     React.createElement(ApiEndpointCard, {
-      apiEndpointUrl: viewProps.apiEndpointUrl ?? "",
+      connection: viewProps,
       statusMessage: viewProps.apiEndpointStatusMessage ?? null,
-      onSave: (url) => handlers.onSaveApiEndpointUrl?.(url),
+      onSave: handlers.onSaveApiEndpointUrl,
     }),
-    serverManagedNote,
     React.createElement(PrivacyCard, {
       evalTelemetry: handlers.evalTelemetry,
       onNavigatePrivacy: handlers.onNavigatePrivacy,
@@ -898,7 +823,7 @@ export function SettingsView({ viewProps, handlers }: SettingsViewProps) {
       accountsEnabled: viewProps.accountsEnabled,
       statusMessage: viewProps.privacyStatusMessage ?? null,
     }),
-    React.createElement(ApiKeyCard, {
+    local && React.createElement(ApiKeyCard, {
       id: "llm-api-key",
       label: t("settings.scalewayKey"),
       placeholder: viewProps.hasStoredKey ? t("settings.keyReplace") : t("settings.scalewayKeyPlaceholder"),
@@ -906,7 +831,7 @@ export function SettingsView({ viewProps, handlers }: SettingsViewProps) {
       statusMessage: viewProps.llmStatusMessage ?? null,
       fromEnv: viewProps.llmKeyFromEnv,
     }),
-    React.createElement(ApiKeyCard, {
+    local && React.createElement(ApiKeyCard, {
       id: "brave-api-key",
       label: t("settings.braveKey"),
       placeholder: viewProps.hasBraveKey ? t("settings.keyReplace") : t("settings.braveKeyPlaceholder"),
@@ -914,7 +839,7 @@ export function SettingsView({ viewProps, handlers }: SettingsViewProps) {
       statusMessage: viewProps.braveStatusMessage ?? null,
       fromEnv: viewProps.braveKeyFromEnv,
     }),
-    React.createElement(TursoConfigCard, {
+    local && !needsSetup && React.createElement(TursoConfigCard, {
       hasTursoConfig: Boolean(viewProps.hasTursoConfig),
       statusMessage: viewProps.tursoStatusMessage ?? null,
       onSave: (url, token) => handlers.onSaveTursoConfig?.(url, token),

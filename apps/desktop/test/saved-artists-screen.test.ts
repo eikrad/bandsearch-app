@@ -1,3 +1,4 @@
+import { BandsearchHttpError } from "../src/chatClient.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as React from "react";
@@ -437,4 +438,12 @@ test("a successful export downloads the saved artists as a file", async () => {
   await handlers.onExport?.();
 
   assert.deepEqual(downloads, [["bandsearch-artists.json", [{ name: "Codeine" }]]]);
+});
+
+test("an oversized artist import explains why the server refused it", async () => {
+  const screen = await savedScreenWith({ importPreferences: async () => {
+    throw new BandsearchHttpError("too large", { status: 413, code: "payload_too_large" });
+  } });
+  await screen.handlers().onImportFile?.(new File(["[]"], "bands.json"));
+  assert.deepEqual(screen.statusMessage(), { type: "error", message: "The artist file is too large for this server. Split it into smaller files and try again." });
 });

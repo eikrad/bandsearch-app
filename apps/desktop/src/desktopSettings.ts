@@ -6,7 +6,7 @@ export const API_ENDPOINT_STORAGE_KEY = "bandsearch_api_endpoint_url";
 type StatusMessage = { type: "success" | "error"; text: string };
 type ProbeResult = { ok: boolean; error?: string };
 
-/** True for a non-empty http(s) URL. Empty is handled separately (= reset to local). */
+/** True for a non-empty http(s) URL. Empty is reserved for an explicit server choice. */
 function isHttpUrl(value: string): boolean {
   try {
     const u = new URL(value);
@@ -32,6 +32,8 @@ async function defaultProbeTursoConnection(url: string, token: string): Promise<
 
 export interface DesktopSettingsControllerOptions {
   invokeTauri?: (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
+  browserBaseUrl?: string;
+  reload?: () => void;
   probeTursoConnection?: (url: string, token: string) => Promise<ProbeResult>;
 }
 
@@ -42,42 +44,57 @@ export function createDesktopSettingsController(options: DesktopSettingsControll
   let tursoStatus: StatusMessage | null = null;
   let apiEndpointStatus: StatusMessage | null = null;
 
+  // Clients keep the launch destination until reload. A later config read must
+  // never authorise sending a database token to an already-built remote client.
+  let active: Awaited<ReturnType<typeof readStatus>> | undefined;
+
   async function readStatus() {
-    if (!invokeTauri) return null;
+    if (!invokeTauri) {
+      const storage = globalThis.localStorage;
+      const apiEndpointUrl = storage?.getItem(API_ENDPOINT_STORAGE_KEY)?.trim() ?? "";
+      const browserBase = options.browserBaseUrl ?? "http://localhost:3001";
+      return {
+        apiEndpointUrl,
+        apiBaseUrl: apiEndpointUrl || browserBase,
+        defaultApiEndpointUrl: "",
+        usesLocalApi: !apiEndpointUrl && /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i.test(browserBase),
+        localApiAvailable: true,
+        localApiStartFailed: false,
+        onboardingComplete: storage?.getItem(FIRST_RUN_ONBOARDING_STORAGE_KEY) === "1",
+        hasStoredKey: Boolean(storage?.getItem("bandsearch_llm_api_key")?.trim()),
+        hasBraveKey: Boolean(storage?.getItem("bandsearch_brave_api_key")?.trim()),
+        hasTursoConfig: Boolean(storage?.getItem("bandsearch_turso_database_url")?.trim()),
+        llmKeyFromEnv: false, braveKeyFromEnv: false, tursoFromEnv: false,
+      };
+    }
     const status = await invokeTauri("llm_config_status");
     if (!status || typeof status !== "object") throw new Error("Missing native config status");
-    return status as {
-      hasStoredKey?: boolean;
-      hasBraveKey?: boolean;
-      hasTursoConfig?: boolean;
-      llmKeyFromEnv?: boolean;
-      braveKeyFromEnv?: boolean;
-      tursoFromEnv?: boolean;
-      onboardingComplete?: boolean;
-      apiEndpointUrl?: string;
+    const r = status as Record<string, unknown>;
+    return {
+      apiEndpointUrl: String(r.apiEndpointUrl ?? "").trim(),
+      apiBaseUrl: String(r.apiBaseUrl ?? "").trim(),
+      defaultApiEndpointUrl: String(r.defaultApiEndpointUrl ?? "").trim(),
+      usesLocalApi: r.usesLocalApi === true,
+      localApiAvailable: r.localApiAvailable === true,
+      localApiStartFailed: r.localApiStartFailed === true,
+      hasStoredKey: Boolean(r.hasStoredKey),
+      hasBraveKey: Boolean(r.hasBraveKey),
+      hasTursoConfig: Boolean(r.hasTursoConfig),
+      llmKeyFromEnv: Boolean(r.llmKeyFromEnv),
+      braveKeyFromEnv: Boolean(r.braveKeyFromEnv),
+      tursoFromEnv: Boolean(r.tursoFromEnv),
+      onboardingComplete: Boolean(r.onboardingComplete),
     };
   }
 
   async function getBootstrapGate() {
-    const r = await readStatus();
-    if (r !== null) {
-      return {
-        hasStoredKey: Boolean(r?.hasStoredKey),
-        onboardingComplete: Boolean(r?.onboardingComplete),
-        apiEndpointUrl: String(r?.apiEndpointUrl ?? "").trim(),
-      };
-    }
-    try {
-      const ls = globalThis.localStorage;
-      if (!ls) return { hasStoredKey: false, onboardingComplete: false, apiEndpointUrl: "" };
-      return {
-        hasStoredKey: Boolean(ls.getItem("bandsearch_llm_api_key")?.trim()),
-        onboardingComplete: ls.getItem(FIRST_RUN_ONBOARDING_STORAGE_KEY) === "1",
-        apiEndpointUrl: String(ls.getItem(API_ENDPOINT_STORAGE_KEY) ?? "").trim(),
-      };
-    } catch {
-      return { hasStoredKey: false, onboardingComplete: false, apiEndpointUrl: "" };
-    }
+    active = await readStatus();
+    return active;
+  }
+
+  async function canProvision() {
+    const current = active ?? await readStatus();
+    return current.usesLocalApi && current.localApiAvailable;
   }
 
   async function completeOnboarding() {
@@ -96,48 +113,21 @@ export function createDesktopSettingsController(options: DesktopSettingsControll
     }
   }
 
+  function needsLocalSetup() {
+    return active?.usesLocalApi && (!active.localApiAvailable || active.localApiStartFailed);
+  }
+
   async function getSettingsViewProps() {
-    let hasStoredKey = false;
-    let hasBraveKey = false;
-    let hasTursoConfig = false;
-    let llmKeyFromEnv = false;
-    let braveKeyFromEnv = false;
-    let tursoFromEnv = false;
-    let apiEndpointUrl = "";
-
-    const r = await readStatus();
-    if (r !== null) {
-      hasStoredKey = Boolean(r?.hasStoredKey);
-      hasBraveKey = Boolean(r?.hasBraveKey);
-      hasTursoConfig = Boolean(r?.hasTursoConfig);
-      llmKeyFromEnv = Boolean(r?.llmKeyFromEnv);
-      braveKeyFromEnv = Boolean(r?.braveKeyFromEnv);
-      tursoFromEnv = Boolean(r?.tursoFromEnv);
-      apiEndpointUrl = String(r?.apiEndpointUrl ?? "").trim();
-    } else {
-      try {
-        const ls = globalThis.localStorage;
-        if (ls) {
-          hasStoredKey = Boolean(ls.getItem("bandsearch_llm_api_key")?.trim());
-          hasBraveKey = Boolean(ls.getItem("bandsearch_brave_api_key")?.trim());
-          hasTursoConfig = Boolean(ls.getItem("bandsearch_turso_database_url")?.trim());
-          apiEndpointUrl = String(ls.getItem(API_ENDPOINT_STORAGE_KEY) ?? "").trim();
-        }
-      } catch {
-        /* defaults */
-      }
-    }
-
+    const status = await readStatus();
+    if (active?.usesLocalApi && status.usesLocalApi) active.localApiStartFailed = status.localApiStartFailed;
     return {
-      headerTitle: "Settings",
-      headerSubtitle: "",
-      hasStoredKey,
-      hasBraveKey,
-      hasTursoConfig,
-      llmKeyFromEnv,
-      braveKeyFromEnv,
-      tursoFromEnv,
-      apiEndpointUrl,
+      ...status,
+      ...(active && {
+        usesLocalApi: active.usesLocalApi,
+        localApiAvailable: active.localApiAvailable,
+        apiBaseUrl: active.apiBaseUrl,
+        apiEndpointUrl: active.apiEndpointUrl,
+      }),
       statusMessage: llmStatus ?? braveStatus,
       llmStatusMessage: llmStatus,
       braveStatusMessage: braveStatus,
@@ -147,6 +137,7 @@ export function createDesktopSettingsController(options: DesktopSettingsControll
   }
 
   async function saveLlmApiKey(apiKey: string) {
+    if (!await canProvision()) return;
     const trimmed = String(apiKey || "").trim();
     if (!trimmed) {
       llmStatus = { type: "error", text: t("settings.status.keyEmpty") };
@@ -181,6 +172,7 @@ export function createDesktopSettingsController(options: DesktopSettingsControll
   }
 
   async function saveBraveApiKey(apiKey: string) {
+    if (!await canProvision()) return;
     const trimmed = String(apiKey || "").trim();
     if (!trimmed) {
       braveStatus = { type: "error", text: t("settings.status.braveKeyEmpty") };
@@ -214,6 +206,7 @@ export function createDesktopSettingsController(options: DesktopSettingsControll
   }
 
   async function saveTursoConfig(databaseUrl: string, authToken: string) {
+    if (!await canProvision()) return;
     const url = String(databaseUrl || "").trim();
     const token = String(authToken || "").trim();
     if (!url) {
@@ -221,6 +214,10 @@ export function createDesktopSettingsController(options: DesktopSettingsControll
       return;
     }
 
+    if (needsLocalSetup()) {
+      tursoStatus = { type: "error", text: t("settings.endpoint.startFailed") };
+      return;
+    }
     const probe = probeTursoConnection ?? defaultProbeTursoConnection;
     const probeResult = await probe(url, token);
     if (!probeResult.ok) {
@@ -255,44 +252,37 @@ export function createDesktopSettingsController(options: DesktopSettingsControll
     }
   }
 
-  async function saveApiEndpointUrl(endpointUrl: string) {
-    const trimmed = String(endpointUrl || "").trim();
-    // A blank value resets to the local sidecar; any non-blank value must be a URL.
-    if (trimmed && !isHttpUrl(trimmed)) {
-      apiEndpointStatus = {
-        type: "error",
-        text: t("settings.status.endpointInvalid"),
-      };
+  let switching = false;
+  async function saveApiEndpointUrl(endpointUrl: string, useLocalApi = false) {
+    if (switching) return;
+    const url = endpointUrl.trim();
+    if (url && (useLocalApi || !isHttpUrl(url))) {
+      apiEndpointStatus = { type: "error", text: t("settings.status.endpointInvalid") };
       return;
     }
-
-    const successText = trimmed
-      ? t("settings.status.endpointSaved")
-      : t("settings.status.endpointReset");
-
-    if (typeof invokeTauri === "function") {
-      try {
-        await invokeTauri("save_api_endpoint_url", { req: { url: trimmed } });
-        apiEndpointStatus = { type: "success", text: successText };
-      } catch (e) {
-        const err = e as { message?: string };
-        apiEndpointStatus = { type: "error", text: String(err?.message || e || t("settings.status.endpointFailed")) };
-      }
-      return;
-    }
-
+    switching = true;
     try {
-      const ls = globalThis.localStorage;
-      if (trimmed) ls?.setItem(API_ENDPOINT_STORAGE_KEY, trimmed);
-      else ls?.removeItem(API_ENDPOINT_STORAGE_KEY);
-      apiEndpointStatus = { type: "success", text: successText };
-    } catch (e) {
-      const err = e as { message?: string };
-      apiEndpointStatus = { type: "error", text: String(err?.message || e || t("settings.status.endpointFailed")) };
+      if (invokeTauri) {
+        await invokeTauri("save_api_endpoint_url", { req: { url, useLocalApi } });
+      } else if (url) {
+        globalThis.localStorage.setItem(API_ENDPOINT_STORAGE_KEY, url);
+      } else {
+        globalThis.localStorage.removeItem(API_ENDPOINT_STORAGE_KEY);
+      }
+    } catch (error) {
+      // A failed launch after a successful save needs the new local Settings.
+      if (error !== "local_api_start_failed") {
+        switching = false;
+        apiEndpointStatus = { type: "error", text: t("settings.status.endpointFailed") };
+        return;
+      }
     }
+    apiEndpointStatus = { type: "success", text: t("settings.status.endpointSaved") };
+    options.reload?.();
   }
 
   async function clearTursoConfig() {
+    if (!await canProvision()) return;
     if (typeof invokeTauri === "function") {
       try {
         await invokeTauri("clear_turso_config");
@@ -306,6 +296,7 @@ export function createDesktopSettingsController(options: DesktopSettingsControll
 
   return {
     getSettingsViewProps,
+    needsLocalSetup,
     saveLlmApiKey,
     saveBraveApiKey,
     saveTursoConfig,

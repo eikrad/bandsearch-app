@@ -14,11 +14,20 @@ import { fakeUpdateStorage } from "./helpers/fakeStorage.js";
 type Screen = ReactElement<{ viewProps: Record<string, unknown>; handlers: Record<string, (...args: unknown[]) => unknown> }>;
 type AuthState = { enabled: boolean; userCount: number; inviteRequired: boolean };
 
+const hosted = {
+  apiBaseUrl: "https://hosted.example",
+  defaultApiEndpointUrl: "https://hosted.example",
+  usesLocalApi: false, localApiAvailable: true, localApiStartFailed: false,
+};
+const local = { ...hosted, usesLocalApi: true, apiBaseUrl: "http://localhost:3001" };
+
 async function bootApp({
   auth,
   firstLaunch = false,
   token = null as string | null,
-}: { auth: AuthState; firstLaunch?: boolean; token?: string | null }) {
+  connection = local,
+  offline = false,
+}: { auth: AuthState; firstLaunch?: boolean; token?: string | null; connection?: typeof local; offline?: boolean }) {
   const saved = {
     location: Object.getOwnPropertyDescriptor(globalThis, "location"),
     localStorage: Object.getOwnPropertyDescriptor(globalThis, "localStorage"),
@@ -43,12 +52,21 @@ async function bootApp({
   };
 
   const screens: Screen[] = [];
+  const requests: string[] = [];
+  const saves: unknown[] = [];
+  let reloads = 0;
+  let clock = 0;
   try {
     await startDesktopBrowserApp({
-      invokeTauri: async (cmd) =>
-        cmd === "llm_config_status" ? { hasStoredKey: !firstLaunch, onboardingComplete: !firstLaunch } : {},
+      reload: () => { reloads++; },
+      invokeTauri: async (cmd, args) => {
+        if (cmd === "save_api_endpoint_url") saves.push(args);
+        return { ...connection, hasStoredKey: !firstLaunch, onboardingComplete: !firstLaunch };
+      },
       updateDismissalStorage: fakeUpdateStorage(),
       fetchImpl: async (url) => {
+        requests.push(String(url));
+        if (offline) throw new Error("offline");
         const path = new URL(String(url)).pathname;
         if (path === "/auth/status") return jsonResponse(auth);
         if (path === "/auth/register") {
@@ -61,8 +79,8 @@ async function bootApp({
         }
         return jsonResponse({});
       },
-      sleep: async () => {},
-      now: () => 0,
+      sleep: async (ms) => { clock += ms; },
+      now: () => clock,
       deps: {
         bootstrapDesktopReactApp: (options) => bootstrapDesktopReactApp({
           ...options,
@@ -82,7 +100,8 @@ async function bootApp({
     return last;
   };
   return {
-    restore,
+    restore, requests, saves, reloads: () => reloads,
+    screens: () => screens.map(({ type }) => typeof type === "function" ? type.name : String(type)),
     screenName: () => {
       const type = screen().type;
       return typeof type === "function" ? type.name : String(type);
@@ -136,4 +155,62 @@ test("deleting an account on a closed deployment with other users leads to login
   } finally {
     app.restore();
   }
+});
+
+const closed = { enabled: true, userCount: 0, inviteRequired: true };
+
+test("a fresh hosted app connects directly to sign-in and can switch to Local before signing in", async (t) => {
+  const app = await bootApp({ auth: closed, firstLaunch: true, connection: hosted });
+  t.after(app.restore);
+  assert.deepEqual(app.screens(), ["ConnectingView", "LoginView"]);
+  assert.equal(app.viewProps().apiBaseUrl, hosted.apiBaseUrl);
+  await app.handlers().onNavigateSettings();
+  assert.equal(app.screenName(), "SettingsView");
+  assert.equal(app.viewProps().accountsEnabled, false);
+  await app.handlers().onSaveTursoConfig("libsql://db.example", "private");
+  assert.deepEqual(app.requests, [hosted.apiBaseUrl + "/auth/status"]);
+  await app.handlers().onSaveApiEndpointUrl("", true);
+  assert.deepEqual(app.saves, [{ req: { url: "", useLocalApi: true } }]);
+  assert.equal(app.reloads(), 1);
+});
+
+test("an unavailable local selection offers a return to Hosted without connecting anywhere", async (t) => {
+  const app = await bootApp({ auth: closed, connection: { ...local, localApiAvailable: false } });
+  t.after(app.restore);
+  assert.equal(app.screenName(), "SettingsView");
+  assert.equal(app.viewProps().localApiAvailable, false);
+  await app.handlers().onNavigateChat();
+  assert.equal(app.screenName(), "SettingsView");
+  assert.deepEqual(app.requests, []);
+  await app.handlers().onSaveApiEndpointUrl("", false);
+  assert.deepEqual(app.saves, [{ req: { url: "", useLocalApi: false } }]);
+  assert.equal(app.reloads(), 1);
+});
+
+test("failed Connecting opens Settings without an account and Back retries admission", async (t) => {
+  const app = await bootApp({ auth: closed, connection: hosted, offline: true });
+  t.after(app.restore);
+  assert.equal(app.viewProps().state, "failed");
+  await app.handlers().onNavigateSettings();
+  assert.equal(app.screenName(), "SettingsView");
+  await app.handlers().onNavigateChat();
+  assert.equal(app.screenName(), "ConnectingView");
+  assert.equal(app.viewProps().state, "failed");
+});
+
+test("a failed local start opens key settings immediately and keeps the probe away from a dead process", async (t) => {
+  const app = await bootApp({ auth: closed, connection: { ...local, localApiStartFailed: true } });
+  t.after(app.restore);
+  assert.equal(app.screenName(), "SettingsView");
+  assert.equal(app.viewProps().localApiStartFailed, true);
+  await app.handlers().onSaveTursoConfig("libsql://db.example", "secret");
+  assert.deepEqual(app.requests, []);
+});
+
+test("a legacy install with local keys and a token signs in afresh on the selected server", async (t) => {
+  const app = await bootApp({ auth: closed, connection: hosted, token: "old" });
+  t.after(app.restore);
+  assert.equal(app.screenName(), "LoginView");
+  assert.equal(app.token(), null);
+  assert.deepEqual(app.requests, [hosted.apiBaseUrl + "/auth/status"]);
 });

@@ -60,7 +60,7 @@ async function sentArgs(
   const ctrl = createDesktopSettingsController({
     invokeTauri: async (cmd, args) => {
       calls.push({ cmd, args });
-      return {};
+      return { usesLocalApi: true, localApiAvailable: true };
     },
     probeTursoConnection: async () => ({ ok: true }),
   });

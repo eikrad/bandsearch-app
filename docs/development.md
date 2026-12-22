@@ -9,7 +9,7 @@ golden runs. Hosting and operating the API is in [deployment.md](deployment.md).
 - Node.js 26.15.0+ (the version in `.nvmrc`) and npm. npm is the only package
   manager: `package-lock.json` is the one lockfile, and `devEngines` in
   `package.json` refuses other package managers.
-- A Scaleway Generative APIs key (`SCW_SECRET_KEY`) and a Brave Search API key
+- To run the local API, a Scaleway Generative APIs key (`SCW_SECRET_KEY`) and a Brave Search API key
   (`BRAVE_API_KEY`). The API refuses to start without either.
 - For `npm run lint` (and so `npm run ci` and the pre-commit hook): `ruff` and
   `black`, from a repo-local `.venv` or on the `PATH` (`scripts/lint-py.sh`).
@@ -56,7 +56,7 @@ stays possible.
 ## Desktop app (Tauri)
 
 ```bash
-npm run desktop             # opens a native window and starts the API itself
+npm run desktop             # opens a native window using Hosted by default
 ```
 
 Tauri expects a Node sidecar next to the Rust crate (`bundle.externalBin`). For
@@ -69,6 +69,20 @@ ln -sf "$(which node)" apps/desktop/src-tauri/binaries/node-$(rustc -vV | sed -n
 
 On Windows, copy `node.exe` to
 `apps/desktop/src-tauri/binaries/node-x86_64-pc-windows-msvc.exe` instead.
+
+The desktop default is `https://bandsearch-api.onrender.com`, including for
+older configs with no override. It requires an account and invitations for new
+registrations. To run locally, install the workspace dependencies, configure
+both provider keys and stop any API already using `PORT` (default 3001).
+Open Settings from sign-in and choose **Use Local**. The app reloads and
+starts the sidecar. If it exits, Settings lets you enter missing keys or
+switch back to Hosted. The local database stays at the workspace root.
+Installers include Node but lack `services/api/src/server.ts`, so they
+offer Hosted and custom servers only. See the [transfer guide](../README.md#desktop).
+
+Plain browser development and Playwright use `http://localhost:3001` by
+default. A browser override is kept in localStorage. Browser mode never
+starts a sidecar.
 
 ### Platform prerequisites
 
@@ -101,7 +115,13 @@ no longer uses Gemini.
 | macOS | `~/Library/Application Support/bandsearch/config.json` |
 | Windows | `%APPDATA%\bandsearch\config.json` |
 
-The local sidecar runs only while no remote API endpoint is set in Settings.
+A nonblank `api_endpoint_url` wins. Otherwise only `use_local_api: true`
+selects Local. A missing file gets defaults. For a configuration error, check
+file permissions and JSON syntax, repair the file and choose **Try again**.
+The app refuses to overwrite a file it cannot read. The webview keeps the
+login token separately. On a missing or changed `bandsearch_server` marker,
+startup clears the token, pending searches and remembered chat ID before
+building any API clients.
 
 ### Adding a Tauri command
 

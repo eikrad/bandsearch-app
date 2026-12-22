@@ -204,3 +204,15 @@ test("WelcomeView offers both adding a key and skipping", () => {
   assert.match(html, /Add API key/);
   assert.match(html, /Skip for now/);
 });
+
+test("hosted sign-in identifies the server and offers Settings with local recovery advice only where available", () => {
+  for (const localApiAvailable of [true, false]) {
+    const html = renderToStaticMarkup(React.createElement(LoginView, {
+      viewProps: { apiBaseUrl: "https://music.example", localApiAvailable },
+      handlers: { onNavigateSettings: () => {} },
+    }));
+    assert.match(html, /music.example/);
+    assert.match(html, /Settings/);
+    assert.equal(html.includes("Used Bandsearch locally? Your data is still on this computer."), localApiAvailable);
+  }
+});

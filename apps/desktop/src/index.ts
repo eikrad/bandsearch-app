@@ -32,7 +32,9 @@ function bootstrapDesktopReactShell({
   app,
   viewport = "desktop",
   actionHandlers = {},
+  usesLocalApi,
 }: {
+  usesLocalApi?: boolean;
   app: DesktopAppCollaborator;
   viewport?: string;
   actionHandlers?: Partial<ChatHandlers>;
@@ -55,7 +57,7 @@ function bootstrapDesktopReactShell({
       || ((target: SavedBandTarget, updates: CategoryNoteUpdates) =>
         app.saveCategoryNote?.(target, updates)),
   };
-  return createDesktopReactShell({ renderAdapter, actionHandlers: mergedActionHandlers });
+  return createDesktopReactShell({ renderAdapter, actionHandlers: mergedActionHandlers, usesLocalApi });
 }
 
 /**
@@ -70,13 +72,14 @@ function bootstrapDesktopReactShell({
 export type BootstrapDesktopReactAppOptions = Omit<DesktopReactMountOptions, "shell"> & {
   app: DesktopAppCollaborator;
   viewport?: string;
+  usesLocalApi?: boolean;
   actionHandlers?: Record<string, unknown>;
 };
 
 
 function bootstrapDesktopReactApp(options: BootstrapDesktopReactAppOptions) {
-  const { app, viewport = "desktop", actionHandlers = {}, ...mountOptions } = options;
-  const shell = bootstrapDesktopReactShell({ app, viewport, actionHandlers });
+  const { app, viewport = "desktop", actionHandlers = {}, usesLocalApi, ...mountOptions } = options;
+  const shell = bootstrapDesktopReactShell({ app, viewport, actionHandlers, usesLocalApi });
   const mountApi = createDesktopReactMount({ shell, ...mountOptions });
   return {
     ...mountApi,

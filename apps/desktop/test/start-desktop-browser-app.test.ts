@@ -9,6 +9,11 @@ import { fakeUpdateStorage } from "./helpers/fakeStorage.js";
 import type { UpdateAvailablePayload, UpdateDismissalStorage } from "../src/updateNotification.js";
 import type { UpdateBannerHandlers } from "../src/ui/viewTypes.js";
 
+const localStatus = {
+  apiBaseUrl: "http://localhost:3001", defaultApiEndpointUrl: "https://hosted.example",
+  usesLocalApi: true, localApiAvailable: true,
+};
+
 // One flat record instead of a discriminated union: the assertions read a single
 // field per call and stay free of narrowing noise.
 type BootstrapCall = {
@@ -71,7 +76,7 @@ test("startDesktopBrowserApp uses the configured remote endpoint as the API base
     fetchImpl: fakeFetch,
     invokeTauri: async (cmd) => {
       if (cmd === "llm_config_status") {
-        return { hasStoredKey: true, onboardingComplete: true, apiEndpointUrl: "https://bandsearch-api.onrender.com" };
+        return { ...localStatus, usesLocalApi: false, apiBaseUrl: "https://music.example", apiEndpointUrl: "https://music.example" };
       }
       return {};
     },
@@ -94,7 +99,7 @@ test("startDesktopBrowserApp uses the configured remote endpoint as the API base
 
   const appCall = calls.find((c) => c.type === "bootstrapApp");
   assert.ok(appCall, "bootstrapDesktopApp should be called");
-  assert.equal(appCall.apiBaseUrl, "https://bandsearch-api.onrender.com");
+  assert.equal(appCall.apiBaseUrl, "https://music.example");
   const reactCall = calls.find((c) => c.type === "bootstrapReact");
   assert.equal(typeof reactCall?.saveApiEndpointUrl, "function", "should wire saveApiEndpointUrl through");
 });
@@ -149,7 +154,7 @@ async function startWithUpdateDeps(
   await startDesktopBrowserApp({
     listenUpdateAvailable: (handler) => { listener = handler; },
     updateDismissalStorage: overrides.updateDismissalStorage ?? fakeUpdateStorage(),
-    invokeTauri: overrides.invokeTauri ?? (async () => ({})),
+    invokeTauri: overrides.invokeTauri ?? (async () => localStatus),
     // Without this the helper fell through to the global fetch and really tried
     // to reach localhost:3001. Harmless while an unreachable API failed fast;
     // now that startup retries a waking API, a unit test must never get there.
@@ -213,7 +218,7 @@ test("clicking Install invokes the install_update command", async () => {
   const app = await startWithUpdateDeps({
     invokeTauri: async (cmd) => {
       invokedCommands.push(cmd);
-      return {};
+      return localStatus;
     },
   });
   app.fire(AN_UPDATE);
@@ -246,7 +251,7 @@ async function startAgainstWakingApi(downFor: number) {
     // Onboarding complete, otherwise the welcome gate short-circuits the auth
     // gate and no status check happens at all.
     invokeTauri: async (cmd) =>
-      cmd === "llm_config_status" ? { hasStoredKey: true, onboardingComplete: true } : {},
+      cmd === "llm_config_status" ? { ...localStatus, hasStoredKey: true, onboardingComplete: true } : {},
     updateDismissalStorage: fakeUpdateStorage(),
     fetchImpl: async (url) => {
       if (!String(url).endsWith("/auth/status")) return jsonResponse({});
@@ -315,7 +320,7 @@ async function startWithAccount(overrides: { userCount?: number; enabled?: boole
 
   await startDesktopBrowserApp({
     invokeTauri: async (cmd) =>
-      cmd === "llm_config_status" ? { hasStoredKey: true, onboardingComplete: true } : {},
+      cmd === "llm_config_status" ? { ...localStatus, hasStoredKey: true, onboardingComplete: true } : {},
     updateDismissalStorage: fakeUpdateStorage(),
     fetchImpl: async (url, init) => {
       overrides.observe?.(String(url), init);
@@ -383,14 +388,12 @@ test("the export handler returns the bundle the API sent", async () => {
   assert.deepEqual(bundle, { user: { id: "u1" }, savedBands: [] });
 });
 
-test("the settings screen is told an account exists, so the delete zone renders", async () => {
+test("Settings cannot act on another account when this device has no token", async () => {
   const options = await startWithAccount({ userCount: 1 });
 
   const viewProps = await (options.getSettingsViewProps as () => Promise<{ accountsEnabled?: boolean }>)();
 
-  // SettingsView renders `!accountsEnabled ? null : dangerZone`, so leaving this
-  // undefined hides account deletion entirely.
-  assert.equal(viewProps.accountsEnabled, true);
+  assert.equal(viewProps.accountsEnabled, false);
 });
 
 test("with no account yet, the delete zone stays hidden", async () => {
@@ -415,7 +418,7 @@ async function startOnClosedDeployment(userCount = 0) {
 
   await startDesktopBrowserApp({
     invokeTauri: async (cmd) =>
-      cmd === "llm_config_status" ? { hasStoredKey: true, onboardingComplete: true } : {},
+      cmd === "llm_config_status" ? { ...localStatus, hasStoredKey: true, onboardingComplete: true } : {},
     updateDismissalStorage: fakeUpdateStorage(),
     fetchImpl: async (url, init) => {
       if (String(url).endsWith("/auth/status")) {
@@ -480,7 +483,7 @@ test("a search kept from before is picked up at launch and whenever the app is s
   globalThis.window = fakeWindow({ document: document as unknown as Document, location: { hash: "" } as Location });
   try {
     await startDesktopBrowserApp({
-      invokeTauri: async (cmd) => cmd === "llm_config_status" ? { hasStoredKey: true, onboardingComplete: true } : {},
+      invokeTauri: async (cmd) => cmd === "llm_config_status" ? { ...localStatus, hasStoredKey: true, onboardingComplete: true } : {},
       updateDismissalStorage: fakeUpdateStorage(),
       fetchImpl: async (url) => jsonResponse(String(url).endsWith("/sessions") ? { sessions: [] } : { enabled: false, userCount: 0 }),
       deps: {

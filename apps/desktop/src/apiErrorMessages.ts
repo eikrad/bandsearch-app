@@ -4,7 +4,7 @@ import { BandsearchHttpError } from "./chatClient.js";
 /**
  * Turns HTTP/API errors from the recommendation endpoint into short, user-facing copy for the chat banner.
  */
-export function formatRecommendationQueryError(error: unknown): string {
+export function formatRecommendationQueryError(error: unknown, usesLocalApi = true): string {
   if (error instanceof BandsearchHttpError) {
     switch (error.code) {
       case "rate_limit_exceeded":
@@ -16,7 +16,7 @@ export function formatRecommendationQueryError(error: unknown): string {
       case "search_unavailable":
         return t("errors.searchUnavailable");
       case "recommendation_unavailable":
-        return t("errors.modelUnavailable");
+        return usesLocalApi ? t("errors.modelUnavailable") : t("errors.hostedModelUnavailable");
       // A search runs as a job on the server (ADR 0006); these are its ends
       // that are not an answer.
       case "search_lost":

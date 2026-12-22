@@ -48,12 +48,9 @@ remains a US-incorporated company).
 - Phase 9.5 ("verify Render + Turso end-to-end") already targets Render, so
   this decision needs no infrastructure change — it confirms the existing
   default rather than picking a new one.
-- If the cold-start proves worse in practice than expected (e.g. testers
-  abandon the app before it wakes), revisiting this ADR in favour of Fly.io is
-  a config and secrets change *for the server and the desktop*, not a
-  re-architecture. **Not for Android**: it compiles in the provider's own
-  hostname (`bandsearch-api.onrender.com`, #159), so every installed APK keeps
-  pointing at the old host until its user updates.
+- A provider change also requires a desktop update for users of the compiled
+  default (`bandsearch-api.onrender.com`, #238). A custom server can still be
+  set in Settings. Android will share this default when #159 is built.
 - **That is accepted deliberately, not overlooked.** A provider-independent
   domain (a CNAME such as `api.<own-domain>`) was considered and rejected for
   now: there are no real users yet, and hosting will be revisited before a

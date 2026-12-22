@@ -34,12 +34,15 @@ const labelStyle: React.CSSProperties = {
 };
 
 export interface LoginViewHandlers {
+  onNavigateSettings?: () => void;
   onLogin?: (email: string, password: string) => Promise<void>;
   onNavigateRegister?: () => void;
   onNavigateReset?: () => void;
 }
 
 export interface LoginViewProps {
+  apiBaseUrl?: string;
+  localApiAvailable?: boolean;
   error?: string | null;
   isLoading?: boolean;
 }
@@ -68,9 +71,15 @@ export function LoginView({ viewProps, handlers }: { viewProps: LoginViewProps; 
 
   return React.createElement(
     "main",
-    { style: { backgroundColor: palette.pageBg, color: palette.textPrimary, minHeight: "100vh", padding: "32px 24px", maxWidth: "480px", margin: "0 auto" } },
-    React.createElement("h1", { style: { fontSize: "20px", fontWeight: "700", marginBottom: "24px" } }, t("login.title")),
-    error && React.createElement("p", { style: { color: palette.errorText, fontSize: "13px", marginBottom: "16px" } }, error),
+    { className: "connection-page", style: { backgroundColor: palette.pageBg, color: palette.textPrimary, minHeight: "100vh", maxWidth: "480px", margin: "0 auto" } },
+    React.createElement("h1", { style: { fontSize: "15px", fontWeight: "700", marginBottom: "24px" } }, t("login.title")),
+    viewProps.apiBaseUrl && React.createElement("p", { className: "server-address" }, t("login.server", { url: viewProps.apiBaseUrl })),
+    viewProps.localApiAvailable && React.createElement("p", { className: "connection-help" }, t("login.localData")),
+    handlers.onNavigateSettings && React.createElement("button", {
+      type: "button", className: "action-btn connection-choice", onClick: handlers.onNavigateSettings,
+      style: { marginBottom: "16px" },
+    }, t("settings.title")),
+    error && React.createElement("p", { role: "alert", style: { color: palette.errorText, fontSize: "13px", marginBottom: "16px" } }, error),
     React.createElement(
       "form",
       { onSubmit: handleSubmit, style: { display: "flex", flexDirection: "column", gap: "16px" } },
