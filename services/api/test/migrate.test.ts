@@ -5,6 +5,7 @@ import Database from "better-sqlite3";
 
 import { applyPending, resolveMigrationTarget, sqliteMigrationBackend } from "../scripts/migrationRunner.js";
 import { createSqliteUserRepository } from "../src/auth/userRepository.js";
+import { createSqliteFeedbackRepository } from "../src/feedback/feedbackRepository.js";
 import { createSqliteChatSessionRepository } from "../src/sessions/chatSessionRepository.js";
 import { listMigrations } from "../scripts/migrationFiles.js";
 
@@ -140,4 +141,23 @@ test("migrate after account startup preserves users and skips completed column u
     assert.deepEqual(await applyPending(backend, quiet), []);
     db.close();
   }
+});
+
+test("feedback stored after startup survives a later migrate", async () => {
+  const db = new Database(":memory:");
+  const backend = sqliteMigrationBackend(db, "test");
+  db.exec("CREATE TABLE schema_migrations (filename TEXT PRIMARY KEY, applied_at TEXT NOT NULL)");
+  for (const migration of listMigrations().filter((m) => m.filename < "005")) {
+    db.exec(migration.sql);
+    await backend.recordApplied(migration.filename);
+  }
+  createSqliteUserRepository({ db });
+  const feedback = createSqliteFeedbackRepository({ db });
+  await feedback.upsert({
+    id: "f1", eventId: "e1", userId: "u1", feedbackType: "good", query: "doom",
+    mode: "fresh", obscurityTarget: null, bandNames: ["Alcest"], createdAt: "2026-12-01T00:00:00.000Z",
+  });
+  await applyPending(backend, quiet);
+  assert.equal((await feedback.listSince("2000-01-01")).length, 1);
+  db.close();
 });
