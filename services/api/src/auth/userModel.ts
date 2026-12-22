@@ -4,13 +4,13 @@ export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
-export function publicUser(user: User): PublicUser {
-  const { passwordHash: _ph, recoveryCodeHash: _rc, disabledAt: _da, ...pub } = user;
-  void _ph;
-  void _rc;
-  void _da;
-  return pub;
+export function publicUser({ id, email, displayName, createdAt }: User): PublicUser {
+  return { id, email, displayName, createdAt };
 }
+
+// A repeated opt-out keeps the date of the original objection.
+export const SET_EVAL_OPT_OUT = `UPDATE users SET eval_opted_out_at =
+  CASE WHEN ? THEN COALESCE(eval_opted_out_at, ?) ELSE NULL END WHERE id = ?`;
 
 export function rowToUser(row: Record<string, unknown>): User {
   return {
@@ -20,6 +20,7 @@ export function rowToUser(row: Record<string, unknown>): User {
     passwordHash: row.password_hash as string,
     recoveryCodeHash: row.recovery_code_hash as string,
     createdAt: row.created_at as string,
+    evalOptedOutAt: (row.eval_opted_out_at as string | null | undefined) ?? null,
     disabledAt: (row.disabled_at as string | null | undefined) ?? null,
   };
 }

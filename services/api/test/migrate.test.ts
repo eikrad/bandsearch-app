@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import Database from "better-sqlite3";
 
 import { applyPending, resolveMigrationTarget, sqliteMigrationBackend } from "../scripts/migrationRunner.js";
+import { createSqliteUserRepository } from "../src/auth/userRepository.js";
 import { createSqliteChatSessionRepository } from "../src/sessions/chatSessionRepository.js";
 import { listMigrations } from "../scripts/migrationFiles.js";
 
@@ -112,6 +113,31 @@ test("opening a ledger-managed SQLite database also records the chat rename upgr
   assert.ok(ledger(db).includes(upgrade));
   const columns = db.prepare("PRAGMA table_info(chat_sessions)").all() as Array<{ name: string }>;
   assert.ok(columns.some((c) => c.name === "renamed_at"));
-  assert.deepEqual(await applyPending(backend, quiet), [], "migrate does not add the column a second time");
+  assert.deepEqual(await applyPending(backend, quiet), ["010_eval_opt_out.sql"]);
+  assert.deepEqual(await applyPending(backend, quiet), []);
   db.close();
+});
+
+test("migrate after account startup preserves users and skips completed column upgrades", async () => {
+  for (const alreadyBooted of [false, true]) {
+    const db = new Database(":memory:");
+    const backend = sqliteMigrationBackend(db, "test");
+    db.exec("CREATE TABLE schema_migrations (filename TEXT PRIMARY KEY, applied_at TEXT NOT NULL)");
+    for (const migration of listMigrations().filter((m) => m.filename < "005")) {
+      db.exec(migration.sql);
+      await backend.recordApplied(migration.filename);
+    }
+    if (alreadyBooted) db.exec("ALTER TABLE users ADD COLUMN disabled_at TEXT");
+    const users = createSqliteUserRepository({ db });
+    const { id } = await users.create({ email: "one@x.com", displayName: "One", passwordHash: "h", recoveryCodeHash: "r" });
+    await users.setDisabled(id, true);
+    await users.setEvalOptOut(id, true);
+    assert.ok(ledger(db).includes("010_eval_opt_out.sql"));
+    await applyPending(backend, quiet);
+    assert.ok((await users.findById(id))?.disabledAt);
+    assert.ok((await createSqliteUserRepository({ db }).findById(id))?.evalOptedOutAt);
+    assert.ok(db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'idx_invites_email'").get());
+    assert.deepEqual(await applyPending(backend, quiet), []);
+    db.close();
+  }
 });

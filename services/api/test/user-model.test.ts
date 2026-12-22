@@ -19,6 +19,7 @@ test("publicUser strips passwordHash and recoveryCodeHash fields", () => {
     recoveryCodeHash: "also-secret",
     createdAt: "2024-01-01T00:00:00.000Z",
     disabledAt: null,
+    evalOptedOutAt: null,
   };
   const pub = publicUser(user);
   assert.equal("passwordHash" in pub, false);
@@ -34,6 +35,7 @@ test("publicUser preserves id, email, displayName, createdAt", () => {
     recoveryCodeHash: "rchash",
     createdAt: "2025-06-01T10:00:00.000Z",
     disabledAt: null,
+    evalOptedOutAt: null,
   };
   const pub = publicUser(user);
   assert.equal(pub.id, "42");

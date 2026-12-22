@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { TursoClient } from "../turso/tursoClient.js";
 import { logSharedInstanceNotice, type UserRepository } from "./userRepository.js";
-import { normalizeEmail, publicUser, rowToUser } from "./userModel.js";
+import { SET_EVAL_OPT_OUT, normalizeEmail, publicUser, rowToUser } from "./userModel.js";
 
 export function createTursoUserRepository({ client }: { client: TursoClient }): UserRepository {
   return {
@@ -54,6 +54,14 @@ export function createTursoUserRepository({ client }: { client: TursoClient }): 
     async getFirstUser() {
       const result = await client.execute({ sql: "SELECT * FROM users LIMIT 1", args: [] });
       return result.rows.length > 0 ? rowToUser(result.rows[0]) : null;
+    },
+
+    async setEvalOptOut(id, optedOut) {
+      const result = await client.execute({
+        sql: SET_EVAL_OPT_OUT,
+        args: [Number(optedOut), new Date().toISOString(), id],
+      });
+      return result.rowsAffected > 0;
     },
 
     async setDisabled(id, disabled) {

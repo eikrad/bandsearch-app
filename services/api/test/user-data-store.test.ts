@@ -1,12 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import path from "node:path";
+import { applyMigrations } from "../scripts/migrationFiles.js";
+import { createTursoUserDataStore } from "../src/privacy/tursoUserDataStore.js";
+import { createSqliteBackedTursoClient } from "./helpers/sqliteBackedTursoClient.js";
 import Database from "better-sqlite3";
 import { createSqliteUserDataStore, USER_SCOPED_TABLES } from "../src/privacy/userDataStore.js";
 import { rowToSavedBand } from "../src/preferences/savedBandRow.js";
-
-const SCHEMA_PATH = path.join(__dirname, "..", "migrations", "002_full_schema.sql");
 
 type PragmaTableRow = { name: string };
 type SqliteMasterRow = { name: string };
@@ -14,7 +13,7 @@ type SqliteMasterRow = { name: string };
 /** A database with the real production schema and two users' worth of data. */
 function seededDb() {
   const db = new Database(":memory:");
-  db.exec(fs.readFileSync(SCHEMA_PATH, "utf8"));
+  applyMigrations(db);
 
   const now = new Date().toISOString();
   for (const [id, email] of [["u-1", "one@example.com"], ["u-2", "two@example.com"]]) {
@@ -36,8 +35,8 @@ function seededDb() {
       "INSERT INTO recommendation_events (id, query, mode, pipeline_version, created_at) VALUES (?, ?, ?, ?, ?)",
     ).run(`ev-${id}`, "post-black metal", "fresh", "0.0.0-test", now);
     db.prepare(
-      "INSERT INTO recommendation_feedback (id, event_id, user_id, feedback_type, created_at) VALUES (?, ?, ?, ?, ?)",
-    ).run(`f-${id}`, `ev-${id}`, id, "good", now);
+      "INSERT INTO recommendation_feedback (id, event_id, user_id, feedback_type, query, mode, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    ).run(`f-${id}`, `ev-${id}`, id, "good", "post-black metal", "fresh", now);
   }
   return db;
 }
@@ -92,7 +91,7 @@ test("erasing a user removes their group memberships even without foreign keys e
 
 test("every table that stores a user_id is covered by account erasure", () => {
   const db = new Database(":memory:");
-  db.exec(fs.readFileSync(SCHEMA_PATH, "utf8"));
+  applyMigrations(db);
 
   const tables = db
     .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
@@ -198,4 +197,14 @@ test("a rated band still exports its rating", () => {
   });
 
   assert.equal(band.rating, 4);
+});
+
+test("an account export includes only the owner's evaluation choice", async () => {
+  const db = seededDb();
+  const when = "2026-12-22T12:00:00.000Z";
+  db.prepare("UPDATE users SET eval_opted_out_at = ? WHERE id = 'u-1'").run(when);
+  for (const store of [createSqliteUserDataStore({ db }), createTursoUserDataStore({ client: createSqliteBackedTursoClient(db) })]) {
+    assert.equal((await store.exportUserData("u-1")).user?.evalOptedOutAt, when);
+    assert.equal((await store.exportUserData("u-2")).user?.evalOptedOutAt, null);
+  }
 });

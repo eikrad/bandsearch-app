@@ -1,5 +1,7 @@
+import { addSqliteColumn } from "../storage/sqliteUpgrade.js";
+import { ensureInviteSchema } from "./inviteRepository.js";
 import { randomUUID } from "crypto";
-import { normalizeEmail, publicUser, rowToUser } from "./userModel.js";
+import { SET_EVAL_OPT_OUT, normalizeEmail, publicUser, rowToUser } from "./userModel.js";
 
 export type User = {
   id: string;
@@ -10,9 +12,10 @@ export type User = {
   createdAt: string;
   /** ISO time an operator switched the account off; null while it is active. */
   disabledAt: string | null;
+  evalOptedOutAt: string | null;
 };
 
-export type PublicUser = Omit<User, "passwordHash" | "recoveryCodeHash" | "disabledAt">;
+export type PublicUser = Pick<User, "id" | "email" | "displayName" | "createdAt">;
 
 export type CreateUserInput = {
   email: string;
@@ -33,7 +36,8 @@ export type UserRepository = {
   findById(id: string): Promise<User | null>;
   updatePassword(id: string, input: UpdatePasswordInput): Promise<{ ok: true } | { ok: false; error: string }>;
   getFirstUser(): Promise<User | null>;
-  /** Switches an account off or on. Resolves false when no such user exists. */
+  /** These updates return false if the account no longer exists. */
+  setEvalOptOut(id: string, optedOut: boolean): Promise<boolean>;
   setDisabled(id: string, disabled: boolean): Promise<boolean>;
 };
 
@@ -68,6 +72,7 @@ export function createInMemoryUserRepository(): UserRepository {
         recoveryCodeHash,
         createdAt: new Date().toISOString(),
         disabledAt: null,
+        evalOptedOutAt: null,
       };
       users.set(key, user);
       logSharedInstanceNotice(users.size);
@@ -101,6 +106,16 @@ export function createInMemoryUserRepository(): UserRepository {
       return first ? { ...first } : null;
     },
 
+    async setEvalOptOut(id, optedOut) {
+      for (const user of users.values()) {
+        if (user.id === id) {
+          user.evalOptedOutAt = optedOut ? user.evalOptedOutAt ?? new Date().toISOString() : null;
+          return true;
+        }
+      }
+      return false;
+    },
+
     async setDisabled(id, disabled) {
       for (const [key, user] of users.entries()) {
         if (user.id === id) {
@@ -125,11 +140,10 @@ export function createSqliteUserRepository({ db }: { db: import("better-sqlite3"
       disabled_at TEXT
     );
   `);
-  // Databases created before closed beta have no disabled_at column.
-  const columns = db.prepare("PRAGMA table_info(users)").all() as { name: string }[];
-  if (!columns.some((c) => c.name === "disabled_at")) {
-    db.exec("ALTER TABLE users ADD COLUMN disabled_at TEXT");
-  }
+  // Migration 005 also creates the invite table and its index.
+  ensureInviteSchema(db);
+  addSqliteColumn(db, "users", "disabled_at", "TEXT", "005_closed_beta_invites.sql");
+  addSqliteColumn(db, "users", "eval_opted_out_at", "TEXT", "010_eval_opt_out.sql");
 
   return {
     countUsers() {
@@ -153,9 +167,7 @@ export function createSqliteUserRepository({ db }: { db: import("better-sqlite3"
         if (msg.includes("UNIQUE constraint failed")) return Promise.reject(new Error("email already registered"));
         return Promise.reject(err);
       }
-      return Promise.resolve(
-        publicUser({ id, email: normalizedEmail, displayName, passwordHash, recoveryCodeHash, createdAt, disabledAt: null }),
-      );
+      return Promise.resolve({ id, email: normalizedEmail, displayName, createdAt });
     },
 
     findByEmail(email) {
@@ -181,6 +193,11 @@ export function createSqliteUserRepository({ db }: { db: import("better-sqlite3"
     getFirstUser() {
       const row = db.prepare("SELECT * FROM users LIMIT 1").get() as Record<string, unknown> | undefined;
       return Promise.resolve(row ? rowToUser(row) : null);
+    },
+
+    setEvalOptOut(id, optedOut) {
+      const result = db.prepare(SET_EVAL_OPT_OUT).run(Number(optedOut), new Date().toISOString(), id);
+      return Promise.resolve(result.changes > 0);
     },
 
     setDisabled(id, disabled) {

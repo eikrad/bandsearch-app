@@ -97,7 +97,7 @@ export function createInMemoryInviteRepository(): InviteRepository {
   };
 }
 
-export function createSqliteInviteRepository({ db }: { db: import("better-sqlite3").Database }): InviteRepository {
+export function ensureInviteSchema(db: import("better-sqlite3").Database) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS invites (
       id TEXT PRIMARY KEY,
@@ -110,6 +110,10 @@ export function createSqliteInviteRepository({ db }: { db: import("better-sqlite
     );
     CREATE INDEX IF NOT EXISTS idx_invites_email ON invites (email);
   `);
+}
+
+export function createSqliteInviteRepository({ db }: { db: import("better-sqlite3").Database }): InviteRepository {
+  ensureInviteSchema(db);
 
   return {
     create({ email, codeHash, expiresAt }) {
