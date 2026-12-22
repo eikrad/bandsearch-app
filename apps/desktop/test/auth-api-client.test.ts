@@ -351,3 +351,25 @@ test("the quality check setting reads and writes the signed-in account on the co
   await assert.rejects(client.evalTelemetry.load());
   await assert.rejects(client.evalTelemetry.save(true));
 });
+
+test("a quality check read waits for a save still on its way", async () => {
+  let respond!: () => void;
+  const held = new Promise<void>(resolve => { respond = resolve; });
+  const methods: string[] = [];
+  let allowed = true;
+  const fetchImpl = (async (_url: unknown, init?: RequestInit) => {
+    methods.push(init?.method ?? "GET");
+    if (init?.method === "PUT") {
+      await held;
+      allowed = false;
+    }
+    return { ok: true, status: 200, json: async () => ({ allowed }) } as Response;
+  }) as typeof fetch;
+  const client = createAuthApiClient({ apiBaseUrl: "https://api.example", fetchImpl });
+  const saved = client.evalTelemetry.save(false);
+  const loaded = client.evalTelemetry.load();
+  respond();
+  assert.equal(await saved, false);
+  assert.equal(await loaded, false);
+  assert.deepEqual(methods, ["PUT", "GET"]);
+});

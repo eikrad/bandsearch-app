@@ -449,9 +449,12 @@ function QualityChecks({ client }: { client: EvalTelemetryClient }) {
       React.createElement("input", {
         type: "checkbox",
         checked: allowed === true,
-        disabled: status !== "ready",
+        // aria-disabled, not disabled: a disabled box would drop keyboard focus on every save.
+        "aria-disabled": status !== "ready",
         "aria-describedby": "quality-checks-help",
-        onChange: (event: React.ChangeEvent<HTMLInputElement>) => void request(event.currentTarget.checked),
+        onChange: (event: React.ChangeEvent<HTMLInputElement>) => {
+          if (status === "ready") void request(event.currentTarget.checked);
+        },
       }),
       t("settings.privacy.qualityChecks"),
     ),

@@ -52,7 +52,7 @@ export const PRIVACY_POLICY: PolicySection[] = [
     heading: "Why we are allowed to process it",
     paragraphs: [
       "Your taste profile and conversations are processed to deliver the personalised recommendations you asked for. That is the service itself, so the legal basis is performance of a contract (GDPR Art. 6(1)(b)).",
-      "Pipeline telemetry is processed on the basis of legitimate interest (Art. 6(1)(f)) — improving recommendation quality. You have the right to object to this under Art. 21.",
+      "Quality records are processed on the basis of legitimate interest (Art. 6(1)(f)) — improving recommendation quality. You have the right to object to this under Art. 21.",
       "Feedback on recommendations is only stored when you give it, and is processed on the same basis — improving recommendation quality (Art. 6(1)(f)). You can simply not use the feedback bar, and you can object under Art. 21.",
       "We do not ask for or infer special category data. Music taste can occasionally correlate with beliefs or background, but Bandsearch never derives such inferences, and building any feature that did would be out of scope by design.",
     ],
@@ -83,7 +83,7 @@ export const PRIVACY_POLICY: PolicySection[] = [
       `When you continue a chat after a server restart or after its memory expires, the server reads which bands you have seen from the saved cards. A search may also find bands it has yet to show you. These unseen bands stay in server memory for up to ${CONVERSATION_MEMORY_HOURS} hours so you can ask for more.`,
       `A search runs on the server even while the app is closed. Its answer and its cards are saved with the chat. The search job keeps a replay copy in memory for up to ${SEARCH_JOB_KEEP_MINUTES} minutes after it finishes so your app can collect it. The server clears that copy earlier if it restarts or you delete the chat or your account.`,
       "Your account and taste profile are kept for as long as your account exists, and each conversation until you delete it or your account.",
-      `You can delete a single chat from the Chats list. Its messages and recommendation cards are deleted from the server permanently ${CHAT_DELETION_UNDO_MS / 1000} seconds later, the time you have to undo it, and its search is stopped. Its remembered bands are cleared at the same time. If the app is closed before then, the chat is kept. If the server keeps a synced cloud copy it cannot reach just then, the chat leaves that copy once it can. Deleting a chat does not reach what is kept apart from it: feedback you gave on its recommendations keeps its search text and the artists shown until it is deleted after ${FEEDBACK_RETENTION_DAYS} days or with your account, and pipeline telemetry is kept on the schedule above.`,
+      `You can delete a single chat from the Chats list. Its messages and recommendation cards are deleted from the server permanently ${CHAT_DELETION_UNDO_MS / 1000} seconds later, the time you have to undo it, and its search is stopped. Its remembered bands are cleared at the same time. If the app is closed before then, the chat is kept. If the server keeps a synced cloud copy it cannot reach just then, the chat leaves that copy once it can. Deleting a chat does not reach what is kept apart from it: feedback you gave on its recommendations keeps its search text and the artists shown until it is deleted after ${FEEDBACK_RETENTION_DAYS} days or with your account, and quality records are kept on the schedule above.`,
       english.privacy.accountDeletion,
     ],
   },
