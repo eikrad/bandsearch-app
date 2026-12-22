@@ -161,6 +161,7 @@ place and is now under Deferred; #180's premise changed (see item 3).
    - #251 judge as a quality gate — after #257's reflection work
    - #429 purge old eval records when eval is off; #430 password on the eval
      JSON endpoints (close before #248)
+   - #432 the installers ship no API, so Local works from source only
    - Phase 8 F7/F8: #142 (narrowed to `recommendations_json`, see Phase 8),
      #143
    - Architecture 9, ESM migration: #146

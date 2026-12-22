@@ -1,7 +1,7 @@
 import type { UserRepository } from "../auth/userRepository.js";
 import { chatReferences, storedMessage, UNTITLED } from "../sessions/chatTurn.js";
 import { CHAT_TITLE_MAX_LENGTH, parseChatTitle } from "../../../../shared/schemas/src/chatTitle.js";
-import type { Express, RequestHandler } from "express";
+import express, { type Express, type RequestHandler } from "express";
 import { createClient as createLibsqlClient } from "@libsql/client";
 import type { RecommendationPipelineResult } from "../completeRecommendationTurn.js";
 
@@ -30,6 +30,8 @@ declare global { namespace Express { interface Request { userId?: string; } } }
 
 type Group = { id: string; name: string; memberIds: string[] };
 type TursoClient = { execute: (sql: string) => Promise<unknown> };
+
+export const IMPORT_LIMIT_MIB = 5;
 
 export type BandsearchRouteContext = {
   appVersion: string;
@@ -425,7 +427,8 @@ export function registerBandsearchRoutes(app: Express, ctx: BandsearchRouteConte
     return res.status(200).json(savedBands);
   });
 
-  app.post("/preferences/import", async (req, res) => {
+  // Parsed here, behind the /preferences auth middleware (see app.ts).
+  app.post("/preferences/import", express.json({ limit: IMPORT_LIMIT_MIB * 1024 * 1024 }), async (req, res) => {
     if (!Array.isArray(req.body)) {
       return sendError(res, 400, "validation_error", "body must be an array of saved bands");
     }

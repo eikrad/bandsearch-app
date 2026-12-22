@@ -72,6 +72,8 @@ export function createAppSession({ auth, token, router, sleep, now }: AppSession
         },
       });
       const route = decide(status);
+      // The user may have left for Settings while we waited: do not pull them back.
+      if (router.getRoute() !== "connecting") return;
       if (route === "unavailable") {
         if (!status.reachable) console.warn("[bandsearch] API unreachable:", status.reason);
         connectingViewProps = { state: "failed" };

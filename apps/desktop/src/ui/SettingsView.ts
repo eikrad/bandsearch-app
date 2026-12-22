@@ -328,7 +328,7 @@ function ApiEndpointCard({ connection, statusMessage, onSave }: {
   const selected = usesLocalApi ? t("settings.endpoint.local", address)
     : apiEndpointUrl ? t("settings.endpoint.custom", address) : t("settings.endpoint.hosted", address);
   const canSwitchToHosted = defaultApiEndpointUrl && (usesLocalApi || apiEndpointUrl);
-  const canSwitchToLocal = localApiAvailable && !usesLocalApi;
+  const canSwitchToLocal = localApiAvailable && (!usesLocalApi || localApiStartFailed);
   return React.createElement(
     "section", { className: "connection-card" },
     React.createElement("h2", null, t("settings.endpoint.title")),
@@ -344,7 +344,7 @@ function ApiEndpointCard({ connection, statusMessage, onSave }: {
       }, t("settings.endpoint.useHosted")),
       canSwitchToLocal && React.createElement("button", {
         type: "button", className: "action-btn connection-choice", onClick: () => onSave("", true),
-      }, t("settings.endpoint.useLocal")),
+      }, usesLocalApi ? t("connecting.retry") : t("settings.endpoint.useLocal")),
     ),
     onSave && React.createElement("form", {
       onSubmit: (event: React.FormEvent) => {

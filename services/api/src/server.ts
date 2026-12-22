@@ -49,7 +49,13 @@ async function start() {
     recommendationPipeline,
     musicBrainzExtract,
   });
-  app.listen(runtimeConfig.port, () => {
+  app.listen(runtimeConfig.port, (error?: Error) => {
+    // Express reports a failed listen here. Staying alive without the port
+    // would leave another process answering in our place.
+    if (error) {
+      console.error(JSON.stringify({ level: "error", message: "server failed to listen", error: error.message }));
+      process.exit(1);
+    }
     console.log(JSON.stringify({ level: "info", message: "Bandsearch API listening", port: runtimeConfig.port }));
   });
 }

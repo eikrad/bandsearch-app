@@ -70,3 +70,10 @@ test("a failed server check links to Settings", () => {
   }));
   assert.match(html, /<button[^>]*>Settings<\/button>/);
 });
+
+test("a long wait already offers Settings, so a wrong address does not lock the user out", () => {
+  const html = renderToStaticMarkup(React.createElement(ConnectingView, {
+    viewProps: { state: "waiting", attempt: 4 }, handlers: { onNavigateSettings: () => {} },
+  }));
+  assert.match(html, /<button[^>]*>Settings<\/button>/);
+});

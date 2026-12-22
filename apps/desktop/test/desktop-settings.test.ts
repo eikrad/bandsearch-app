@@ -418,3 +418,17 @@ test("when Local was saved but failed to start, reload to show its settings", as
   await ctrl.saveApiEndpointUrl("", true);
   assert.equal(reloads, 1);
 });
+
+test("a key that was stored is not reported as lost when the local API still cannot start", async () => {
+  const ctrl = createDesktopSettingsController({
+    invokeTauri: async (cmd) => {
+      if (cmd === "llm_config_status") {
+        return { usesLocalApi: true, localApiAvailable: true, localApiStartFailed: true };
+      }
+      throw "local_api_start_failed";
+    },
+  });
+  await ctrl.getBootstrapGate();
+  await ctrl.saveLlmApiKey("key");
+  assert.match((await ctrl.getSettingsViewProps()).llmStatusMessage?.text ?? "", /Saved, but the local API/);
+});

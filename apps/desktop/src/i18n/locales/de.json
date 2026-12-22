@@ -75,7 +75,7 @@
     "longWaitTitle": "Starte noch…",
     "failedTitle": "Server nicht erreichbar",
     "waitingBody": "Ein inaktiver Server kann über eine Minute brauchen, um hochzufahren.",
-    "longWaitBody": "Bandsearch versucht immer noch, eine Verbindung herzustellen. du kannst dieses Fenster offen lassen.",
+    "longWaitBody": "Bandsearch versucht immer noch, eine Verbindung herzustellen. Du kannst dieses Fenster offen lassen.",
     "failedBody": "Der Server antwortet nicht. Prüfe deine Verbindung oder den API-Endpunkt in den Einstellungen.",
     "retry": "Nochmal versuchen"
   },
@@ -169,7 +169,8 @@
       "endpointSaved": "Server gespeichert. Neu laden …",
       "endpointFailed": "Endpoint konnte nicht gespeichert werden.",
       "tursoCleared": "Auf lokale SQLite umgestellt.",
-      "tursoClearFailed": "Konfiguration konnte nicht zurückgesetzt werden."
+      "tursoClearFailed": "Konfiguration konnte nicht zurückgesetzt werden.",
+      "savedButNotStarted": "Gespeichert, aber die lokale API kann immer noch nicht starten."
     },
     "language": {
       "title": "Sprache",

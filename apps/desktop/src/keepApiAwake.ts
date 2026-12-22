@@ -1,4 +1,4 @@
-/** Render's free plan puts an idle service to sleep after 15 minutes; waking it takes 30–60 s. */
+/** Render's free plan puts an idle service to sleep after 15 minutes; waking it can take over a minute. */
 const PING_INTERVAL_MS = 10 * 60 * 1000;
 /** A window left open without anyone using it lets the service sleep. */
 const IDLE_AFTER_MS = 30 * 60 * 1000;

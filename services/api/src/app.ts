@@ -25,7 +25,7 @@ import { createAuthService } from "./auth/authService.js";
 import { createAuthMiddleware } from "./auth/authMiddleware.js";
 import { sendError } from "./http/errors.js";
 import { writeStructuredLog } from "./http/structuredLog.js";
-import { registerBandsearchRoutes } from "./routes/registerBandsearchRoutes.js";
+import { registerBandsearchRoutes, IMPORT_LIMIT_MIB } from "./routes/registerBandsearchRoutes.js";
 import { redactSearchJobIds } from "./searchJobs/searchJobs.js";
 import type { BandsearchRouteContext } from "./routes/registerBandsearchRoutes.js";
 import type { LlmConfig } from "./config/models.js";
@@ -98,11 +98,12 @@ export function createApp({
       origin: runtimeConfig.corsOrigin || "*",
     }),
   );
-  // Parse saved libraries before the smaller default limit. The route itself
-  // still runs after the usual authentication middleware.
-  const importLimitMiB = 5;
-  app.post("/preferences/import", express.json({ limit: importLimitMiB * 1024 * 1024 }));
-  app.use(express.json({ limit: "32kb" }));
+  // Saved libraries are larger than the default limit. Their route parses them
+  // itself, after authentication, so an anonymous caller cannot make us read
+  // megabytes. The pattern matches paths the way Express does.
+  const parseJson = express.json({ limit: "32kb" });
+  app.use((req: Request, res: Response, next: NextFunction) =>
+    req.method === "POST" && /^\/preferences\/import\/?$/i.test(req.path) ? next() : parseJson(req, res, next));
   app.use((req: Request, res: Response, next: NextFunction) => {
     const requestId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     res.locals.requestId = requestId;
@@ -294,8 +295,8 @@ export function createApp({
     void next;
     if (error instanceof Error && "type" in error && error.type === "entity.too.large") {
       return sendError(res, 413, "payload_too_large",
-        "limit" in error && error.limit === importLimitMiB * 1024 * 1024
-          ? `saved artist import exceeds ${importLimitMiB} MiB`
+        "limit" in error && error.limit === IMPORT_LIMIT_MIB * 1024 * 1024
+          ? `saved artist import exceeds ${IMPORT_LIMIT_MIB} MiB`
           : "request exceeds 32 KiB");
     }
     // Strict JSON parsing rejects primitive bodies before route validation.

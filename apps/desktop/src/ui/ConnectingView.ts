@@ -65,7 +65,7 @@ export function ConnectingView({
     !waiting && React.createElement("button", {
       type: "button", className: "action-btn connection-choice", onClick: handlers.onRetry,
     }, t("connecting.retry")),
-    viewProps.state === "failed" && handlers.onNavigateSettings && React.createElement("button", {
+    (viewProps.state === "failed" || longWait) && handlers.onNavigateSettings && React.createElement("button", {
       type: "button", className: "action-btn connection-choice", onClick: handlers.onNavigateSettings,
     }, t("settings.title")),
   );

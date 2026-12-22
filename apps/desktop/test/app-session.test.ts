@@ -53,6 +53,7 @@ function harness({
     route: () => currentRoute,
     token: () => storedToken,
     statusCalls: () => statusCalls,
+    leaveFor: (to: Route) => { currentRoute = to; },
   };
 }
 
@@ -275,4 +276,17 @@ test("the register screen asks for an invite on a closed deployment", async () =
 
   assert.equal(h.session.inviteRequired(), true);
   assert.equal(h.route(), "login", "an empty closed deployment is no invitation to register");
+});
+
+test("an answer that arrives after the user opened Settings does not pull them away", async () => {
+  let answer!: (status: Status) => void;
+  const h = harness({ auth: { getAuthStatus: () => new Promise<Status>(resolve => { answer = resolve; }) } });
+  h.session.start({ offerWelcome: false });
+  const waiting = h.session.connectIfWaiting();
+  h.navigations.length = 0;
+  h.leaveFor("settings");
+  answer(ACCOUNTS_ON());
+  await waiting;
+  assert.equal(h.route(), "settings");
+  assert.deepEqual(h.navigations, []);
 });
