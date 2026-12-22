@@ -4,7 +4,7 @@ import helmetLib from "helmet";
 import cors from "cors";
 import { rateLimit } from "express-rate-limit";
 import { createNoOpEvalRepository, type EvalRepository } from "./eval/evalRepository.js";
-import { createNoOpEvalWorker, createEvalWorker } from "./eval/evalWorker.js";
+import { createNoOpEvalWorker, createEvalWorker, withEvalPreference } from "./eval/evalWorker.js";
 import type { EvalWorker } from "./eval/evalWorker.js";
 import { createRecommendationFeedback } from "./feedback/recommendationFeedback.js";
 import { createJudgeWorker, createNoOpJudgeWorker, judgeModelFor } from "./eval/judgeWorker.js";
@@ -250,14 +250,9 @@ export function createApp({
         })
       : createNoOpJudgeWorker();
 
-  const resolvedEvalWorker: EvalWorker =
-    evalWorker ??
-    (runtimeConfig.evalDashboardEnabled
-      ? createEvalWorker({
-          evalRepository: resolvedEvalRepository,
-          judgeWorker: resolvedJudgeWorker,
-        })
-      : createNoOpEvalWorker());
+  const liveWorker = evalWorker ?? (runtimeConfig.evalDashboardEnabled
+    ? createEvalWorker({ evalRepository: resolvedEvalRepository, judgeWorker: resolvedJudgeWorker })
+    : null);
 
   registerBandsearchRoutes(app, {
     appVersion,
@@ -277,12 +272,13 @@ export function createApp({
     authMiddleware: authMiddleware ?? undefined,
     authMode,
     resolvedInviteService,
+    resolvedUserRepository,
     resolvedUserDataStore,
     getRecommendationReadiness:
       typeof recommendationPipeline?.getReadinessSnapshot === "function"
         ? () => recommendationPipeline.getReadinessSnapshot!()
         : null,
-    evalWorker: resolvedEvalWorker,
+    evalWorker: liveWorker ? withEvalPreference(liveWorker, resolvedUserRepository) : createNoOpEvalWorker(),
     evalRepository: resolvedEvalRepository,
     recommendationFeedback,
     evalDashboardEnabled: runtimeConfig.evalDashboardEnabled ?? false,
@@ -292,6 +288,11 @@ export function createApp({
   app.use((req: Request, res: Response) => sendError(res, 404, "not_found", `route not found: ${req.path}`));
   app.use((error: unknown, _req: Request, res: Response, next: NextFunction) => {
     void next;
+    // Strict JSON parsing rejects primitive bodies before route validation.
+    // Its error message may contain the request body.
+    if (error instanceof SyntaxError && "type" in error && error.type === "entity.parse.failed") {
+      return sendError(res, 400, "validation_error", "expected a JSON object or array");
+    }
     writeStructuredLog("error", {
       component: "http_error",
       requestId: res.locals.requestId as string,
