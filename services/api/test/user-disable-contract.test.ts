@@ -8,12 +8,26 @@ import {
   type UserRepository,
 } from "../src/auth/userRepository.js";
 import { createTursoUserRepository } from "../src/auth/tursoUserRepository.js";
-import { createMigratedAuthTestDb } from "./helpers/authTestDb.js";
-import { createSqliteBackedTursoClient } from "./helpers/sqliteBackedTursoClient.js";
+import { createSqliteBackedTursoClient, createTursoTestDb } from "./helpers/sqliteBackedTursoClient.js";
 
 const NEW_USER = { email: "a@x.com", displayName: "A", passwordHash: "h", recoveryCodeHash: "r" };
 
 function runDisableContract(adapter: string, makeRepo: () => UserRepository) {
+  test(`[${adapter}] automatic evaluation can be switched off and back on for an account`, async () => {
+    const repo = makeRepo();
+    const user = await repo.create(NEW_USER);
+    assert.equal("evalOptedOutAt" in user, false);
+    assert.equal((await repo.findById(user.id))?.evalOptedOutAt, null);
+    assert.equal(await repo.setEvalOptOut(user.id, true), true);
+    const optedOutAt = (await repo.findByEmail(user.email))?.evalOptedOutAt;
+    assert.ok(optedOutAt);
+    await repo.setEvalOptOut(user.id, true);
+    assert.equal((await repo.findById(user.id))?.evalOptedOutAt, optedOutAt);
+    assert.equal(await repo.setEvalOptOut(user.id, false), true);
+    assert.equal((await repo.findById(user.id))?.evalOptedOutAt, null);
+    assert.equal(await repo.setEvalOptOut("missing", true), false);
+  });
+
   test(`[${adapter}] only the second account triggers the controller notice`, async (t) => {
     const repo = makeRepo();
     const log = t.mock.method(console, "info", () => {});
@@ -58,7 +72,7 @@ function runDisableContract(adapter: string, makeRepo: () => UserRepository) {
 runDisableContract("memory", () => createInMemoryUserRepository());
 runDisableContract("sqlite", () => createSqliteUserRepository({ db: new Database(":memory:") }));
 runDisableContract("turso", () =>
-  createTursoUserRepository({ client: createSqliteBackedTursoClient(createMigratedAuthTestDb()) }),
+  createTursoUserRepository({ client: createSqliteBackedTursoClient(createTursoTestDb()) }),
 );
 
 test("an existing SQLite database from before closed beta gains the disabled flag on startup", async () => {

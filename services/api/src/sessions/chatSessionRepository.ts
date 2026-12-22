@@ -1,3 +1,4 @@
+import { addSqliteColumn } from "../storage/sqliteUpgrade.js";
 import { randomUUID } from "node:crypto";
 import type { Database } from "better-sqlite3";
 
@@ -113,17 +114,6 @@ export function createInMemoryChatSessionRepository() {
   };
 }
 
-type PragmaTableRow = { name: string };
-
-function addColumnIfMissing(db: Database, table: string, column: string, definition: string) {
-  const cols = db.prepare(`PRAGMA table_info(${table})`).all() as PragmaTableRow[];
-  if (!cols.some((c) => c.name === column)) {
-    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
-    return true;
-  }
-  return false;
-}
-
 type SessionRow = {
   id: string;
   user_id: string;
@@ -158,19 +148,11 @@ export function createSqliteChatSessionRepository({ db }: { db: Database }) {
     );
     CREATE INDEX IF NOT EXISTS idx_chat_messages_session_id ON chat_messages (session_id);
   `);
-  addColumnIfMissing(db, "chat_sessions", "user_id", "TEXT NOT NULL DEFAULT 'anonymous'");
+  addSqliteColumn(db, "chat_sessions", "user_id", "TEXT NOT NULL DEFAULT 'anonymous'");
 
-  // A server-created file upgrades itself. A file created by the CLI also
-  // tracks the upgrade so its next migrate command can safely continue.
-  const upgrade = db.transaction((table: string, column: string, definition: string, migration: string) => {
-    if (!addColumnIfMissing(db, table, column, definition)) return;
-    if (db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations'").get()) {
-      db.prepare("INSERT INTO schema_migrations (filename, applied_at) VALUES (?, ?)").run(migration, new Date().toISOString());
-    }
-  });
-  upgrade("chat_messages", "batch_json", "TEXT", "007_chat_cards.sql");
-  upgrade("chat_sessions", "renamed_at", "TEXT", "008_chat_renamed_at.sql");
-  upgrade("chat_sessions", "reference_ids", "TEXT", "009_chat_references.sql");
+  addSqliteColumn(db, "chat_messages", "batch_json", "TEXT", "007_chat_cards.sql");
+  addSqliteColumn(db, "chat_sessions", "renamed_at", "TEXT", "008_chat_renamed_at.sql");
+  addSqliteColumn(db, "chat_sessions", "reference_ids", "TEXT", "009_chat_references.sql");
   const writeTurn = db.transaction((question: ChatQuestion, answer?: { content: string; batch: StoredBatch }) => {
     const statements = turnStatements(question, answer);
     const check = statements.pop()!;

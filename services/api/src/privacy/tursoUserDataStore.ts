@@ -3,6 +3,7 @@ import type { TursoClient, TursoStatement } from "../turso/tursoClient.js";
 import type { UserDataStore, ExportedChatSession } from "./userDataStore.js";
 import {
   USER_SCOPED_TABLES,
+  USER_EXPORT_COLUMNS,
   emptyExport,
   rowToExportedFeedback,
   rowToExportedUser,
@@ -17,7 +18,7 @@ import { rowToSavedBand } from "../preferences/savedBandRow.js";
  * failure mode a foreign-key cascade could not have prevented here, since
  * SQLite would not have enforced it on the connection this runs on.
  *
- * Turso always has the full schema (`002_full_schema.sql` creates every table),
+ * Turso uses the full migrated schema,
  * so unlike the SQLite adapter there is no need to probe for absent tables.
  */
 export function createTursoUserDataStore({ client }: { client: TursoClient }): UserDataStore {
@@ -27,7 +28,7 @@ export function createTursoUserDataStore({ client }: { client: TursoClient }): U
 
       const userResult = await client.execute({
         // Columns listed explicitly so the bcrypt hashes cannot leak into an export.
-        sql: "SELECT id, email, display_name, created_at FROM users WHERE id = ?",
+        sql: `SELECT ${USER_EXPORT_COLUMNS} FROM users WHERE id = ?`,
         args: [userId],
       });
       if (userResult.rows.length === 0) return bundle;

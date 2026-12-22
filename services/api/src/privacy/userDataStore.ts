@@ -35,8 +35,7 @@ export type UserScopedTable = {
  * while its data survives unreachable.
  *
  * `recommendation_events` is deliberately absent: it has no `user_id` and is
- * never linked to one, which is good data minimisation. It is covered by
- * retention rather than erasure.
+ * covered by retention. Chat and batch IDs can still link events to account data.
  *
  * A test walks the real schema and fails if a table gains a `user_id` column
  * without being added here.
@@ -64,6 +63,7 @@ export type ExportedUser = {
   id: string;
   email: string;
   displayName: string;
+  evalOptedOutAt: string | null;
   createdAt: string;
 };
 
@@ -106,13 +106,14 @@ export type UserDataStore = {
 };
 
 /** Columns selected explicitly, so the bcrypt hashes cannot leak into an export. */
-const USER_EXPORT_COLUMNS = "id, email, display_name, created_at";
+export const USER_EXPORT_COLUMNS = "id, email, display_name, created_at, eval_opted_out_at";
 
 export function rowToExportedUser(row: Record<string, unknown>): ExportedUser {
   return {
     id: String(row.id),
     email: String(row.email),
     displayName: String(row.display_name),
+    evalOptedOutAt: typeof row.eval_opted_out_at === "string" ? row.eval_opted_out_at : null,
     createdAt: String(row.created_at),
   };
 }
