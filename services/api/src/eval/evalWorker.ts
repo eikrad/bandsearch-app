@@ -1,4 +1,5 @@
 import type { EvalRepository, PipelineDiagnostics } from "./evalRepository.js";
+import type { UserRepository } from "../auth/userRepository.js";
 import type { Recommendation } from "../../../../shared/schemas/src/contracts.js";
 import type { JudgeWorker, JudgeInput } from "./judgeWorker.js";
 import { classifyObscurityTier } from "./obscurityScorer.js";
@@ -24,6 +25,20 @@ export type EvalWorker = {
 export function createNoOpEvalWorker(): EvalWorker {
   return {
     async processEvent() {},
+  };
+}
+
+/** Check the account at turn completion, before recording or judging anything.
+ * A failed lookup rejects into the completion handler's sanitized error log. */
+export function withEvalPreference(worker: EvalWorker, users: Pick<UserRepository, "findById">): EvalWorker {
+  return {
+    async processEvent(ctx) {
+      if (ctx.userId !== undefined) {
+        const user = await users.findById(ctx.userId);
+        if (!user || user.evalOptedOutAt !== null) return;
+      }
+      return worker.processEvent(ctx);
+    },
   };
 }
 

@@ -1,3 +1,4 @@
+import type { UserRepository } from "../auth/userRepository.js";
 import { chatReferences, storedMessage, UNTITLED } from "../sessions/chatTurn.js";
 import { CHAT_TITLE_MAX_LENGTH, parseChatTitle } from "../../../../shared/schemas/src/chatTitle.js";
 import type { Express, RequestHandler } from "express";
@@ -91,6 +92,7 @@ export type BandsearchRouteContext = {
   authMiddleware?: RequestHandler;
   authMode?: "progressive" | "enforced";
   resolvedInviteService?: InviteService;
+  resolvedUserRepository: Pick<UserRepository, "findById" | "setEvalOptOut">;
   resolvedUserDataStore?: UserDataStore | null;
 };
 
@@ -119,6 +121,7 @@ export function registerBandsearchRoutes(app: Express, ctx: BandsearchRouteConte
     authMiddleware,
     authMode = "progressive",
     resolvedInviteService,
+    resolvedUserRepository,
     resolvedUserDataStore,
   } = ctx;
 
@@ -194,6 +197,24 @@ export function registerBandsearchRoutes(app: Express, ctx: BandsearchRouteConte
     // so a closed deployment gates them too. Progressive installs keep them open.
     if (authMode === "enforced") app.use("/artists", authMiddleware);
   }
+
+  app.get("/account/eval-telemetry", async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const user = req.userId ? await resolvedUserRepository.findById(req.userId) : null;
+    if (!user) return sendError(res, 400, "eval_telemetry_unavailable", "there is no account");
+    return res.json({ allowed: user.evalOptedOutAt === null });
+  });
+
+  app.put("/account/eval-telemetry", async (req, res) => {
+    const allowed: unknown = req.body?.allowed;
+    if (typeof allowed !== "boolean" || Object.keys(req.body).length !== 1) {
+      return sendError(res, 400, "validation_error", "expected only a boolean allowed field");
+    }
+    if (!req.userId || !await resolvedUserRepository.setEvalOptOut(req.userId, !allowed)) {
+      return sendError(res, 400, "eval_telemetry_unavailable", "there is no account");
+    }
+    return res.json({ allowed });
+  });
 
   // GDPR Art. 17 (erasure) and Art. 15/20 (access and portability).
   // Only mounted where accounts exist at all — a no-auth install has no

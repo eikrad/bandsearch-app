@@ -5,6 +5,9 @@ import path from "node:path";
 import Database from "better-sqlite3";
 
 import { createApp } from "../src/app.js";
+import { createEvalWorker } from "../src/eval/evalWorker.js";
+import { createJudgeWorker } from "../src/eval/judgeWorker.js";
+import { createStorage } from "../src/storage/createStorage.js";
 import { createInMemoryUserRepository, createSqliteUserRepository } from "../src/auth/userRepository.js";
 import { createPreferenceRepository } from "../src/preferences/preferenceRepository.js";
 import { createSqliteUserDataStore } from "../src/privacy/userDataStore.js";
@@ -55,7 +58,7 @@ async function req(
     const response = await fetch(`http://127.0.0.1:${address.port}${path}`, {
       method,
       headers,
-      body: payload ? JSON.stringify(payload) : undefined,
+      body: payload === undefined ? undefined : JSON.stringify(payload),
     });
     const raw = await response.text();
     const data: unknown = raw ? JSON.parse(raw) : {};
@@ -187,4 +190,135 @@ test("account deletion reports unavailable when no store is configured", async (
   const r = await req(app, "POST", "/account/delete", { password: "pw" }, token);
 
   assert.equal(r.status, 503, "an erasure that cannot erase says so rather than reporting success");
+});
+
+const telemetry = "/account/eval-telemetry";
+
+test("each account can change its evaluation choice even with the dashboard off", async () => {
+  const { app, db } = freshApp();
+  const first = await registerUser(app, "one@example.com");
+  const second = await registerUser(app, "two@example.com");
+  assert.deepEqual((await req(app, "GET", telemetry, undefined, first)).data, { allowed: true });
+  assert.deepEqual((await req(app, "PUT", telemetry, { allowed: false }, first)).data, { allowed: false });
+  const restarted = createApp({ userRepository: createSqliteUserRepository({ db }), runtimeConfig: { jwtSecret: JWT_SECRET } });
+  assert.deepEqual((await req(restarted, "GET", telemetry, undefined, first)).data, { allowed: false });
+  assert.deepEqual((await req(restarted, "GET", telemetry, undefined, second)).data, { allowed: true });
+  assert.deepEqual((await req(restarted, "PUT", telemetry, { allowed: true }, first)).data, { allowed: true });
+  assert.deepEqual((await req(restarted, "GET", telemetry, undefined, first)).data, { allowed: true });
+});
+
+test("the evaluation choice requires an existing account and exactly one boolean", async () => {
+  const { app } = freshApp();
+  assert.equal((await req(app, "GET", telemetry)).status, 400);
+  assert.equal((await req(app, "PUT", telemetry, { allowed: false })).status, 400);
+  const token = await registerUser(app, "one@example.com");
+  for (const body of [undefined, {}, [], { allowed: "false" }, { allowed: 0 }, { allowed: false, userId: "other" }, null, true]) {
+    const response = await req(app, "PUT", telemetry, body, token);
+    assert.equal(response.status, 400, JSON.stringify(body) ?? "missing body");
+  }
+  assert.deepEqual((await req(app, "GET", telemetry, undefined, token)).data, { allowed: true });
+  await req(app, "POST", "/account/delete", { password: "pw" }, token);
+  assert.equal((await req(app, "GET", telemetry, undefined, token)).status, 400);
+  assert.equal((await req(app, "PUT", telemetry, { allowed: true }, token)).status, 400);
+});
+
+const recommendations = [{ artist: "Alcest", why: "dreamy", listenerCount: null, sourceSignals: [], evidenceUrls: [] }];
+
+test("only allowed searches reach event storage, scores and the judge, while feedback stays available", async (t) => {
+  const storage = createStorage({ evalDashboardEnabled: true });
+  t.after(() => storage.close());
+  const { evalRepository } = storage;
+  const prompts: string[] = [];
+  const judgeWorker = createJudgeWorker({
+    evalRepository, modelId: "test",
+    judgeModel: { async invoke(messages) {
+      prompts.push(JSON.stringify(messages));
+      return { content: '{"Alcest":{"relevance":0.9}}' };
+    } },
+  });
+  const app = createApp({
+    storage, runtimeConfig: { jwtSecret: JWT_SECRET },
+    recommendationPipeline: { recommend: async () => ({ recommendations }) },
+    evalWorker: createEvalWorker({ evalRepository, judgeWorker }),
+  });
+  const first = await registerUser(app, "one@example.com");
+  const second = await registerUser(app, "two@example.com");
+  await req(app, "PUT", telemetry, { allowed: false }, first);
+  const privateQuery = "private search";
+  const answer = await req(app, "POST", "/recommendations", { query: privateQuery }, first);
+  assert.equal(answer.status, 200);
+  assert.deepEqual(answer.data.recommendations, recommendations);
+  asRecord(answer.data.meta);
+  const eventId = stringField(answer.data.meta, "eventId");
+  const feedback = await req(app, "POST", `/recommendations/${eventId}/feedback`, {
+    feedbackType: "good", query: privateQuery, mode: "fresh", bandNames: ["Alcest"],
+  }, first);
+  assert.equal(feedback.status, 200);
+  assert.equal((await storage.recommendationFeedbackRepository.listSince("2000-01-01"))[0].eventId, eventId);
+  const other = await req(app, "POST", "/recommendations", { query: "allowed search" }, second);
+  assert.equal(other.status, 200);
+  assert.equal(prompts.length, 1);
+  assert.match(prompts[0], /allowed search/);
+  assert.deepEqual((await evalRepository.listEvents()).map(event => event.query), ["allowed search"]);
+  assert.deepEqual(await evalRepository.listBandEvalScores(eventId), []);
+});
+
+test("opting out during a search stops automatic checks at completion", { timeout: 10000 }, async () => {
+  let started!: () => void;
+  let finish!: () => void;
+  const searching = new Promise<void>(resolve => { started = resolve; });
+  const held = new Promise<void>(resolve => { finish = resolve; });
+  const recorded: string[] = [];
+  const app = createApp({
+    runtimeConfig: { jwtSecret: JWT_SECRET },
+    recommendationPipeline: { async recommend() {
+      started();
+      await held;
+      return { recommendations };
+    } },
+    evalWorker: { async processEvent(ctx) { recorded.push(ctx.query); } },
+  });
+  const token = await registerUser(app, "one@example.com");
+  const pending = req(app, "POST", "/recommendations", { query: "held search" }, token);
+  await searching;
+  const change = await req(app, "PUT", telemetry, { allowed: false }, token);
+  finish();
+  assert.equal(change.status, 200);
+  assert.equal((await pending).status, 200);
+  await req(app, "PUT", telemetry, { allowed: true }, token);
+  await req(app, "POST", "/recommendations", { query: "afterwards" }, token);
+  assert.deepEqual(recorded, ["afterwards"]);
+});
+
+test("a progressive token that outlives its account cannot start evaluation", async () => {
+  const recorded: string[] = [];
+  const app = createApp({
+    runtimeConfig: { jwtSecret: JWT_SECRET, evalDashboardEnabled: true },
+    recommendationPipeline: { recommend: async () => ({ recommendations }) },
+    evalWorker: { async processEvent(ctx) { recorded.push(ctx.query); } },
+  });
+  const token = await registerUser(app, "one@example.com");
+  assert.equal((await req(app, "POST", "/account/delete", { password: "pw" }, token)).status, 200);
+  assert.equal((await req(app, "POST", "/recommendations", { query: "deleted" }, token)).status, 200);
+  await req(app, "POST", "/recommendations", { query: "no accounts" });
+  assert.deepEqual(recorded, ["no accounts"]);
+});
+
+test("a failed account lookup skips evaluation and logs only the failure and batch ID", async () => {
+  const users = createInMemoryUserRepository();
+  const errors: Record<string, unknown>[] = [];
+  const recorded: string[] = [];
+  const app = createApp({
+    userRepository: { ...users, async findById(id) { throw new Error("private " + id); } },
+    runtimeConfig: { jwtSecret: JWT_SECRET },
+    recommendationPipeline: { recommend: async () => ({ recommendations }) },
+    evalWorker: { async processEvent(ctx) { recorded.push(ctx.query); } },
+    logger: { warn() {}, error(entry) { errors.push(entry); } },
+  });
+  const token = await registerUser(app, "one@example.com");
+  const answer = await req(app, "POST", "/recommendations", { query: "private query" }, token);
+  assert.equal(answer.status, 200);
+  asRecord(answer.data.meta);
+  assert.deepEqual(errors, [{ component: "recommendations", event: "recommendation_eval_failed", eventId: answer.data.meta.eventId }]);
+  assert.deepEqual(recorded, []);
 });
