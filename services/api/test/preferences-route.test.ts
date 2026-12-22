@@ -308,3 +308,11 @@ test("a saved artist export over 32 KiB fits only the import route, with a clear
   assert.equal(oversized.data.error.code, "payload_too_large");
   assert.match(String(oversized.data.error.message), /5 MiB/);
 });
+
+test("an anonymous oversized import is refused before its body is read", async () => {
+  const app = createApp({ runtimeConfig: { jwtSecret: "test-secret-at-least-32-chars-long!!", authMode: "enforced" } });
+  for (const path of ["/preferences/import", "/Preferences/Import/"]) {
+    const refused = await makeRequest(app, "POST", path, ["x".repeat(6 * 1024 * 1024)]);
+    assert.equal(refused.status, 401, path);
+  }
+});

@@ -1,7 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use serde::{Deserialize, Serialize};
-use std::net::{SocketAddr, TcpStream};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 use std::sync::Mutex;
@@ -130,7 +130,7 @@ struct SaveApiEndpointUrlRequest {
 /// user-facing validation lives in the settings controller (`new URL(...)`); this
 /// is a last-resort guard so a malformed value never reaches the spawn logic.
 fn is_valid_http_url(value: &str) -> bool {
-    let v = value.trim();
+    let v = value.trim().to_ascii_lowercase();
     (v.starts_with("http://") && v.len() > "http://".len())
         || (v.starts_with("https://") && v.len() > "https://".len())
 }
@@ -170,6 +170,9 @@ fn persist_config_at(path: &Path, cfg: &BandsearchConfig) -> Result<(), String> 
     use std::io::Write;
     // Never replace a file we cannot understand, even if it changed since launch.
     load_config_at(path)?;
+    // Write through a symlinked config rather than replacing the link.
+    let resolved = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let path = resolved.as_path();
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
@@ -257,6 +260,17 @@ fn turso_for_spawn(cfg: &BandsearchConfig) -> (Option<String>, Option<String>) {
     (url_opt, token_opt)
 }
 
+/// Anything already listening would receive the login token and passwords meant
+/// for our own API. Connecting, unlike binding, also finds wildcard listeners.
+fn ensure_port_free(port: u16) -> Result<(), String> {
+    for ip in [IpAddr::from(Ipv4Addr::LOCALHOST), IpAddr::from(Ipv6Addr::LOCALHOST)] {
+        if TcpStream::connect_timeout(&SocketAddr::new(ip, port), Duration::from_secs(1)).is_ok() {
+            return Err(format!("Port {port} is already in use"));
+        }
+    }
+    Ok(())
+}
+
 fn wait_for_api_tcp(child: &mut Child, port: u16) -> Result<(), String> {
     let addr: SocketAddr = format!("127.0.0.1:{port}")
         .parse()
@@ -272,7 +286,9 @@ fn wait_for_api_tcp(child: &mut Child, port: u16) -> Result<(), String> {
         }
         std::thread::sleep(Duration::from_millis(200));
     }
-    Err(format!("Local API port {port} did not accept TCP within 30s"))
+    // Still alive, only slow: leave it running. Connecting keeps polling.
+    eprintln!("[bandsearch] API not listening on port {port} after 30s, still starting");
+    Ok(())
 }
 
 /// Returns the expected filename of the bundled Node sidecar for the current platform.
@@ -442,6 +458,7 @@ fn reconcile_sidecar(api: &ApiProcess, root: &Path, mut cfg: BandsearchConfig) -
     if !root.join(API_ENTRY).is_file() {
         return Err("Local API sources missing".into());
     }
+    ensure_port_free(api_listen_port())?;
     let jwt = ensure_jwt_secret(&mut cfg)?;
     let (url, token) = turso_for_spawn(&cfg);
     let mut slot = api.0.lock().map_err(|e| e.to_string())?;
@@ -460,6 +477,14 @@ fn reconcile_sidecar(api: &ApiProcess, root: &Path, mut cfg: BandsearchConfig) -
     }
     *slot = Some(child);
     Ok(())
+}
+
+/// For the save commands: the value is stored by now, only the start can fail.
+fn restart_sidecar(api: &ApiProcess, root: &Path, cfg: BandsearchConfig) -> Result<(), String> {
+    reconcile_sidecar(api, root, cfg).map_err(|e| {
+        eprintln!("[bandsearch] {e}");
+        "local_api_start_failed".to_string()
+    })
 }
 
 /// Whether this build can install an update in place. macOS ships no signed
@@ -504,7 +529,9 @@ fn llm_config_status(
     workspace: State<'_, WorkspaceRoot>,
     api: State<'_, ApiProcess>,
 ) -> Result<LlmConfigStatus, String> {
-    let running = api.0.lock().map_err(|e| e.to_string())?.is_some();
+    // A sidecar that died after starting is reported too.
+    let running = api.0.lock().map_err(|e| e.to_string())?
+        .as_mut().is_some_and(|child| matches!(child.try_wait(), Ok(None)));
     Ok(config_status(&load_config()?, &workspace.0, running))
 }
 
@@ -534,7 +561,7 @@ fn config_status(cfg: &BandsearchConfig, root: &Path, running: bool) -> LlmConfi
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn save_llm_api_key(
     workspace: State<'_, WorkspaceRoot>,
     api: State<'_, ApiProcess>,
@@ -548,10 +575,10 @@ fn save_llm_api_key(
     cfg.llm_api_key = trimmed.to_string();
     cfg.onboarding_completed = true;
     persist_config(&cfg)?;
-    reconcile_sidecar(api.inner(), &workspace.0, cfg)
+    restart_sidecar(api.inner(), &workspace.0, cfg)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn save_brave_api_key(
     workspace: State<'_, WorkspaceRoot>,
     api: State<'_, ApiProcess>,
@@ -564,10 +591,10 @@ fn save_brave_api_key(
     let mut cfg = load_config()?;
     cfg.brave_api_key = trimmed.to_string();
     persist_config(&cfg)?;
-    reconcile_sidecar(api.inner(), &workspace.0, cfg)
+    restart_sidecar(api.inner(), &workspace.0, cfg)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn save_turso_config(
     workspace: State<'_, WorkspaceRoot>,
     api: State<'_, ApiProcess>,
@@ -581,10 +608,10 @@ fn save_turso_config(
     cfg.turso_database_url = url.to_string();
     cfg.turso_auth_token = req.auth_token.trim().to_string();
     persist_config(&cfg)?;
-    reconcile_sidecar(api.inner(), &workspace.0, cfg)
+    restart_sidecar(api.inner(), &workspace.0, cfg)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn clear_turso_config(
     workspace: State<'_, WorkspaceRoot>,
     api: State<'_, ApiProcess>,
@@ -593,10 +620,10 @@ fn clear_turso_config(
     cfg.turso_database_url = String::new();
     cfg.turso_auth_token = String::new();
     persist_config(&cfg)?;
-    reconcile_sidecar(api.inner(), &workspace.0, cfg)
+    restart_sidecar(api.inner(), &workspace.0, cfg)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn save_api_endpoint_url(
     workspace: State<'_, WorkspaceRoot>,
     api: State<'_, ApiProcess>,
@@ -615,10 +642,7 @@ fn save_api_endpoint_url(
     persist_config(&cfg)?;
     // Local is now selected, even if missing keys stop the process. Reload
     // into local Settings so the user can supply them without contacting a host.
-    reconcile_sidecar(api.inner(), &workspace.0, cfg).map_err(|e| {
-        eprintln!("[bandsearch] {e}");
-        "local_api_start_failed".to_string()
-    })
+    restart_sidecar(api.inner(), &workspace.0, cfg)
 }
 
 #[tauri::command]
@@ -927,6 +951,14 @@ mod tests {
         let start = Instant::now();
         assert!(wait_for_api_tcp(&mut child, 0).is_err());
         assert!(start.elapsed() < Duration::from_secs(2));
+    }
+
+    #[test]
+    fn a_port_someone_else_listens_on_is_refused() {
+        let other = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = other.local_addr().unwrap().port();
+        assert!(ensure_port_free(port).is_err());
+        drop(other);
     }
 
     #[test]

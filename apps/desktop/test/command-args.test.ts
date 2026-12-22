@@ -33,7 +33,7 @@ function structKeys(name: string): string[] {
  * of its request struct.
  */
 function expectedArgs(command: string): Record<string, string[]> {
-  const signature = mainRs.match(new RegExp(`#\\[tauri::command\\]\\s*(?:async )?fn ${command}\\(([^)]*)\\)`));
+  const signature = mainRs.match(new RegExp(`#\\[tauri::command(?:\\(async\\))?\\]\\s*(?:async )?fn ${command}\\(([^)]*)\\)`));
   assert.ok(signature, `src/main.rs must define the command ${command}`);
   const shape: Record<string, string[]> = {};
   for (const [, param, type] of signature[1].matchAll(/(\w+)\s*:\s*([\w:]+)/g)) {

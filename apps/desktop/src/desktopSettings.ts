@@ -16,18 +16,10 @@ function isHttpUrl(value: string): boolean {
   }
 }
 
-async function defaultProbeTursoConnection(url: string, token: string): Promise<ProbeResult> {
-  try {
-    const response = await fetch("http://localhost:3001/preferences/turso/test", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ databaseUrl: url, authToken: token }),
-    });
-    if (!response.ok) return { ok: false, error: `probe request failed: ${response.status}` };
-    return response.json() as Promise<ProbeResult>;
-  } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : "probe request failed" };
-  }
+/** The key is stored even when the local API then fails to start. */
+function saveErrorText(error: unknown, fallback: string): string {
+  if (error === "local_api_start_failed") return t("settings.status.savedButNotStarted");
+  return String((error as { message?: string })?.message || error || fallback);
 }
 
 export interface DesktopSettingsControllerOptions {
@@ -152,8 +144,7 @@ export function createDesktopSettingsController(options: DesktopSettingsControll
           text: t("settings.status.keySaved"),
         };
       } catch (e) {
-        const err = e as { message?: string };
-        llmStatus = { type: "error", text: String(err?.message || e || t("settings.status.keyFailed")) };
+        llmStatus = { type: "error", text: saveErrorText(e, t("settings.status.keyFailed")) };
       }
       return;
     }
@@ -187,8 +178,7 @@ export function createDesktopSettingsController(options: DesktopSettingsControll
           text: t("settings.status.braveKeySaved"),
         };
       } catch (e) {
-        const err = e as { message?: string };
-        braveStatus = { type: "error", text: String(err?.message || e || t("settings.status.keyFailed")) };
+        braveStatus = { type: "error", text: saveErrorText(e, t("settings.status.keyFailed")) };
       }
       return;
     }
@@ -218,8 +208,10 @@ export function createDesktopSettingsController(options: DesktopSettingsControll
       tursoStatus = { type: "error", text: t("settings.endpoint.startFailed") };
       return;
     }
-    const probe = probeTursoConnection ?? defaultProbeTursoConnection;
-    const probeResult = await probe(url, token);
+    // No default: the token goes only where the app's own clients send it.
+    const probeResult = probeTursoConnection
+      ? await probeTursoConnection(url, token)
+      : { ok: false, error: t("settings.status.tursoConnectionFailed") };
     if (!probeResult.ok) {
       tursoStatus = { type: "error", text: probeResult.error || t("settings.status.tursoConnectionFailed") };
       return;
@@ -230,11 +222,7 @@ export function createDesktopSettingsController(options: DesktopSettingsControll
         await invokeTauri("save_turso_config", { req: { databaseUrl: url, authToken: token } });
         tursoStatus = { type: "success", text: t("settings.status.tursoSaved") };
       } catch (e) {
-        const err = e as { message?: string };
-        tursoStatus = {
-          type: "error",
-          text: String(err?.message || e || t("settings.status.tursoFailed")),
-        };
+        tursoStatus = { type: "error", text: saveErrorText(e, t("settings.status.tursoFailed")) };
       }
       return;
     }
@@ -288,8 +276,7 @@ export function createDesktopSettingsController(options: DesktopSettingsControll
         await invokeTauri("clear_turso_config");
         tursoStatus = { type: "success", text: t("settings.status.tursoCleared") };
       } catch (e) {
-        const err = e as { message?: string };
-        tursoStatus = { type: "error", text: String(err?.message || e || t("settings.status.tursoClearFailed")) };
+        tursoStatus = { type: "error", text: saveErrorText(e, t("settings.status.tursoClearFailed")) };
       }
     }
   }

@@ -231,7 +231,7 @@ failed.
 | State | Heading | Controls |
 |---|---|---|
 | `waiting` | "Starting the server" | **None.** A manual retry is meaningless while an automatic one is running. |
-| `waiting`, 4+ attempts | "Still starting…" | None. The copy must change, so a long wait cannot be mistaken for a hang. |
+| `waiting`, 4+ attempts | "Still starting…" | "Settings", min 44px tall, so a wrong address can be fixed without waiting out the budget. The copy must change, so a long wait cannot be mistaken for a hang. A late answer never pulls the user back from Settings. |
 | `config-error` | "Could not load connection settings" | Name bandsearch/config.json and offer "Try again" to reload before connecting. |
 | `failed` | "Could not reach the server" | "Try again" and "Settings" buttons, min 44px tall. |
 
@@ -259,6 +259,7 @@ failed.
   Settings with an alert and “Use Hosted” without contacting a server.
   Only Local shows provider keys, their warning and the Turso controls.
   A failed local process can accept keys but cannot test a database connection.
+  It offers “Try again” to restart, and a key that was stored says so.
 - Keep the privacy policy available to everyone. Export, automatic checks and
   deletion require a signed-in account. Back goes through the session gate.
   Server addresses wrap and the new actions are at least 44 px tall.

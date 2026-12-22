@@ -169,7 +169,8 @@
       "endpointSaved": "Server saved. Reloading…",
       "endpointFailed": "Could not save endpoint.",
       "tursoCleared": "Switched to local SQLite.",
-      "tursoClearFailed": "Could not clear config."
+      "tursoClearFailed": "Could not clear config.",
+      "savedButNotStarted": "Saved, but the local API still can’t start."
     },
     "language": {
       "title": "Language",

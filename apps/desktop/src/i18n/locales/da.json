@@ -169,7 +169,8 @@
       "endpointSaved": "Server gemt. Genindlæser…",
       "endpointFailed": "Kunne ikke gemme endpoint.",
       "tursoCleared": "Skiftet til lokal SQLite.",
-      "tursoClearFailed": "Kunne ikke rydde konfigurationen."
+      "tursoClearFailed": "Kunne ikke rydde konfigurationen.",
+      "savedButNotStarted": "Gemt, men det lokale API kan stadig ikke startes"
     },
     "language": {
       "title": "Sprog",
