@@ -323,3 +323,13 @@ test("a failed deletion surfaces the reason to the user", async () => {
   assert.equal(result.ok, false);
   assert.equal(result.ok === false && result.error, "invalid credentials");
 });
+
+test("public authentication requests never send a previous login token", async () => {
+  const { fetchImpl, calls } = fakeFetch([jsonResponse({}), jsonResponse({}), jsonResponse({})]);
+  const client = createAuthApiClient({ apiBaseUrl: "http://localhost:3001", fetchImpl, getToken: () => "old" });
+  const credentials = { email: "a@b.c", password: "pw" };
+  await client.login(credentials);
+  await client.register({ ...credentials, displayName: "A" });
+  await client.resetPassword({ email: credentials.email, recoveryCode: "rec", newPassword: "new" });
+  for (const call of calls) assert.equal(call.headers?.authorization, undefined);
+});
