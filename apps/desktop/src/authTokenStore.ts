@@ -1,6 +1,19 @@
-import { createPendingSearchStore } from "./pendingSearchStore.js";
+import { CHAT_SESSION_ID_KEY } from "./chatSessionStore.js";
+import { createPendingSearchStore, PENDING_SEARCH_KEY } from "./pendingSearchStore.js";
 
 const AUTH_TOKEN_KEY = "bandsearch_auth_token";
+
+/** An unmarked session may predate server selection. Never adopt it.
+ * Let failed removals stop startup before a client can read stale credentials.
+ */
+export function bindSessionToServer(baseUrl: string): void {
+  const storage = globalThis.localStorage;
+  if (!storage || storage.getItem("bandsearch_server") === baseUrl) return;
+  storage.removeItem(AUTH_TOKEN_KEY);
+  storage.removeItem(PENDING_SEARCH_KEY);
+  storage.removeItem(CHAT_SESSION_ID_KEY);
+  storage.setItem("bandsearch_server", baseUrl);
+}
 
 export function getAuthToken(): string | null {
   try {

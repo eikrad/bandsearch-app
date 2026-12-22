@@ -43,29 +43,19 @@ export function createDesktopSettingsController(options: DesktopSettingsControll
   let apiEndpointStatus: StatusMessage | null = null;
 
   async function readStatus() {
-    if (typeof invokeTauri === "function") {
-      try {
-        return (await invokeTauri("llm_config_status")) as {
-          hasStoredKey?: boolean;
-          hasBraveKey?: boolean;
-          hasTursoConfig?: boolean;
-          llmKeyFromEnv?: boolean;
-          braveKeyFromEnv?: boolean;
-          tursoFromEnv?: boolean;
-          onboardingComplete?: boolean;
-          apiEndpointUrl?: string;
-        };
-      } catch {
-        // A failed invoke means there is no Tauri host answering — the browser
-        // build bundles @tauri-apps/api, so the import succeeds even in a plain
-        // browser and only the IPC call fails. Returning `null` (not `{}`) is
-        // what routes callers to their localStorage fallback; `{}` reads as
-        // "Tauri answered, nothing configured" and stranded browser dev on the
-        // welcome screen no matter what was stored.
-        return null;
-      }
-    }
-    return null;
+    if (!invokeTauri) return null;
+    const status = await invokeTauri("llm_config_status");
+    if (!status || typeof status !== "object") throw new Error("Missing native config status");
+    return status as {
+      hasStoredKey?: boolean;
+      hasBraveKey?: boolean;
+      hasTursoConfig?: boolean;
+      llmKeyFromEnv?: boolean;
+      braveKeyFromEnv?: boolean;
+      tursoFromEnv?: boolean;
+      onboardingComplete?: boolean;
+      apiEndpointUrl?: string;
+    };
   }
 
   async function getBootstrapGate() {

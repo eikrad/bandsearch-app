@@ -130,6 +130,6 @@ export type ConnectingHandlers = {
  * spinner that looks identical at second 1 and second 60.
  */
 export type ConnectingViewProps = {
-  state: "waiting" | "failed";
+  state: "waiting" | "failed" | "config-error";
   attempt?: number;
 };

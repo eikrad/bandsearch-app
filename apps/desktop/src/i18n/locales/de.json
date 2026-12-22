@@ -67,6 +67,8 @@
     "skip": "Überspringen"
   },
   "connecting": {
+    "configTitle": "Konnte Verbindungseinstellungen nicht laden",
+    "configBody": "Stelle sicher, dass bandsearch/config.json lesbar ist und gültige Einstellungen enthält und dass Bandsearch auf den Gerätespeicher zugreifen kann. Versuche es dann erneut.",
     "waitingTitle": "Server wird gestartet",
     "longWaitTitle": "Starte noch…",
     "failedTitle": "Server nicht erreichbar",

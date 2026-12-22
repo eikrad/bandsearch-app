@@ -1,4 +1,5 @@
 import type { ConnectingHandlers, ConnectingViewProps } from "./viewTypes.js";
+import { createRoot } from "react-dom/client";
 import * as React from "react";
 import { t } from "../i18n/i18n.js";
 
@@ -31,12 +32,14 @@ export function ConnectingView({
   viewProps: ConnectingViewProps;
   handlers: ConnectingHandlers;
 }) {
+  const configError = viewProps.state === "config-error";
   const waiting = viewProps.state === "waiting";
   const longWait = waiting && (viewProps.attempt ?? 1) >= LONG_WAIT_AFTER_ATTEMPTS;
 
   return React.createElement(
     "main",
     {
+      role: waiting ? "status" : "alert",
       style: {
         backgroundColor: palette.pageBg,
         color: palette.textPrimary,
@@ -53,12 +56,12 @@ export function ConnectingView({
     React.createElement(
       "h1",
       { style: { fontSize: "15px", fontWeight: 700, letterSpacing: "-0.01em" } },
-      waiting ? (longWait ? t("connecting.longWaitTitle") : t("connecting.waitingTitle")) : t("connecting.failedTitle"),
+      configError ? t("connecting.configTitle") : waiting ? (longWait ? t("connecting.longWaitTitle") : t("connecting.waitingTitle")) : t("connecting.failedTitle"),
     ),
     React.createElement(
       "p",
       { style: { fontSize: "13px", color: palette.textSecondary, maxWidth: "36ch", lineHeight: 1.5 } },
-      waiting
+      configError ? t("connecting.configBody") : waiting
         ? longWait
           ? t("connecting.longWaitBody")
           : t("connecting.waitingBody")
@@ -86,4 +89,14 @@ export function ConnectingView({
           t("connecting.retry"),
         ),
   );
+}
+
+/** Native config failed before we had a safe base URL for an app or its clients. */
+export function showConfigError(onRetry: () => void): void {
+  const container = document.getElementById("root");
+  if (!container) throw new Error("missing root container");
+  createRoot(container).render(React.createElement(ConnectingView, {
+    viewProps: { state: "config-error" },
+    handlers: { onRetry },
+  }));
 }

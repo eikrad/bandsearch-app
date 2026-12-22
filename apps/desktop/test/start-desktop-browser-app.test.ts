@@ -338,7 +338,7 @@ async function startWithAccount(overrides: { userCount?: number; enabled?: boole
 
 test("export and deletion identify the current account even after a new login", async (t) => {
   const original = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
-  Object.defineProperty(globalThis, "localStorage", { value: fakeUpdateStorage(), configurable: true });
+  Object.defineProperty(globalThis, "localStorage", { value: fakeUpdateStorage({ bandsearch_server: "http://localhost:3001" }), configurable: true });
   t.after(() => {
     if (original) Object.defineProperty(globalThis, "localStorage", original);
     else Reflect.deleteProperty(globalThis, "localStorage");
@@ -504,4 +504,69 @@ test("a search kept from before is picked up at launch and whenever the app is s
   } finally {
     globalThis.window = prevWindow;
   }
+});
+
+test("only a matching server keeps the session when the app builds its clients", async (t) => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, "localStorage", original);
+    else Reflect.deleteProperty(globalThis, "localStorage");
+  });
+  const base = "https://music.example/a";
+  for (const previous of [undefined, "https://music.example/b", base]) {
+    const data = new Map([
+      ["bandsearch_auth_token", "old"],
+      ["bandsearch_pending_search", "private"],
+      ["bandsearch_chat_session_id", "chat"],
+      ["bandsearch_onboarding_complete", "1"],
+    ]);
+    if (previous) data.set("bandsearch_server", previous);
+    Object.defineProperty(globalThis, "localStorage", { configurable: true, value: {
+      getItem: (key: string) => data.get(key) ?? null,
+      removeItem: (key: string) => data.delete(key),
+      setItem: (key: string, value: string) => data.set(key, value),
+    } });
+    await startDesktopBrowserApp({
+      apiBaseUrl: base,
+      fetchImpl: async () => jsonResponse({ enabled: true, userCount: 1 }),
+      deps: {
+        bootstrapDesktopApp(options) {
+          assert.equal(options?.getToken?.(), previous === base ? "old" : null);
+          assert.equal(data.has("bandsearch_pending_search"), previous === base);
+          assert.equal(data.has("bandsearch_chat_session_id"), previous === base);
+          assert.equal(data.get("bandsearch_server"), base);
+          assert.equal(data.get("bandsearch_onboarding_complete"), "1");
+          return bootstrapDesktopApp(options);
+        },
+        bootstrapDesktopReactApp: () => fakeReactApp({ mount: async () => ({}) }),
+      },
+    });
+  }
+});
+
+test("failed native configuration offers retry without touching the old session or contacting any API", async (t) => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  const storage = fakeUpdateStorage({ bandsearch_server: "old", bandsearch_auth_token: "private" });
+  Object.defineProperty(globalThis, "localStorage", { value: storage, configurable: true });
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, "localStorage", original);
+    else Reflect.deleteProperty(globalThis, "localStorage");
+  });
+  const calls: string[] = [];
+  let retry: (() => void) | undefined;
+  await startDesktopBrowserApp({
+    invokeTauri: async () => { throw new Error("unreadable file"); },
+    fetchImpl: async (url) => { calls.push(String(url)); return jsonResponse({}); },
+    reload: () => { calls.push("reload"); },
+    deps: {
+      showConfigError: (onRetry) => { retry = onRetry; },
+      bootstrapDesktopReactApp: () => fakeReactApp({ mount: async () => ({}) }),
+    },
+  });
+  assert.deepEqual(calls, []);
+  assert.equal(storage.getItem("bandsearch_server"), "old");
+  assert.equal(storage.getItem("bandsearch_auth_token"), "private");
+  assert.ok(retry);
+  retry();
+  assert.deepEqual(calls, ["reload"]);
 });

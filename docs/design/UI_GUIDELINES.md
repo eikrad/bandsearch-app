@@ -232,6 +232,7 @@ failed.
 |---|---|---|
 | `waiting` | "Starting the server" | **None.** A manual retry is meaningless while an automatic one is running. |
 | `waiting`, 4+ attempts | "Still starting…" | None. The copy must change, so a long wait cannot be mistaken for a hang. |
+| `config-error` | "Could not load connection settings" | Name bandsearch/config.json and offer "Try again" to reload before connecting. |
 | `failed` | "Could not reach the server" | "Try again" button, min 44px tall. |
 
 - **Never show a bare spinner here.** A spinner looks identical at second 1 and

@@ -350,10 +350,6 @@ test("llm_config_status is invoked exactly once per getBootstrapGate call", asyn
   assert.equal(callCount, 1, "invokeTauri should be called exactly once");
 });
 
-// The browser build bundles @tauri-apps/api, so `invokeTauri` is a function even
-// in a plain browser — the call is what fails, not the import. Treating a failed
-// invoke as "no config" instead of "not Tauri" left the documented browser-dev
-// localStorage fallback unreachable, and the app stuck on the welcome screen.
 function withStubbedLocalStorage<T>(entries: Record<string, string>, run: () => Promise<T>): Promise<T> {
   const globals = globalThis as { localStorage?: Storage };
   const previous = globals.localStorage;
@@ -368,10 +364,8 @@ function withStubbedLocalStorage<T>(entries: Record<string, string>, run: () => 
   });
 }
 
-test("bootstrap gate falls back to browser storage when the Tauri invoke fails", async () => {
-  const ctrl = createDesktopSettingsController({
-    invokeTauri: async () => { throw new Error("not running in Tauri"); },
-  });
+test("bootstrap gate reads browser storage outside Tauri", async () => {
+  const ctrl = createDesktopSettingsController();
 
   const gate = await withStubbedLocalStorage(
     { bandsearch_onboarding_complete: "1", bandsearch_llm_api_key: "key-123" },
@@ -382,10 +376,8 @@ test("bootstrap gate falls back to browser storage when the Tauri invoke fails",
   assert.equal(gate.hasStoredKey, true);
 });
 
-test("settings view falls back to browser storage when the Tauri invoke fails", async () => {
-  const ctrl = createDesktopSettingsController({
-    invokeTauri: async () => { throw new Error("not running in Tauri"); },
-  });
+test("settings view reads browser storage outside Tauri", async () => {
+  const ctrl = createDesktopSettingsController();
 
   const props = await withStubbedLocalStorage(
     { bandsearch_llm_api_key: "key-123", bandsearch_brave_api_key: "brave-456" },

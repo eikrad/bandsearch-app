@@ -67,6 +67,8 @@
     "skip": "Skip for now"
   },
   "connecting": {
+    "configTitle": "Could not load connection settings",
+    "configBody": "Check that bandsearch/config.json is readable and contains valid settings, and that Bandsearch can access device storage. Then try again.",
     "waitingTitle": "Starting the server",
     "longWaitTitle": "Still starting…",
     "failedTitle": "Could not reach the server",
