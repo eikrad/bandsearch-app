@@ -289,3 +289,22 @@ test("POST /preferences/import rejects non-array body", async () => {
   assertRecord(result.data.error);
   assert.equal(result.data.error.code, "validation_error");
 });
+
+test("a saved artist export over 32 KiB fits only the import route, with a clear upper limit", async () => {
+  const app = freshApp();
+  const bands = Array.from({ length: 100 }, (_, i) => ({
+    musicbrainzArtistId: String(i), name: "Fen", rating: 4, categories: [], note: "x".repeat(350),
+  }));
+  const result = await makeRequest(app, "POST", "/preferences/import", bands);
+  assert.equal(result.status, 200);
+  assertRecord(result.data);
+  assert.equal(result.data.imported, 100);
+
+  assert.equal((await makeRequest(app, "POST", "/preferences", bands)).status, 413);
+  const oversized = await makeRequest(app, "POST", "/preferences/import", ["x".repeat(5 * 1024 * 1024)]);
+  assert.equal(oversized.status, 413);
+  assertRecord(oversized.data);
+  assertRecord(oversized.data.error);
+  assert.equal(oversized.data.error.code, "payload_too_large");
+  assert.match(String(oversized.data.error.message), /5 MiB/);
+});
