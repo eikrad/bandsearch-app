@@ -98,6 +98,10 @@ export function createApp({
       origin: runtimeConfig.corsOrigin || "*",
     }),
   );
+  // Parse saved libraries before the smaller default limit. The route itself
+  // still runs after the usual authentication middleware.
+  const importLimitMiB = 5;
+  app.post("/preferences/import", express.json({ limit: importLimitMiB * 1024 * 1024 }));
   app.use(express.json({ limit: "32kb" }));
   app.use((req: Request, res: Response, next: NextFunction) => {
     const requestId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -288,6 +292,12 @@ export function createApp({
   app.use((req: Request, res: Response) => sendError(res, 404, "not_found", `route not found: ${req.path}`));
   app.use((error: unknown, _req: Request, res: Response, next: NextFunction) => {
     void next;
+    if (error instanceof Error && "type" in error && error.type === "entity.too.large") {
+      return sendError(res, 413, "payload_too_large",
+        "limit" in error && error.limit === importLimitMiB * 1024 * 1024
+          ? `saved artist import exceeds ${importLimitMiB} MiB`
+          : "request exceeds 32 KiB");
+    }
     // Strict JSON parsing rejects primitive bodies before route validation.
     // Its error message may contain the request body.
     if (error instanceof SyntaxError && "type" in error && error.type === "entity.parse.failed") {
