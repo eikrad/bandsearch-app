@@ -1,3 +1,4 @@
+import { recordSqliteMigration } from "../storage/sqliteUpgrade.js";
 import type { Database } from "better-sqlite3";
 import { validateFeedbackType } from "../../../../shared/schemas/src/contracts.js";
 import type { RecommendationFeedbackRepository, RecommendationFeedbackRow } from "./recommendationFeedback.js";
@@ -101,11 +102,16 @@ export function createSqliteFeedbackRepository({ db }: { db: Database }): Recomm
   // Before #307 the eval store created this table without context and with
   // a foreign key to its events. Those rows cannot be read on their own, and
   // nothing ever read them, so the old shape is replaced rather than migrated.
-  const columns = db.prepare("PRAGMA table_info(recommendation_feedback)").all() as { name: string }[];
-  if (columns.length > 0 && !columns.some((column) => column.name === "query")) {
-    db.exec("DROP TABLE recommendation_feedback");
-  }
-  db.exec(FEEDBACK_TABLE_DDL);
+  // Recording 006 matters: a later `migrate` would otherwise run it and drop
+  // the feedback stored since this boot.
+  db.transaction(() => {
+    const columns = db.prepare("PRAGMA table_info(recommendation_feedback)").all() as { name: string }[];
+    if (columns.length > 0 && !columns.some((column) => column.name === "query")) {
+      db.exec("DROP TABLE recommendation_feedback");
+    }
+    db.exec(FEEDBACK_TABLE_DDL);
+    recordSqliteMigration(db, "006_recommendation_feedback.sql");
+  })();
 
   const replace = db.transaction((row: RecommendationFeedbackRow) => {
     db.prepare(FEEDBACK_REPLACE_SQL).run(row.eventId, row.userId);
