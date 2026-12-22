@@ -28,6 +28,7 @@ interface CreateDesktopReactShellOptions {
     subscribe?: (listener: () => void) => () => void;
   };
   actionHandlers?: Partial<ChatHandlers>;
+  usesLocalApi?: boolean;
   statusTimeoutMs?: number;
   errorStatusTimeoutMs?: number;
   // Only "schedule this callback, give me a handle I can cancel" is used, so
@@ -39,6 +40,7 @@ interface CreateDesktopReactShellOptions {
 export function createDesktopReactShell({
   renderAdapter,
   actionHandlers = {},
+  usesLocalApi,
   statusTimeoutMs = 3000,
   errorStatusTimeoutMs = 10000,
   setTimeoutImpl = setTimeout,
@@ -57,7 +59,7 @@ export function createDesktopReactShell({
     try {
       return await start();
     } catch (error) {
-      status.show({ type: "error", message: formatRecommendationQueryError(error) });
+      status.show({ type: "error", message: formatRecommendationQueryError(error, usesLocalApi) });
       throw new Error("query failed", { cause: error });
     }
   }

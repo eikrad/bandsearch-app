@@ -44,7 +44,7 @@ export const PRIVACY_POLICY: PolicySection[] = [
       english.privacy.storedConversations,
       "Your feedback on recommendations: when you react to a batch of recommendations (Spot on, Too mainstream, Wrong direction), your verdict is stored with your account, together with the search text, the settings you chose and the artists that were shown. Whoever operates the deployment reads it to improve recommendations.",
       english.privacy.telemetry,
-      "On the desktop app, your API keys and login token are stored locally in your operating system's config directory, never on a server.",
+      english.privacy.desktopStorage,
       `On your device, the app keeps the question of each search whose answer you have not seen yet, with the chat it belongs to, so it can pick the search up again if the system closes the app or when you open that chat again. It is removed once the answer or an error was shown, you stop the search, you delete its chat on this device or you sign out. One in a chat you never open again, or one deleted on another device, stays until you sign out or newer ones push it out: at most ${MAX_KEPT_SEARCHES} are kept.`,
     ],
   },
@@ -68,6 +68,7 @@ export const PRIVACY_POLICY: PolicySection[] = [
   {
     heading: "Who else receives your data",
     paragraphs: [
+      english.privacy.hosting,
       english.privacy.scaleway,
       "Brave Search API: your search queries are sent to Brave to find candidate artists. Brave retains query records for up to 90 days for billing and troubleshooting purposes.",
       "MusicBrainz: artist names only — no account identifier and nothing about you — are sent to verify that a suggested artist exists.",

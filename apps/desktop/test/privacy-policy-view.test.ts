@@ -13,9 +13,11 @@ function render() {
 test("the privacy policy names every third party that receives user data", () => {
   const html = render();
 
+  assert.match(html, /webview storage/i);
+  assert.match(html, /sends (it|the token) to the API/i);
   // Brave's ToS §3b makes the query-text disclosure contractually mandatory on
   // top of the GDPR duty, so this test exists to keep it from being edited out.
-  for (const processor of ["Brave", "MusicBrainz", "Last.fm", "Turso", "Scaleway"]) {
+  for (const processor of ["Render", "Brave", "MusicBrainz", "Last.fm", "Turso", "Scaleway"]) {
     assert.match(html, new RegExp(processor), `the policy must name ${processor}`);
   }
 });

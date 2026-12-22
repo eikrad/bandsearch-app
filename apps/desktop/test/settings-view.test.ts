@@ -5,6 +5,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { SettingsView } from "../src/ui/SettingsView.js";
 
 const baseViewProps = {
+  usesLocalApi: true,
+  localApiAvailable: true,
+  apiBaseUrl: "http://localhost:3001",
+  defaultApiEndpointUrl: "https://hosted.example",
+  accountsEnabled: true,
   headerTitle: "Settings",
   headerSubtitle: "",
   hasStoredKey: false,
@@ -180,49 +185,36 @@ test("SettingsView renders API endpoint URL input", () => {
   assert.equal(html.includes("api-endpoint-url"), true, "should render API endpoint input id");
 });
 
-test("SettingsView suggests the real production API as the endpoint placeholder", () => {
-  const html = renderToStaticMarkup(
-    React.createElement(SettingsView, {
-      viewProps: { ...baseViewProps, apiEndpointUrl: "" },
-      handlers: baseHandlers,
-    }),
-  );
-  // render.yaml's service is `bandsearch-api`; bandsearch.onrender.com is not provisioned (#223).
-  assert.equal(
-    html.includes('placeholder="https://bandsearch-api.onrender.com"'),
-    true,
-    "placeholder should be the deployed production host",
-  );
+test("Local shows the active address, Hosted action and warning about reload", () => {
+  const html = renderToStaticMarkup(React.createElement(SettingsView, { viewProps: baseViewProps, handlers: baseHandlers }));
+  assert.match(html, /http:\/\/localhost:3001/);
+  assert.match(html, /Use Hosted/);
+  assert.match(html, /unsent text/);
+  assert.doesNotMatch(html, /Use Local/);
 });
 
-test("SettingsView shows the configured remote URL when set", () => {
-  const html = renderToStaticMarkup(
-    React.createElement(SettingsView, {
-      viewProps: { ...baseViewProps, apiEndpointUrl: "https://bandsearch-api.onrender.com" },
-      handlers: baseHandlers,
-    }),
-  );
-  assert.equal(html.includes("https://bandsearch-api.onrender.com"), true, "should display the configured endpoint");
+test("a custom endpoint hides local secrets and offers both available destinations", () => {
+  const apiEndpointUrl = "https://remote.example";
+  const html = renderToStaticMarkup(React.createElement(SettingsView, {
+    viewProps: { ...baseViewProps, usesLocalApi: false, apiEndpointUrl, apiBaseUrl: apiEndpointUrl },
+    handlers: baseHandlers,
+  }));
+  assert.match(html, /remote.example/);
+  assert.match(html, /Use Local/);
+  assert.match(html, /Use Hosted/);
+  assert.doesNotMatch(html, /Turso|Brave|Scaleway|not configured yet|Your keys/);
 });
 
-test("SettingsView shows Reset to local button when a remote endpoint is configured", () => {
-  const html = renderToStaticMarkup(
-    React.createElement(SettingsView, {
-      viewProps: { ...baseViewProps, apiEndpointUrl: "https://remote.example" },
-      handlers: baseHandlers,
-    }),
-  );
-  assert.equal(html.includes("Reset to local"), true, "should offer a reset button in remote mode");
-});
-
-test("SettingsView does not show Reset to local button when using the local app", () => {
-  const html = renderToStaticMarkup(
-    React.createElement(SettingsView, {
-      viewProps: { ...baseViewProps, apiEndpointUrl: "" },
-      handlers: baseHandlers,
-    }),
-  );
-  assert.equal(html.includes("Reset to local"), false, "should not show reset button in local mode");
+test("installers explain why Local is unavailable and hide all signed-out account controls", () => {
+  for (const usesLocalApi of [false, true]) {
+    const html = renderToStaticMarkup(React.createElement(SettingsView, {
+      viewProps: { ...baseViewProps, usesLocalApi, localApiAvailable: false, accountsEnabled: false },
+      handlers: { ...baseHandlers, onExportAccountData: () => {} },
+    }));
+    assert.match(html, /source checkout/);
+    if (usesLocalApi) assert.match(html, /Use Hosted/);
+    assert.doesNotMatch(html, /Use Local|Export my data|Delete account|Turso|Brave|Scaleway/);
+  }
 });
 
 test("SettingsView renders API endpoint status message when present", () => {
@@ -233,26 +225,6 @@ test("SettingsView renders API endpoint status message when present", () => {
     }),
   );
   assert.equal(html.includes("Endpoint saved!"), true, "should show endpoint status message");
-});
-
-test("SettingsView notes that keys are server-managed when a remote endpoint is active", () => {
-  const html = renderToStaticMarkup(
-    React.createElement(SettingsView, {
-      viewProps: { ...baseViewProps, apiEndpointUrl: "https://remote.example" },
-      handlers: baseHandlers,
-    }),
-  );
-  assert.equal(html.includes("remote endpoint is active"), true, "should hint keys apply to the local API only");
-});
-
-test("SettingsView does not show the server-managed note in local mode", () => {
-  const html = renderToStaticMarkup(
-    React.createElement(SettingsView, {
-      viewProps: { ...baseViewProps, apiEndpointUrl: "" },
-      handlers: baseHandlers,
-    }),
-  );
-  assert.equal(html.includes("remote endpoint is active"), false, "no server-managed note when local");
 });
 
 test("settings offers a link to the privacy policy", () => {

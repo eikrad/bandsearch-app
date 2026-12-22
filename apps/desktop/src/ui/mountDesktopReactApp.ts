@@ -7,7 +7,7 @@ import { SavedArtistsView } from "./SavedArtistsView.js";
 import { SettingsView } from "./SettingsView.js";
 import { PrivacyPolicyView } from "./PrivacyPolicyView.js";
 import { WelcomeView } from "./WelcomeView.js";
-import { LoginView } from "./LoginView.js";
+import { LoginView, type LoginViewProps } from "./LoginView.js";
 import { RegisterView, type RegisterViewProps } from "./RegisterView.js";
 import { ResetPasswordView } from "./ResetPasswordView.js";
 import { UpdateBanner, type UpdateBannerViewProps } from "./UpdateBanner.js";
@@ -107,7 +107,8 @@ export interface DesktopReactMountOptions {
   saveBraveApiKey?: (apiKey: string) => Promise<void>;
   saveTursoConfig?: (url: string, token: string) => Promise<void>;
   clearTursoConfig?: () => Promise<void>;
-  saveApiEndpointUrl?: (url: string) => Promise<void>;
+  loginViewProps?: LoginViewProps;
+  saveApiEndpointUrl?: (url: string, useLocalApi?: boolean) => Promise<void>;
   completeOnboarding?: () => Promise<void>;
   /**
    * Every way into the chat goes through here: the app session's auth gate in
@@ -149,6 +150,7 @@ export function createDesktopReactMount({
   evalTelemetry,
   onExportAccountData,
   onDeleteAccount,
+  loginViewProps = {},
   saveApiEndpointUrl = async (url) => { void url; },
   completeOnboarding = async () => {},
   enterApp: enterAppThroughGate,
@@ -213,7 +215,7 @@ export function createDesktopReactMount({
     shellOnScreen = null;
 
     if (route === "login") {
-      renderRoot(React.createElement(LoginView as unknown as ViewComponentLike, { viewProps: {}, handlers: loginHandlers }));
+      renderRoot(React.createElement(LoginView as unknown as ViewComponentLike, { viewProps: loginViewProps, handlers: loginHandlers }));
       return {};
     }
 
@@ -231,7 +233,7 @@ export function createDesktopReactMount({
       renderRoot(
         React.createElement(ConnectingView as unknown as ViewComponentLike, {
           viewProps: getConnectingViewProps?.() ?? { state: "waiting" },
-          handlers: connectingHandlers,
+          handlers: { ...connectingHandlers, onNavigateSettings: () => go("settings") },
         }),
       );
       return {};
@@ -295,7 +297,18 @@ export function createDesktopReactMount({
       // Merged over the injected props so an account action can report itself.
       // The supplier owns LLM/Brave key status; nothing owned the outcome of an
       // export or a deletion, so both failed in silence.
-      const supplied = await Promise.resolve(getSettingsViewProps()) as Record<string, unknown>;
+      let supplied: Record<string, unknown>;
+      try {
+        supplied = await getSettingsViewProps() as Record<string, unknown>;
+      } catch {
+        if (router?.getRoute() === "settings") {
+          renderRoot(React.createElement(ConnectingView, {
+            viewProps: { state: "config-error" }, handlers: { onRetry: render },
+          }));
+        }
+        return {};
+      }
+      if (router?.getRoute() !== "settings") return {};
       const viewProps = accountStatus ? { ...supplied, statusMessage: accountStatus } : supplied;
       renderRoot(
         React.createElement(SettingsView as unknown as ViewComponentLike, {
@@ -452,8 +465,8 @@ export function createDesktopReactMount({
       await clearTursoConfig();
       return renderCurrent();
     },
-    onSaveApiEndpointUrl: async (url: string) => {
-      await saveApiEndpointUrl(url);
+    onSaveApiEndpointUrl: async (url: string, useLocalApi?: boolean) => {
+      await saveApiEndpointUrl(url, useLocalApi);
       return renderCurrent();
     },
     onNavigatePrivacy: async () => {
@@ -547,6 +560,7 @@ export function createDesktopReactMount({
   };
 
   const loginHandlers = {
+    onNavigateSettings: () => go("settings"),
     onLogin: async (email: string, password: string) => {
       if (onLogin) await onLogin(email, password);
       return enterApp();

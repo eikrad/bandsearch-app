@@ -1,6 +1,6 @@
-// Tokens are sent to apiBaseUrl only. apiBaseUrl originates from either the default
-// localhost sidecar or the URL the user explicitly saved in Settings — never from a
-// deep-link, QR code, or other external source. Revisit if that ever changes.
+// The API clients attach tokens. Bootstrap binds stored credentials to the
+// resolved server (hosted default, explicit Local or custom URL) before either
+// client exists. This wrapper handles invalidation on a rejected token.
 export function createAuthAwareFetch(
   baseFetch: typeof fetch,
   onInvalidToken: () => void,

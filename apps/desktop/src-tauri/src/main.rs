@@ -42,9 +42,28 @@ struct BandsearchConfig {
     jwt_secret: String,
     #[serde(default)]
     api_endpoint_url: String,
+    #[serde(default)]
+    use_local_api: bool,
 }
 
+const DEFAULT_API_ENDPOINT_URL: &str = "https://bandsearch-api.onrender.com";
+const API_ENTRY: &str = "services/api/src/server.ts";
+
 impl BandsearchConfig {
+    fn uses_local_api(&self) -> bool {
+        self.use_local_api && self.api_endpoint_url.trim().is_empty()
+    }
+
+    fn api_base_url(&self, port: u16) -> String {
+        if self.uses_local_api() {
+            format!("http://localhost:{port}")
+        } else if self.api_endpoint_url.trim().is_empty() {
+            DEFAULT_API_ENDPOINT_URL.into()
+        } else {
+            self.api_endpoint_url.trim().into()
+        }
+    }
+
     fn has_legacy_gemini_key(&self) -> bool {
         !self.gemini_api_key.trim().is_empty()
     }
@@ -67,6 +86,11 @@ struct LlmConfigStatus {
     llm_key_from_env: bool,
     brave_key_from_env: bool,
     turso_from_env: bool,
+    api_base_url: String,
+    default_api_endpoint_url: &'static str,
+    uses_local_api: bool,
+    local_api_available: bool,
+    local_api_start_failed: bool,
     api_endpoint_url: String,
 }
 
@@ -98,12 +122,8 @@ struct SaveTursoConfigRequest {
 #[serde(rename_all = "camelCase")]
 struct SaveApiEndpointUrlRequest {
     url: String,
-}
-
-/// The local API sidecar runs only when no remote endpoint is configured.
-/// A blank (or whitespace-only) endpoint means "use the local sidecar".
-fn should_run_local_sidecar(api_endpoint_url: &str) -> bool {
-    api_endpoint_url.trim().is_empty()
+    #[serde(default)]
+    use_local_api: bool,
 }
 
 /// Defensive http(s) URL check for the configured remote endpoint. The friendly,
@@ -237,19 +257,22 @@ fn turso_for_spawn(cfg: &BandsearchConfig) -> (Option<String>, Option<String>) {
     (url_opt, token_opt)
 }
 
-fn wait_for_api_tcp(port: u16) {
+fn wait_for_api_tcp(child: &mut Child, port: u16) -> Result<(), String> {
     let addr: SocketAddr = format!("127.0.0.1:{port}")
         .parse()
         .expect("valid listen addr");
     let deadline = Instant::now() + Duration::from_secs(30);
     while Instant::now() < deadline {
+        if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
+            return Err(format!("Local API exited before listening: {status}"));
+        }
         if TcpStream::connect(addr).is_ok() {
             eprintln!("[bandsearch] API TCP ready on port {port}");
-            return;
+            return Ok(());
         }
         std::thread::sleep(Duration::from_millis(200));
     }
-    eprintln!("[bandsearch] warning: API port {port} did not accept TCP within 30s");
+    Err(format!("Local API port {port} did not accept TCP within 30s"))
 }
 
 /// Returns the expected filename of the bundled Node sidecar for the current platform.
@@ -286,11 +309,7 @@ fn resolve_node_binary() -> String {
 }
 
 fn api_spawn_args(workspace_root: &Path) -> (String, Vec<String>) {
-    let server_path = workspace_root
-        .join("services")
-        .join("api")
-        .join("src")
-        .join("server.ts");
+    let server_path = workspace_root.join(API_ENTRY);
     (
         resolve_node_binary(),
         vec![
@@ -321,12 +340,7 @@ fn load_dotenv(workspace_root: &Path) {
 /// Walk up from `start` until we find the repo root that contains `services/api/src/server.ts`.
 fn resolve_workspace_root_from(start: &Path) -> Option<PathBuf> {
     for ancestor in start.ancestors() {
-        let server_js = ancestor
-            .join("services")
-            .join("api")
-            .join("src")
-            .join("server.ts");
-        if server_js.is_file() {
+        if ancestor.join(API_ENTRY).is_file() {
             return Some(ancestor.to_path_buf());
         }
     }
@@ -409,68 +423,42 @@ fn api_listen_port() -> u16 {
         .unwrap_or(3001)
 }
 
-fn start_api_sidecar(
-    api: &ApiProcess,
-    workspace_root: &Path,
-    llm_key: Option<&str>,
-    brave_key: Option<&str>,
-    turso_url: Option<&str>,
-    turso_token: Option<&str>,
-    jwt_secret: &str,
-) {
-    match spawn_api_child(workspace_root, llm_key, brave_key, turso_url, turso_token, jwt_secret) {
-        Ok(child) => {
-            if let Ok(mut guard) = api.0.lock() {
-                *guard = Some(child);
-            }
-            wait_for_api_tcp(api_listen_port());
-        }
-        Err(e) => {
-            eprintln!("failed to start API process: {e}");
-            if let Ok(mut guard) = api.0.lock() {
-                *guard = None;
-            }
-        }
-    }
-}
-
 /// Kills the running API sidecar child, if any, and clears the slot.
 fn stop_api_sidecar(api: &ApiProcess) {
     if let Ok(mut guard) = api.0.lock() {
         if let Some(mut child) = guard.take() {
             let _ = child.kill();
+            let _ = child.wait();
         }
     }
 }
 
-fn restart_api_sidecar(
-    api: &ApiProcess,
-    workspace_root: &Path,
-    llm_key: Option<&str>,
-    brave_key: Option<&str>,
-    turso_url: Option<&str>,
-    turso_token: Option<&str>,
-    jwt_secret: &str,
-) {
+/// Setup and every configuration change apply the same sidecar decision.
+fn reconcile_sidecar(api: &ApiProcess, root: &Path, mut cfg: BandsearchConfig) -> Result<(), String> {
     stop_api_sidecar(api);
-    start_api_sidecar(api, workspace_root, llm_key, brave_key, turso_url, turso_token, jwt_secret);
-}
-
-/// Single source of truth for the local-sidecar lifecycle. Reads the current config
-/// and reconciles the running process with it: (re)start the sidecar when no remote
-/// endpoint is set, otherwise stop it. Every settings change funnels through here so
-/// the invariant "local sidecar runs iff no remote endpoint" holds in one place.
-fn reconcile_sidecar(api: &ApiProcess, workspace_root: &Path, mut cfg: BandsearchConfig) -> Result<(), String> {
-    if should_run_local_sidecar(&cfg.api_endpoint_url) {
-        let llm = llm_key_for_spawn(&cfg);
-        let brave = brave_key_for_spawn(&cfg);
-        let (turso_url, turso_tok) = turso_for_spawn(&cfg);
-        let jwt = ensure_jwt_secret(&mut cfg)?;
-        restart_api_sidecar(api, workspace_root, llm.as_deref(), brave.as_deref(), turso_url.as_deref(), turso_tok.as_deref(), &jwt);
-    } else {
-        eprintln!("[bandsearch] remote API endpoint configured — stopping local sidecar");
-        stop_api_sidecar(api);
+    if !cfg.uses_local_api() {
+        return Ok(());
     }
+    if !root.join(API_ENTRY).is_file() {
+        return Err("Local API sources missing".into());
+    }
+    let jwt = ensure_jwt_secret(&mut cfg)?;
+    let (url, token) = turso_for_spawn(&cfg);
+    let mut slot = api.0.lock().map_err(|e| e.to_string())?;
+    let mut child = spawn_api_child(
+        root,
+        llm_key_for_spawn(&cfg).as_deref(),
+        brave_key_for_spawn(&cfg).as_deref(),
+        url.as_deref(),
+        token.as_deref(),
+        &jwt,
+    ).map_err(|e| e.to_string())?;
+    if let Err(error) = wait_for_api_tcp(&mut child, api_listen_port()) {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err(error);
+    }
+    *slot = Some(child);
     Ok(())
 }
 
@@ -512,8 +500,15 @@ fn build_app_menu(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
 }
 
 #[tauri::command]
-fn llm_config_status() -> Result<LlmConfigStatus, String> {
-    let cfg = load_config()?;
+fn llm_config_status(
+    workspace: State<'_, WorkspaceRoot>,
+    api: State<'_, ApiProcess>,
+) -> Result<LlmConfigStatus, String> {
+    let running = api.0.lock().map_err(|e| e.to_string())?.is_some();
+    Ok(config_status(&load_config()?, &workspace.0, running))
+}
+
+fn config_status(cfg: &BandsearchConfig, root: &Path, running: bool) -> LlmConfigStatus {
     let llm_in_config = !cfg.llm_api_key.trim().is_empty();
     let brave_in_config = !cfg.brave_api_key.trim().is_empty();
     let turso_in_config = !cfg.turso_database_url.trim().is_empty();
@@ -522,7 +517,12 @@ fn llm_config_status() -> Result<LlmConfigStatus, String> {
     let brave_key_from_env = !brave_in_config && (env_non_empty("BRAVE_API_KEY") || env_non_empty("BRAVE_SEARCH_API_KEY"));
     let turso_from_env = !turso_in_config && env_non_empty("TURSO_DATABASE_URL");
 
-    Ok(LlmConfigStatus {
+    LlmConfigStatus {
+        api_base_url: cfg.api_base_url(api_listen_port()),
+        default_api_endpoint_url: DEFAULT_API_ENDPOINT_URL,
+        uses_local_api: cfg.uses_local_api(),
+        local_api_available: root.join(API_ENTRY).is_file(),
+        local_api_start_failed: cfg.uses_local_api() && !running,
         has_stored_key: llm_in_config || llm_key_from_env,
         has_brave_key: brave_in_config || brave_key_from_env,
         onboarding_complete: cfg.onboarding_completed,
@@ -531,7 +531,7 @@ fn llm_config_status() -> Result<LlmConfigStatus, String> {
         brave_key_from_env,
         turso_from_env,
         api_endpoint_url: cfg.api_endpoint_url.trim().to_string(),
-    })
+    }
 }
 
 #[tauri::command]
@@ -607,11 +607,18 @@ fn save_api_endpoint_url(
         return Err("API endpoint must be an http(s) URL".into());
     }
     let mut cfg = load_config()?;
+    if req.use_local_api && (!trimmed.is_empty() || !workspace.0.join(API_ENTRY).is_file()) {
+        return Err("Local API unavailable or conflicting endpoint".into());
+    }
     cfg.api_endpoint_url = trimmed.to_string();
+    cfg.use_local_api = req.use_local_api;
     persist_config(&cfg)?;
-    // Reconcile the sidecar: a remote endpoint stops the local one; clearing it
-    // (blank URL) restarts the local sidecar with the stored keys.
-    reconcile_sidecar(api.inner(), &workspace.0, cfg)
+    // Local is now selected, even if missing keys stop the process. Reload
+    // into local Settings so the user can supply them without contacting a host.
+    reconcile_sidecar(api.inner(), &workspace.0, cfg).map_err(|e| {
+        eprintln!("[bandsearch] {e}");
+        "local_api_start_failed".to_string()
+    })
 }
 
 #[tauri::command]
@@ -664,7 +671,6 @@ fn main() {
             tauri::async_runtime::spawn(check_for_update_and_notify(app.handle().clone()));
 
             let api = ApiProcess(Mutex::new(None));
-            // Start the local sidecar only when no remote endpoint is configured.
             // Keep the window alive so the webview can explain a broken config.
             if let Err(e) = load_config().and_then(|cfg| reconcile_sidecar(&api, &workspace_root, cfg)) {
                 eprintln!("[bandsearch] API setup failed: {e}");
@@ -914,18 +920,63 @@ mod tests {
     }
 
     #[test]
-    fn should_run_local_sidecar_true_when_endpoint_blank() {
-        assert!(should_run_local_sidecar(""));
+    fn an_exited_child_fails_without_waiting_for_the_tcp_deadline() {
+        let mut child = Command::new(std::env::current_exe().unwrap()).arg("--list")
+            .stdout(std::process::Stdio::null()).spawn().unwrap();
+        child.wait().unwrap();
+        let start = Instant::now();
+        assert!(wait_for_api_tcp(&mut child, 0).is_err());
+        assert!(start.elapsed() < Duration::from_secs(2));
     }
 
     #[test]
-    fn should_run_local_sidecar_true_when_endpoint_whitespace() {
-        assert!(should_run_local_sidecar("   "));
+    fn local_is_an_additive_persistent_choice() {
+        let path = std::env::temp_dir().join(format!("bandsearch-{}.json", random_hex()));
+        std::fs::write(&path, r#"{"onboarding_completed":true,"llm_api_key":"key","api_endpoint_url":" "}"#).unwrap();
+        let mut cfg = load_config_at(&path).unwrap();
+        assert_eq!(cfg.api_base_url(3001), "https://bandsearch-api.onrender.com");
+        cfg.use_local_api = true;
+        persist_config_at(&path, &cfg).unwrap();
+        let loaded = load_config_at(&path).unwrap();
+        assert!(loaded.uses_local_api());
+        assert!(loaded.onboarding_completed);
+        assert_eq!(loaded.llm_api_key, "key");
+        std::fs::remove_file(path).unwrap();
     }
 
     #[test]
-    fn should_run_local_sidecar_false_when_endpoint_set() {
-        assert!(!should_run_local_sidecar("https://bandsearch.onrender.com"));
+    fn only_explicit_local_without_an_override_selects_the_sidecar() {
+        let hosted = "https://bandsearch-api.onrender.com";
+        let custom = "https://remote.example/base";
+        for (url, local, expected) in [
+            ("", false, hosted),
+            ("  ", false, hosted),
+            ("", true, "http://localhost:3012"),
+            (custom, false, custom),
+            (custom, true, custom),
+            ("http://localhost:3001", false, "http://localhost:3001"),
+        ] {
+            let cfg = BandsearchConfig {
+                api_endpoint_url: url.into(),
+                use_local_api: local,
+                ..Default::default()
+            };
+            assert_eq!(cfg.api_base_url(3012), expected);
+            assert_eq!(cfg.uses_local_api(), expected == "http://localhost:3012");
+        }
+    }
+
+    #[test]
+    fn a_local_choice_without_the_sources_is_reported_instead_of_falling_back() {
+        let cfg = BandsearchConfig { use_local_api: true, ..Default::default() };
+        let empty = std::env::temp_dir().join(random_hex());
+        let value = serde_json::to_value(config_status(&cfg, &empty, false)).unwrap();
+        assert_eq!(value["localApiAvailable"], false);
+        assert_eq!(value["usesLocalApi"], true);
+        assert_eq!(value["defaultApiEndpointUrl"], "https://bandsearch-api.onrender.com");
+        assert!(value["apiBaseUrl"].as_str().unwrap().starts_with("http://localhost:"));
+        let root = resolve_workspace_root_from(Path::new(env!("CARGO_MANIFEST_DIR"))).unwrap();
+        assert!(config_status(&cfg, &root, true).local_api_available);
     }
 
     #[test]
@@ -970,7 +1021,8 @@ mod tests {
         let cfg: BandsearchConfig = serde_json::from_str(r#"{"brave_api_key":"k"}"#)
             .expect("config without api_endpoint_url must still parse");
         assert_eq!(cfg.api_endpoint_url, "");
-        assert!(should_run_local_sidecar(&cfg.api_endpoint_url));
+        assert!(!cfg.uses_local_api());
+        assert_eq!(cfg.api_base_url(3001), "https://bandsearch-api.onrender.com");
     }
 
     #[test]
@@ -979,7 +1031,7 @@ mod tests {
             serde_json::from_str(r#"{"api_endpoint_url":"https://remote.example"}"#)
                 .expect("config with api_endpoint_url must parse");
         assert_eq!(cfg.api_endpoint_url, "https://remote.example");
-        assert!(!should_run_local_sidecar(&cfg.api_endpoint_url));
+        assert!(!cfg.uses_local_api());
     }
 
     #[test]
@@ -1007,19 +1059,12 @@ mod tests {
 
     #[test]
     fn llm_config_status_serializes_camel_case() {
-        let status = LlmConfigStatus {
-            has_stored_key: false,
-            has_brave_key: false,
-            onboarding_complete: false,
-            has_turso_config: false,
-            llm_key_from_env: true,
-            brave_key_from_env: false,
-            turso_from_env: false,
-            api_endpoint_url: "https://remote.example".to_string(),
-        };
+        let cfg = BandsearchConfig { api_endpoint_url: "https://remote.example".into(), ..Default::default() };
+        let status = config_status(&cfg, Path::new("."), false);
         let value = serde_json::to_value(&status).expect("status must serialize");
         assert_eq!(value["apiEndpointUrl"], "https://remote.example");
-        assert_eq!(value["llmKeyFromEnv"], true);
+        assert!(value["llmKeyFromEnv"].is_boolean());
+        assert_eq!(value["apiBaseUrl"], "https://remote.example");
     }
 
     #[test]

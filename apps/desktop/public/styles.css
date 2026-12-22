@@ -321,3 +321,54 @@ input {
 @media (max-width: 767px) {
   .bandsearch-settings-view { padding: 32px 16px; }
 }
+
+/* The server choice is available before login, including after a failed connection. */
+.connection-page { padding: 32px; max-width: 760px; margin: 0 auto; }
+.connection-page button, .bandsearch-settings-view button { min-height: 44px; min-width: 44px; }
+.connection-page input, .connection-card input { min-height: 44px; }
+.connection-page :focus-visible, .bandsearch-settings-view :focus-visible {
+  outline: 2px solid #7aa7d9;
+  outline-offset: 2px;
+}
+.connection-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin-top: 12px;
+  padding: 16px;
+  background: #111827;
+  border: 1px solid #1e2a3a;
+  border-radius: 10px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.connection-card h2 { font-size: 15px; font-weight: 700; }
+.server-address { overflow-wrap: anywhere; font-size: 13px; color: #8896a8; }
+.connection-page .server-address, .connection-page .connection-help { margin-bottom: 12px; }
+.connection-help { color: #5a6880; font-size: 12px; }
+.connection-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.connection-actions:empty { display: none; }
+.connection-card form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.connection-card label { grid-column: 1 / -1; color: #8896a8; font-size: 13px; }
+.connection-card input {
+  min-width: 0;
+  background: #0b0e18;
+  border: 1px solid #1e2a3a;
+  border-radius: 8px;
+  padding: 8px 12px;
+  color: #f0f4f8;
+}
+.connection-choice {
+  background: #161e2e;
+  border: 1px solid #243044;
+  border-radius: 8px;
+  padding: 8px 16px;
+  color: #c8d4e8;
+  font-size: 13px;
+  font-weight: 400;
+}
+.connection-choice:disabled { opacity: 0.45; cursor: not-allowed; }
+@media (max-width: 767px) {
+  .connection-page { padding: 32px 16px; }
+  .connection-card form { grid-template-columns: minmax(0, 1fr); }
+}

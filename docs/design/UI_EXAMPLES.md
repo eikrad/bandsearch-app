@@ -128,6 +128,15 @@ server wakes after 100 seconds and the listener is signed in, Saved Artists
 opens. If the device configuration cannot be read, “Try again” reloads the
 settings without sending a request first.
 
+## Server choice
+
+A listener opens an upgraded source checkout. Sign-in names the hosted server
+and says their local data is still on this computer. They open Settings, read
+the reload warning and choose “Use Local”. Their saved artists are available
+on the local server. An installer explains why Local needs a source checkout.
+If a server fails to answer, “Settings” beside “Try again” opens the same
+server choices without requiring a login.
+
 ## Automatic quality checks
 
 In Settings → Privacy & data, a listener unchecks “Allow automatic quality

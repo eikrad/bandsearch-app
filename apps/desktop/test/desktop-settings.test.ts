@@ -2,11 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createDesktopSettingsController } from "../src/desktopSettings.js";
 
+const localStatus = { usesLocalApi: true, localApiAvailable: true };
+
 type TauriCall = { cmd: string; args?: Record<string, unknown> };
 
 test("createDesktopSettingsController reports missing key when invoke returns hasStoredKey false", async () => {
   const ctrl = createDesktopSettingsController({
-    invokeTauri: async () => ({ hasStoredKey: false }),
+    invokeTauri: async () => ({ ...localStatus, hasStoredKey: false }),
   });
   const props = await ctrl.getSettingsViewProps();
   assert.equal(props.hasStoredKey, false);
@@ -79,7 +81,7 @@ test("createDesktopSettingsController saveBraveApiKey calls save_brave_api_key c
   const ctrl = createDesktopSettingsController({
     invokeTauri: async (cmd, args) => {
       calls.push({ cmd, args });
-      return {};
+      return localStatus;
     },
   });
   await ctrl.saveBraveApiKey("bsapikey123");
@@ -90,7 +92,7 @@ test("createDesktopSettingsController saveBraveApiKey calls save_brave_api_key c
 
 test("createDesktopSettingsController saveBraveApiKey rejects empty key", async () => {
   const ctrl = createDesktopSettingsController({
-    invokeTauri: async () => ({}),
+    invokeTauri: async () => (localStatus),
   });
   await ctrl.saveBraveApiKey("   ");
   const props = await ctrl.getSettingsViewProps();
@@ -101,7 +103,7 @@ test("createDesktopSettingsController saveBraveApiKey records error when invoke 
   const ctrl = createDesktopSettingsController({
     invokeTauri: async (cmd) => {
       if (cmd === "save_brave_api_key") throw new Error("permission denied");
-      return { hasStoredKey: false };
+      return { ...localStatus, hasStoredKey: false };
     },
   });
   await ctrl.saveBraveApiKey("my-brave-key");
@@ -112,7 +114,7 @@ test("createDesktopSettingsController saveBraveApiKey records error when invoke 
 
 test("createDesktopSettingsController rejects empty save with error status", async () => {
   const ctrl = createDesktopSettingsController({
-    invokeTauri: async () => ({}),
+    invokeTauri: async () => (localStatus),
   });
   await ctrl.saveLlmApiKey("   ");
   const props = await ctrl.getSettingsViewProps();
@@ -124,7 +126,8 @@ test("createDesktopSettingsController getBootstrapGate reads onboarding flag fro
     invokeTauri: async () => ({ hasStoredKey: false, onboardingComplete: true }),
   });
   const gate = await ctrl.getBootstrapGate();
-  assert.deepEqual(gate, { hasStoredKey: false, onboardingComplete: true, apiEndpointUrl: "" });
+  assert.equal(gate.onboardingComplete, true);
+  assert.equal(gate.hasStoredKey, false);
 });
 
 test("createDesktopSettingsController completeOnboarding invokes Tauri command", async () => {
@@ -132,7 +135,7 @@ test("createDesktopSettingsController completeOnboarding invokes Tauri command",
   const ctrl = createDesktopSettingsController({
     invokeTauri: async (cmd) => {
       calls.push(cmd);
-      return {};
+      return localStatus;
     },
   });
   await ctrl.completeOnboarding();
@@ -143,7 +146,7 @@ test("createDesktopSettingsController records error when invoke fails on save", 
   const ctrl = createDesktopSettingsController({
     invokeTauri: async (cmd) => {
       if (cmd === "save_llm_api_key") throw new Error("disk full");
-      return { hasStoredKey: false };
+      return { ...localStatus, hasStoredKey: false };
     },
   });
   await ctrl.saveLlmApiKey("valid-key");
@@ -174,7 +177,7 @@ test("createDesktopSettingsController saveTursoConfig probes connection before s
   const probeArgs: Array<{ url: string; token: string }> = [];
   const tauriCalls: TauriCall[] = [];
   const ctrl = createDesktopSettingsController({
-    invokeTauri: async (cmd, args) => { tauriCalls.push({ cmd, args }); return {}; },
+    invokeTauri: async (cmd, args) => { tauriCalls.push({ cmd, args }); return localStatus; },
     probeTursoConnection: async (url, token) => { probeArgs.push({ url, token }); return { ok: true }; },
   });
   await ctrl.saveTursoConfig("libsql://db.turso.io", "mytoken");
@@ -186,7 +189,7 @@ test("createDesktopSettingsController saveTursoConfig probes connection before s
 test("createDesktopSettingsController saveTursoConfig invokes Tauri when probe succeeds", async () => {
   const tauriCalls: TauriCall[] = [];
   const ctrl = createDesktopSettingsController({
-    invokeTauri: async (cmd, args) => { tauriCalls.push({ cmd, args }); return {}; },
+    invokeTauri: async (cmd, args) => { tauriCalls.push({ cmd, args }); return localStatus; },
     probeTursoConnection: async () => ({ ok: true }),
   });
   await ctrl.saveTursoConfig("libsql://db.turso.io", "mytoken");
@@ -198,7 +201,7 @@ test("createDesktopSettingsController saveTursoConfig invokes Tauri when probe s
 test("createDesktopSettingsController saveTursoConfig does NOT invoke Tauri when probe fails", async () => {
   const tauriCalls: TauriCall[] = [];
   const ctrl = createDesktopSettingsController({
-    invokeTauri: async (cmd, args) => { tauriCalls.push({ cmd, args }); return {}; },
+    invokeTauri: async (cmd, args) => { tauriCalls.push({ cmd, args }); return localStatus; },
     probeTursoConnection: async () => ({ ok: false, error: "connection refused" }),
   });
   await ctrl.saveTursoConfig("libsql://bad.turso.io", "badtoken");
@@ -208,7 +211,7 @@ test("createDesktopSettingsController saveTursoConfig does NOT invoke Tauri when
 
 test("createDesktopSettingsController saveTursoConfig sets error status when probe fails", async () => {
   const ctrl = createDesktopSettingsController({
-    invokeTauri: async () => ({ hasStoredKey: false }),
+    invokeTauri: async () => ({ ...localStatus, hasStoredKey: false }),
     probeTursoConnection: async () => ({ ok: false, error: "timeout" }),
   });
   await ctrl.saveTursoConfig("libsql://bad.turso.io", "tok");
@@ -219,7 +222,7 @@ test("createDesktopSettingsController saveTursoConfig sets error status when pro
 
 test("createDesktopSettingsController saveTursoConfig sets success status when probe passes", async () => {
   const ctrl = createDesktopSettingsController({
-    invokeTauri: async () => ({ hasStoredKey: false }),
+    invokeTauri: async () => ({ ...localStatus, hasStoredKey: false }),
     probeTursoConnection: async () => ({ ok: true }),
   });
   await ctrl.saveTursoConfig("libsql://db.turso.io", "tok");
@@ -230,7 +233,7 @@ test("createDesktopSettingsController saveTursoConfig sets success status when p
 test("createDesktopSettingsController saveTursoConfig rejects empty databaseUrl", async () => {
   const tauriCalls: string[] = [];
   const ctrl = createDesktopSettingsController({
-    invokeTauri: async (cmd) => { tauriCalls.push(cmd); return {}; },
+    invokeTauri: async (cmd) => { tauriCalls.push(cmd); return localStatus; },
     probeTursoConnection: async () => ({ ok: true }),
   });
   await ctrl.saveTursoConfig("   ", "tok");
@@ -268,23 +271,23 @@ test("getBootstrapGate includes apiEndpointUrl from invoke", async () => {
 test("saveApiEndpointUrl calls save_api_endpoint_url with trimmed url", async () => {
   const calls: TauriCall[] = [];
   const ctrl = createDesktopSettingsController({
-    invokeTauri: async (cmd, args) => { calls.push({ cmd, args }); return {}; },
+    invokeTauri: async (cmd, args) => { calls.push({ cmd, args }); return localStatus; },
   });
   await ctrl.saveApiEndpointUrl("  https://bandsearch-api.onrender.com  ");
   const saveCall = calls.find((c) => c.cmd === "save_api_endpoint_url");
   assert.ok(saveCall, "should call save_api_endpoint_url");
-  assert.deepEqual(saveCall.args, { req: { url: "https://bandsearch-api.onrender.com" } });
+  assert.deepEqual(saveCall.args, { req: { url: "https://bandsearch-api.onrender.com", useLocalApi: false } });
 });
 
-test("saveApiEndpointUrl accepts empty string to reset to local and reports success", async () => {
+test("saveApiEndpointUrl accepts empty string to reset to hosted and reports success", async () => {
   const calls: TauriCall[] = [];
   const ctrl = createDesktopSettingsController({
-    invokeTauri: async (cmd, args) => { calls.push({ cmd, args }); return {}; },
+    invokeTauri: async (cmd, args) => { calls.push({ cmd, args }); return localStatus; },
   });
   await ctrl.saveApiEndpointUrl("   ");
   const saveCall = calls.find((c) => c.cmd === "save_api_endpoint_url");
   assert.ok(saveCall, "should call save_api_endpoint_url with empty url");
-  assert.deepEqual(saveCall.args, { req: { url: "" } });
+  assert.deepEqual(saveCall.args, { req: { url: "", useLocalApi: false } });
   const props = await ctrl.getSettingsViewProps();
   assert.equal(props.apiEndpointStatusMessage?.type, "success");
 });
@@ -292,7 +295,7 @@ test("saveApiEndpointUrl accepts empty string to reset to local and reports succ
 test("saveApiEndpointUrl rejects a non-URL value without invoking", async () => {
   const calls: string[] = [];
   const ctrl = createDesktopSettingsController({
-    invokeTauri: async (cmd) => { calls.push(cmd); return {}; },
+    invokeTauri: async (cmd) => { calls.push(cmd); return localStatus; },
   });
   await ctrl.saveApiEndpointUrl("bandsearch-api.onrender.com");
   assert.equal(calls.includes("save_api_endpoint_url"), false, "should not invoke for a malformed URL");
@@ -303,7 +306,7 @@ test("saveApiEndpointUrl rejects a non-URL value without invoking", async () => 
 test("saveApiEndpointUrl rejects a non-http protocol without invoking", async () => {
   const calls: string[] = [];
   const ctrl = createDesktopSettingsController({
-    invokeTauri: async (cmd) => { calls.push(cmd); return {}; },
+    invokeTauri: async (cmd) => { calls.push(cmd); return localStatus; },
   });
   await ctrl.saveApiEndpointUrl("javascript:alert(1)");
   assert.equal(calls.includes("save_api_endpoint_url"), false, "should not invoke for a non-http protocol");
@@ -315,13 +318,13 @@ test("saveApiEndpointUrl records error when invoke fails", async () => {
   const ctrl = createDesktopSettingsController({
     invokeTauri: async (cmd) => {
       if (cmd === "save_api_endpoint_url") throw new Error("disk full");
-      return { hasStoredKey: false };
+      return { ...localStatus, hasStoredKey: false };
     },
   });
   await ctrl.saveApiEndpointUrl("https://remote.example");
   const props = await ctrl.getSettingsViewProps();
   assert.equal(props.apiEndpointStatusMessage?.type, "error");
-  assert.match(props.apiEndpointStatusMessage?.text || "", /disk full/);
+  assert.match(props.apiEndpointStatusMessage?.text || "", /could not save/i);
 });
 
 test("llm_config_status is invoked exactly once per getSettingsViewProps call", async () => {
@@ -342,7 +345,7 @@ test("llm_config_status is invoked exactly once per getBootstrapGate call", asyn
   const ctrl = createDesktopSettingsController({
     invokeTauri: async (cmd) => {
       if (cmd === "llm_config_status") callCount++;
-      return { hasStoredKey: false };
+      return { ...localStatus, hasStoredKey: false };
     },
   });
   callCount = 0;
@@ -386,4 +389,32 @@ test("settings view reads browser storage outside Tauri", async () => {
 
   assert.equal(props.hasStoredKey, true);
   assert.equal(props.hasBraveKey, true);
+});
+
+test("a hosted session refuses even a direct Turso probe and failed saves do not reload", async () => {
+  const calls: string[] = [];
+  const ctrl = createDesktopSettingsController({
+    invokeTauri: async (cmd) => {
+      if (cmd === "llm_config_status") return { usesLocalApi: false, apiBaseUrl: "https://music.example" };
+      calls.push(cmd);
+      throw new Error("disk full");
+    },
+    probeTursoConnection: async () => { calls.push("probe"); return { ok: true }; },
+    reload: () => { calls.push("reload"); },
+  });
+  await ctrl.getBootstrapGate();
+  await ctrl.saveTursoConfig("libsql://db.example", "private");
+  await ctrl.saveApiEndpointUrl("", true);
+  assert.deepEqual(calls, ["save_api_endpoint_url"]);
+  assert.equal((await ctrl.getSettingsViewProps()).apiEndpointStatusMessage?.type, "error");
+});
+
+test("when Local was saved but failed to start, reload to show its settings", async () => {
+  let reloads = 0;
+  const ctrl = createDesktopSettingsController({
+    invokeTauri: async () => { throw "local_api_start_failed"; },
+    reload: () => { reloads++; },
+  });
+  await ctrl.saveApiEndpointUrl("", true);
+  assert.equal(reloads, 1);
 });

@@ -19,7 +19,7 @@ Bandsearch is a chat-style desktop app (Linux, Windows, macOS) backed by a Node.
 - **Keeps your past chats** — the Chats list shows each one with its name and date; open one to see it as it was, cards included, rename it (it is named from its first question until you do, on every device), or delete it (with 8 seconds to undo). A search stays with the chat it was asked in while you look at another.
 - **Keeps searching when you leave** — return to chat to pick up the same search. If the search was lost, Retry asks the question again with your current settings.
 - **Speaks your language** — the app's screens are in English, German or Danish, and the chat replies in the language you write in.
-- **Your data, your choice** — SQLite by default, Turso for cloud sync; export or delete your account from Settings.
+- **Your data, your choice** — the hosted service uses Turso. A local API uses SQLite by default. Export or delete your account from Settings.
 
 ## How it works
 
@@ -33,7 +33,7 @@ flowchart LR
     API --> DB[("SQLite or Turso")]
 ```
 
-The desktop app starts the API on your machine, or connects to a hosted one. A new search runs like this:
+The desktop app connects to the hosted API by default. A new search follows these steps.
 
 ```mermaid
 flowchart TD
@@ -51,6 +51,26 @@ Each recommendation batch gets an ID so feedback and quality scores can refer to
 The full pipeline, its state and its limits are described in [docs/architecture/ARCHITECTURE.md](docs/architecture/ARCHITECTURE.md).
 
 ## Quick start
+
+### Desktop
+
+Download an [installer](https://github.com/eikrad/bandsearch-app/releases) for Linux, Windows or macOS. Windows and Linux offer one-click updates.
+
+Bandsearch connects to `https://bandsearch-api.onrender.com`. An idle server can take over a minute to wake. Sign in, or create an account with the email address and code from your invitation. No personal provider keys are needed. You can open **Settings** from sign-in or a failed connection and choose a trusted custom server.
+
+**Upgrading from a local installation?** A blank endpoint now selects Hosted. A saved custom address still wins. Sign in again after upgrading or changing servers. Your local database and keys stay on disk. Accounts are separate and nothing is uploaded automatically. Changing servers reloads the window and discards unsent text.
+
+**Local** is available when running from a [source checkout](docs/development.md#desktop-app-tauri). Installers do not contain the API.
+
+To copy saved artists to the hosted service, follow these steps.
+
+1. Run the app from the original checkout and select **Settings → Use Local**.
+2. Sign in if prompted and choose **Saved Artists → Export**.
+3. Switch to **Settings → Use Hosted**, sign in and import `bandsearch-artists.json` in Saved Artists.
+
+Import sends the file to the selected server (up to 5 MiB), skips existing artists and leaves groups and chats behind. Imported notes are stored but do not influence recommendations. The account archive from **Export my data** cannot be imported.
+
+### Running your own API
 
 You need **Node.js 26.15.0+** (see `.nvmrc`), npm, a [Scaleway Generative APIs](https://www.scaleway.com/en/generative-apis/) key and a [Brave Search API](https://brave.com/search/api/) key.
 
@@ -70,13 +90,11 @@ curl -X POST http://localhost:3001/recommendations \
   -d '{"query": "I like Alcest and Agalloch"}'
 ```
 
-To use the desktop app instead, install [Rust](https://rustup.rs) and your platform's build tools, then run `npm run desktop`. It opens a window and starts the API for you; enter your keys under **Settings**. Platform prerequisites and the one-time Node sidecar link are in [docs/development.md](docs/development.md#desktop-app-tauri).
-
-Installers for Linux, Windows and macOS are attached to each [GitHub release](https://github.com/eikrad/bandsearch-app/releases); on Windows and Linux the app offers new versions as a one-click update.
+For desktop development, see [the Tauri setup guide](docs/development.md#desktop-app-tauri). Stop any standalone API on the same port before selecting Local.
 
 ## Configuration
 
-Configuration is by environment variables. [`.env.example`](.env.example) lists them all with comments; only `SCW_SECRET_KEY` and `BRAVE_API_KEY` are required. Useful optional ones:
+Configure a self-hosted API with environment variables. [`.env.example`](.env.example) lists them all with comments; only `SCW_SECRET_KEY` and `BRAVE_API_KEY` are required. Useful optional ones:
 
 - `LASTFM_API_KEY` — Last.fm similar artists, listener counts and biographies (better obscurity targeting)
 - `PREFERENCE_STORE` — `sqlite` (default), `memory`, `turso` or `turso-sync`
@@ -123,7 +141,7 @@ This also stops the optional second AI model from judging those batches.
 The choice follows your account. Earlier quality records stay until the usual
 purge (90 days by default). Feedback you choose to send is still stored.
 
-Your search text goes to Scaleway (language model, hosted in France) and Brave Search; only artist names go to MusicBrainz and, if enabled, Last.fm. Your account data stays in the database you choose. Recommendations are marked as AI-generated. The privacy policy is in the app under **Settings → Privacy & data**; details are in [docs/deployment.md](docs/deployment.md#privacy-and-transparency). The AI literacy note, the DPIA screening and the processor terms check are in [docs/privacy/](docs/privacy/ai-literacy.md).
+By default Render receives API requests and Turso stores account data and chats. Your search text goes to Scaleway (language model, hosted in France) and Brave Search; only artist names go to MusicBrainz and, if enabled, Last.fm. Recommendations are marked as AI-generated. The privacy policy is in the app under **Settings → Privacy & data**; details are in [docs/deployment.md](docs/deployment.md#privacy-and-transparency). The AI literacy note, the DPIA screening and the processor terms check are in [docs/privacy/](docs/privacy/ai-literacy.md).
 
 ## Contributing
 

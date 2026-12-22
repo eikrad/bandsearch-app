@@ -325,19 +325,19 @@
   },
   "settings.endpoint.local": {
     "status": "draft",
-    "source": "3a4ea42c9597"
+    "source": "ca8bd132eba2"
   },
   "settings.endpoint.url": {
     "status": "draft",
-    "source": "ddf1dedbce4c"
+    "source": "7cf625030389"
   },
   "settings.endpoint.urlReplace": {
     "status": "draft",
-    "source": "452f9ea35be7"
+    "source": "a195f7995150"
   },
   "settings.endpoint.save": {
     "status": "draft",
-    "source": "052607ab043a"
+    "source": "9b10be9476b8"
   },
   "settings.endpoint.reset": {
     "status": "draft",
@@ -425,11 +425,11 @@
   },
   "settings.status.endpointInvalid": {
     "status": "draft",
-    "source": "bbc18b41a0fe"
+    "source": "407ff9c36fc3"
   },
   "settings.status.endpointSaved": {
     "status": "draft",
-    "source": "1cbeea2ec2be"
+    "source": "b9455e9ead29"
   },
   "settings.status.endpointReset": {
     "status": "draft",
@@ -641,7 +641,7 @@
   },
   "errors.unreachable": {
     "status": "draft",
-    "source": "1c7eb22b4776"
+    "source": "735d4c7ee429"
   },
   "privacy.lastUpdated": {
     "status": "draft",
@@ -878,5 +878,65 @@
   "connecting.configBody": {
     "status": "draft",
     "source": "37bf1d5e4635"
+  },
+  "login.server": {
+    "status": "draft",
+    "source": "b9a0affd4771"
+  },
+  "login.localData": {
+    "status": "draft",
+    "source": "d0a13fc49dd1"
+  },
+  "settings.endpoint.hosted": {
+    "status": "draft",
+    "source": "937108ba99dd"
+  },
+  "settings.endpoint.custom": {
+    "status": "draft",
+    "source": "9bf9ed740adf"
+  },
+  "settings.endpoint.useHosted": {
+    "status": "draft",
+    "source": "f75f06c791fb"
+  },
+  "settings.endpoint.useLocal": {
+    "status": "draft",
+    "source": "17fee4bfd2ae"
+  },
+  "settings.endpoint.unavailable": {
+    "status": "draft",
+    "source": "9a6493b30d10"
+  },
+  "settings.endpoint.startFailed": {
+    "status": "draft",
+    "source": "f6fbae154cc1"
+  },
+  "settings.endpoint.warning": {
+    "status": "draft",
+    "source": "3030012689fa"
+  },
+  "settings.endpoint.transfer": {
+    "status": "draft",
+    "source": "a074f2450229"
+  },
+  "settings.privacy.signedOut": {
+    "status": "draft",
+    "source": "21587cce345e"
+  },
+  "savedArtists.status.importTooLarge": {
+    "status": "draft",
+    "source": "cc9d6da6b9b7"
+  },
+  "errors.hostedModelUnavailable": {
+    "status": "draft",
+    "source": "e0585f271bb2"
+  },
+  "privacy.desktopStorage": {
+    "status": "draft",
+    "source": "98acaef9d611"
+  },
+  "privacy.hosting": {
+    "status": "draft",
+    "source": "9f71f2683404"
   }
 }

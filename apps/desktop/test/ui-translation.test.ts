@@ -64,18 +64,17 @@ test("the obscurity picker and the feedback bar have no text of their own outsid
 import { SettingsView } from "../src/ui/SettingsView.js";
 
 test("the settings screen has no text of its own outside the catalog, in any of its states", async () => {
-  const handlers = { onExportAccountData: noop, onNavigatePrivacy: noop, onDeleteAccount: async () => {} };
+  const handlers = { onSaveApiEndpointUrl: noop, onExportAccountData: noop, onNavigatePrivacy: noop, onDeleteAccount: async () => {} };
   const states = [
-    { hasStoredKey: false, hasBraveKey: false, accountsEnabled: true },
+    { usesLocalApi: true, localApiAvailable: true, hasStoredKey: false, hasBraveKey: false, accountsEnabled: true },
     { hasStoredKey: true, hasBraveKey: false, hasTursoConfig: true, apiEndpointUrl: "https://api.example.org" },
-    { llmKeyFromEnv: true, braveKeyFromEnv: true, tursoFromEnv: true },
+    { usesLocalApi: true, localApiAvailable: true, llmKeyFromEnv: true, braveKeyFromEnv: true, tursoFromEnv: true },
   ];
   for (const viewProps of states) {
     const leftovers = await untranslatedText(React.createElement(SettingsView, { viewProps, handlers }), [
       "https://api.example.org",
       // Examples of what to type, not language.
       "libsql://your-db.turso.io",
-      "https://bandsearch-api.onrender.com",
       // Each language is named in itself and never translated (UI_GUIDELINES "Language").
       "English",
       "Deutsch",
@@ -91,7 +90,7 @@ import { createDesktopSettingsController } from "../src/desktopSettings.js";
 test("every status message the settings screen shows comes from the catalog", async () => {
   const texts = await withKeysOnly(async () => {
     const seen: Array<string | undefined> = [];
-    const ok = createDesktopSettingsController({ invokeTauri: async () => ({}), probeTursoConnection: async () => ({ ok: true }) });
+    const ok = createDesktopSettingsController({ invokeTauri: async () => ({ usesLocalApi: true, localApiAvailable: true }), probeTursoConnection: async () => ({ ok: true }) });
     const collect = async () => {
       const p = await ok.getSettingsViewProps();
       seen.push(p.llmStatusMessage?.text, p.braveStatusMessage?.text, p.tursoStatusMessage?.text, p.apiEndpointStatusMessage?.text);
@@ -100,7 +99,7 @@ test("every status message the settings screen shows comes from the catalog", as
     await ok.saveLlmApiKey("k"); await ok.saveBraveApiKey("k"); await ok.saveTursoConfig("libsql://x", "t"); await ok.saveApiEndpointUrl("https://x.example"); await collect();
     await ok.saveApiEndpointUrl(""); await ok.clearTursoConfig(); await collect();
     // Rejecting with nothing is what makes the controller fall back to its own message.
-    const failing = createDesktopSettingsController({ invokeTauri: () => Promise.reject(null), probeTursoConnection: async () => ({ ok: false }) });
+    const failing = createDesktopSettingsController({ invokeTauri: async (cmd) => cmd === "llm_config_status" ? { usesLocalApi: true, localApiAvailable: true } : Promise.reject(null), probeTursoConnection: async () => ({ ok: false }) });
     await failing.saveLlmApiKey("k"); await failing.saveTursoConfig("libsql://x", "t"); await failing.saveApiEndpointUrl("https://x.example");
     const p = await failing.getSettingsViewProps().catch(() => null);
     seen.push(p?.llmStatusMessage?.text, p?.tursoStatusMessage?.text, p?.apiEndpointStatusMessage?.text);
@@ -164,7 +163,7 @@ test("the error messages Bandsearch writes itself come from the catalog", async 
     new TypeError("fetch failed"),
     new Error("anything"),
   ];
-  const texts = await withKeysOnly(() => errors.map(formatRecommendationQueryError));
+  const texts = await withKeysOnly(() => errors.map((error) => formatRecommendationQueryError(error)));
   assert.deepEqual(texts.filter((text) => !isKey(text)), []);
 });
 

@@ -233,7 +233,7 @@ failed.
 | `waiting` | "Starting the server" | **None.** A manual retry is meaningless while an automatic one is running. |
 | `waiting`, 4+ attempts | "Still starting…" | None. The copy must change, so a long wait cannot be mistaken for a hang. |
 | `config-error` | "Could not load connection settings" | Name bandsearch/config.json and offer "Try again" to reload before connecting. |
-| `failed` | "Could not reach the server" | "Try again" button, min 44px tall. |
+| `failed` | "Could not reach the server" | "Try again" and "Settings" buttons, min 44px tall. |
 
 - **Never show a bare spinner here.** A spinner looks identical at second 1 and
   second 60. The first message already says that waking an idle server can
@@ -243,6 +243,25 @@ failed.
   link when the session is admitted. Back must never reopen a finished wait.
 - The `failed` copy points at Settings, since a wrong API endpoint produces the
   same symptom as an unreachable one.
+
+## Server choice (locked)
+
+- Hosted startup goes from Connecting to sign-in when required. Only Local
+  offers Welcome. Show the server address above the login fields and provide a
+  Settings button. When Local is available on a remote connection, also say
+  “Used Bandsearch locally? Your data is still on this computer.”
+- Settings is available before sign-in. Keep Language first. API endpoint shows
+  the active server, a reload and unsent-text warning, alternative destinations
+  and a custom address field. Disable custom submission for a blank draft.
+  Explain how Saved Artists transfers work and what stays behind.
+- Offer “Use Local” only with a local API available. Explain the source checkout
+  requirement in installers. If Local is unavailable or failed to start, open
+  Settings with an alert and “Use Hosted” without contacting a server.
+  Only Local shows provider keys, their warning and the Turso controls.
+  A failed local process can accept keys but cannot test a database connection.
+- Keep the privacy policy available to everyone. Export, automatic checks and
+  deletion require a signed-in account. Back goes through the session gate.
+  Server addresses wrap and the new actions are at least 44 px tall.
 
 ## Register View: Invite Code (locked)
 

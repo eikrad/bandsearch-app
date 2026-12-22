@@ -5,13 +5,8 @@ import { t } from "../i18n/i18n.js";
 
 const palette = {
   pageBg: "#0d0f14",
-  border: "#1e2a3a",
   textPrimary: "#f0f4f8",
   textSecondary: "#8896a8",
-  accent: "#7aa7d9",
-  buttonBg: "#161e2e",
-  buttonBorder: "#243044",
-  buttonText: "#c8d4e8",
 };
 
 /** After this many attempts the wait is long enough to deserve acknowledging. */
@@ -39,6 +34,7 @@ export function ConnectingView({
   return React.createElement(
     "main",
     {
+      className: "connection-page",
       role: waiting ? "status" : "alert",
       style: {
         backgroundColor: palette.pageBg,
@@ -49,7 +45,6 @@ export function ConnectingView({
         alignItems: "center",
         justifyContent: "center",
         gap: "12px",
-        padding: "32px 24px",
         textAlign: "center",
       },
     },
@@ -67,27 +62,12 @@ export function ConnectingView({
           : t("connecting.waitingBody")
         : t("connecting.failedBody"),
     ),
-    waiting
-      ? null
-      : React.createElement(
-          "button",
-          {
-            type: "button",
-            onClick: () => handlers.onRetry?.(),
-            style: {
-              backgroundColor: palette.buttonBg,
-              color: palette.buttonText,
-              border: `1px solid ${palette.buttonBorder}`,
-              borderRadius: "7px",
-              // 44px minimum touch target, per the locked responsiveness policy.
-              minHeight: "44px",
-              padding: "0 20px",
-              fontSize: "13px",
-              cursor: "pointer",
-            },
-          },
-          t("connecting.retry"),
-        ),
+    !waiting && React.createElement("button", {
+      type: "button", className: "action-btn connection-choice", onClick: handlers.onRetry,
+    }, t("connecting.retry")),
+    viewProps.state === "failed" && handlers.onNavigateSettings && React.createElement("button", {
+      type: "button", className: "action-btn connection-choice", onClick: handlers.onNavigateSettings,
+    }, t("settings.title")),
   );
 }
 

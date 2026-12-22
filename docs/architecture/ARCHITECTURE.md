@@ -12,7 +12,7 @@ Bandsearch is an AI-powered music recommendation system that discovers niche and
 graph LR
     USER([User]) --> DESK[Tauri Desktop\nReact UI]
     USER --> BROWSER[Browser UI]
-    DESK --> API[Express API\nNode.js :3001]
+    DESK -->|Hosted by default| API[Express API\nNode.js]
     BROWSER --> API
     API --> GRAPH[LangGraph\nResearch Pipeline]
     GRAPH --> LLM[Scaleway LLM\nplan · extract · reflect · rank]
@@ -45,7 +45,7 @@ Root `main.py` / `pyproject.toml` / `uv.lock` are an unused placeholder scaffold
 
 ## System topology
 
-How the pieces connect at runtime. Solid arrows are always active; dashed lines require their corresponding API key.
+How the pieces connect at runtime. Dashed arrows show optional connections.
 
 ```mermaid
 graph TD
@@ -57,7 +57,8 @@ graph TD
         SHELL[Tauri Shell / Rust]
     end
 
-    SHELL -->|spawns Node.js child process| API
+    UI -->|selected server| API
+    SHELL -.->|Local only, spawns Node.js| API
 
     subgraph BACKEND["API Server (services/api)"]
         API[Express API]
@@ -487,7 +488,7 @@ flowchart TD
 ## Desktop client (`apps/desktop`)
 
 - **Stack:** Tauri (Rust shell) + React (TypeScript)
-- **API process:** spawned as a Node.js child process; production builds use a Tauri-bundled Node sidecar
+- **API selection** — Rust resolves a custom override, explicit Local in a source checkout or the hosted Render default. Only Local spawns Node. Installers lack the API source. Browser development uses localhost. Before creating clients the webview binds its login token and pending searches to the resolved base URL, dropping them on a change or an absent marker.
 - **Screens:** Welcome, Login, Register, Reset Password, Chat, Chats (`#/chats`: past chats to open, rename or delete, `createChatsShell.ts` + `ui/ChatsView.ts`), Saved Artists, Settings, Privacy policy (`#/privacy`) and a Connecting screen while the API starts (responsive layout via `matchMedia`, breakpoint 767 px), plus supporting UI like `FeedbackReactionBar` (voluntary recommendation feedback), `ObscurityTargetPicker` and `UpdateBanner` (in-app update notice)
 - **Content-Security-Policy (#333):** `app.security.csp` in `tauri.conf.json`
   allows only the bundled script (`script-src 'self'`; Tauri adds its hash),

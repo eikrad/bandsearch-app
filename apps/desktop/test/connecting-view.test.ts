@@ -63,3 +63,10 @@ test("a configuration failure identifies the file and offers retry", () => {
   assert.match(html, /bandsearch\/config\.json/);
   assert.match(html, /Try again/);
 });
+
+test("a failed server check links to Settings", () => {
+  const html = renderToStaticMarkup(React.createElement(ConnectingView, {
+    viewProps: { state: "failed" }, handlers: { onNavigateSettings: () => {} },
+  }));
+  assert.match(html, /<button[^>]*>Settings<\/button>/);
+});

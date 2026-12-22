@@ -195,15 +195,23 @@ from `.nvmrc`.
    `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `JWT_SECRET`.
 3. Create your first invite (`npm run invite:create`, with the Turso variables
    set) and register with it.
-4. In the desktop app, set the API endpoint in Settings to the deployed URL.
+4. Desktop uses `https://bandsearch-api.onrender.com` by default. For another
+   deployment choose a custom API URL in Settings before signing in.
 5. The build downloads the [MusicBrainz artist extract](#musicbrainz-artist-extract)
    from the `musicbrainz-extract` release, which the `MusicBrainz extract`
    workflow publishes from `main`. Until it exists the build fails and Render
    keeps the running version: on the first deploy, let the workflow finish (or
    run it from the Actions tab), then redeploy.
 
+**Release order for #238.** Confirm the API change is live on Render before
+publishing the desktop release. Saved Artists transfers use
+`POST /preferences/import`, which accepts JSON up to 5 MiB and responds
+with 413 for larger files. The other routes retain the 32 KiB limit.
+The desktop release notes should mention the new default, fresh sign-in and
+[local recovery and transfer steps](../README.md#desktop).
+
 **Free-plan limits:** the service spins down after 15 minutes without traffic,
-so the first request after a pause can take 30–60 seconds, and there is no SLA.
+so the first request after a pause can take over a minute, and there is no SLA.
 The desktop app wakes a hosted API when the user comes back and keeps it awake
 while the app is in use. The Starter plan removes the cold start
 ([ADR 0003](adr/0003-android-hosting-render-over-fly.md) explains why the
@@ -234,7 +242,7 @@ two. Creating the second account with the operator CLI prints the same reminder.
 
 The privacy policy is `apps/desktop/src/ui/privacyPolicyText.ts`, shown in the
 app at `#/privacy` and linked from **Settings → Privacy & data**. It names every
-processor that receives data (Scaleway, Brave Search, MusicBrainz, optional
+processor that receives data (Render, Scaleway, Brave Search, MusicBrainz, optional
 Last.fm and Turso), the lawful basis, retention periods and how to exercise
 your rights. The Settings controls use these account routes.
 

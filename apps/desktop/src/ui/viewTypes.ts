@@ -121,6 +121,7 @@ export type UpdateBannerHandlers = {
 };
 
 export type ConnectingHandlers = {
+  onNavigateSettings?(): unknown;
   onRetry?(): unknown;
 };
 

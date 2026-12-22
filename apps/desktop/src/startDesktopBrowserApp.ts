@@ -160,10 +160,15 @@ export async function startDesktopBrowserApp({
   const normalizeBase = (url: string): string => (url.endsWith("/") ? url.slice(0, -1) : url);
   // Resolved later from the stored config; the Turso probe reads it lazily so it
   // always targets the same API the rest of the app talks to.
-  let resolvedBaseUrl = normalizeBase(apiBaseUrl);
+  let resolvedBaseUrl: string;
 
   const settings = createDesktopSettingsController({
-    invokeTauri: typeof resolvedInvoke === "function" ? resolvedInvoke : undefined,
+    invokeTauri: resolvedInvoke,
+    browserBaseUrl: apiBaseUrl,
+    reload: () => {
+      globalThis.history?.replaceState(null, "", "#/");
+      reload();
+    },
     probeTursoConnection: async (url: string, token: string) => {
       try {
         const response = await authAwareFetch(`${resolvedBaseUrl}/preferences/turso/test`, {
@@ -183,7 +188,8 @@ export async function startDesktopBrowserApp({
   let gate;
   try {
     gate = await settings.getBootstrapGate();
-    if (gate.apiEndpointUrl) resolvedBaseUrl = normalizeBase(gate.apiEndpointUrl);
+    if (!gate.apiBaseUrl) throw new Error("Missing API destination");
+    resolvedBaseUrl = normalizeBase(gate.apiBaseUrl);
     bindSessionToServer(resolvedBaseUrl);
   } catch {
     (deps.showConfigError ?? showConfigError)(reload);
@@ -215,8 +221,9 @@ export async function startDesktopBrowserApp({
   const w = browserWindow();
   const initialHash = w && typeof w.location?.hash === "string" ? w.location.hash : "";
 
-  session.start({
-    offerWelcome: shouldOfferWelcomeScreen({
+  if (settings.needsLocalSetup() || (router.getRoute() === "settings" && !getAuthToken())) router.navigate("settings");
+  else session.start({
+    offerWelcome: gate.usesLocalApi && shouldOfferWelcomeScreen({
       hasStoredKey: gate.hasStoredKey,
       onboardingComplete: gate.onboardingComplete,
       locationHash: initialHash,
@@ -230,7 +237,12 @@ export async function startDesktopBrowserApp({
     router,
     savedArtistsShell,
     chatsShell,
-    getSettingsViewProps: async () => ({ ...(await settings.getSettingsViewProps()), accountsEnabled: session.accountsEnabled() }),
+    usesLocalApi: gate.usesLocalApi,
+    loginViewProps: { apiBaseUrl: resolvedBaseUrl, localApiAvailable: gate.localApiAvailable && !gate.usesLocalApi },
+    getSettingsViewProps: async () => ({
+      ...(await settings.getSettingsViewProps()),
+      accountsEnabled: Boolean(getAuthToken()) && session.accountsEnabled(),
+    }),
     evalTelemetry: authClient.evalTelemetry,
     onExportAccountData: async () => {
       const result = await authClient.exportAccountData();
@@ -242,9 +254,12 @@ export async function startDesktopBrowserApp({
     saveBraveApiKey: (key: string) => settings.saveBraveApiKey(key),
     saveTursoConfig: (url: string, token: string) => settings.saveTursoConfig(url, token),
     clearTursoConfig: () => settings.clearTursoConfig(),
-    saveApiEndpointUrl: (url: string) => settings.saveApiEndpointUrl(url),
+    saveApiEndpointUrl: settings.saveApiEndpointUrl,
     completeOnboarding: () => settings.completeOnboarding(),
-    enterApp: () => session.enterApp(),
+    enterApp: async () => {
+      if (settings.needsLocalSetup()) return router.navigate("settings");
+      await session.enterApp();
+    },
     onLogin: (email: string, password: string) => session.login(email, password),
     onRegister: (email: string, displayName: string, password: string, inviteCode?: string) =>
       session.register(email, displayName, password, inviteCode),

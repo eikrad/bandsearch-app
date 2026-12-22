@@ -61,3 +61,9 @@ test("the ends of a search that are not an answer read as UI_GUIDELINES words th
     "The connection to the server dropped. Your search keeps running there; Bandsearch picks it up when you come back to the app.",
   );
 });
+
+test("a hosted model error suggests retry without sending the user to missing key controls", () => {
+  const msg = formatRecommendationQueryError(new BandsearchHttpError("busy", { code: "recommendation_unavailable" }), false);
+  assert.match(msg, /try again/i);
+  assert.doesNotMatch(msg, /API key/);
+});
