@@ -41,6 +41,15 @@ Two criteria (1 and 8) are met on a literal reading. WP248 says that two usually
 - no special-category data is requested or inferred; none of the processing is hidden: the policy names every recipient, the AI is disclosed (Art. 50) and the user can export and delete everything at once;
 - the recipients of the most personal data are in the EU (Scaleway, France; Render compute in Frankfurt), Turso's region is selectable and still has to be confirmed ([processor check](processor-terms-check-2026-12-14.md)), and telemetry is anonymous and deleted after 90 days.
 
+> **Correction, 2026-12-22 (#132).** The anonymity claim above and in the
+> data inventory was incorrect. A quality event contains search text and may
+> carry the chat ID in `session_id`. Its batch ID also appears in saved chat
+> messages and feedback linked to the account. Account export and deletion
+> cover the saved choice and voluntary feedback, but exclude these events
+> and their scores. Earlier quality records remain until the scheduled purge
+> (normally 90 days). Users can stop new checks in Settings → Privacy & data.
+> Consider this linkability when reassessing the risks before live scoring.
+
 **Open item that could change this.** Art. 35(4) lets each national authority publish a list of processing that always needs a DPIA. The German Datenschutzkonferenz list has an entry (no. 11) for AI used to evaluate personal aspects of people or to steer the interaction with them (confirmed through secondary sources on 2026-12-14; the list itself was not read for this note). Whether that entry applies depends on which authority is competent for the operator. **Not checked here:** the list of the operator's own authority, including Denmark's Datatilsynet. The operator must read it before the beta grows. If a list names this kind of processing, do the DPIA.
 
 ## Re-do this screening when

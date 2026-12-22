@@ -303,3 +303,20 @@ input {
   .saved-selection-bar button, .tick-btn { min-height: 44px; min-width: 44px; }
   .saved-with-selection::after { content: ""; display: block; height: 80px; }
 }
+
+.bandsearch-settings-view { padding: 32px; }
+.quality-checks { margin-top: 16px; font-size: 12px; color: #5a6880; }
+.quality-checks label {
+  display: flex; align-items: center; gap: 8px; min-height: 44px;
+  color: #f0f4f8; font-size: 14px; line-height: 1.45; cursor: pointer;
+}
+.quality-checks input { flex-shrink: 0; margin: 0; accent-color: #7aa7d9; }
+.quality-checks input:focus-visible { outline: 2px solid #7aa7d9; outline-offset: 2px; }
+.quality-checks [role] { margin-top: 8px; color: #8896a8; }
+.quality-checks button {
+  min-height: 44px; min-width: 44px; margin-top: 8px; padding: 0 12px;
+  color: #c8d4e8; background: #161e2e; border: 1px solid #243044; border-radius: 6px;
+}
+@media (max-width: 767px) {
+  .bandsearch-settings-view { padding: 32px 16px; }
+}

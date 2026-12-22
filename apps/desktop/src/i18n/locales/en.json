@@ -129,9 +129,15 @@
     },
     "privacy": {
       "title": "Privacy & data",
-      "intro": "Read what Bandsearch collects and why, or download a copy of everything it holds about you.",
+      "intro": "Read how Bandsearch uses your data or download a copy of your account data.",
       "policy": "Privacy policy",
       "export": "Export my data",
+      "qualityChecks": "Allow automatic quality checks",
+      "qualityHelp": "If this server runs quality checks, it can store your search text and results and send them to a second AI model for scoring. Turning this off keeps recommendations working. Feedback you choose to send is still stored.",
+      "saving": "Saving…",
+      "loadFailed": "Could not load your quality check setting.",
+      "saveFailed": "Could not confirm your change. Try saving again.",
+      "retry": "Try again",
       "deleteWarning": "Deleting your account erases your saved artists, groups and chat history. This cannot be undone.",
       "deleteConfirm": "Confirm your password to delete this account permanently",
       "deletePermanently": "Permanently delete",
@@ -222,7 +228,14 @@
   },
   "privacy": {
     "storedConversations": "Your conversations: the chat sessions and messages you exchange with the assistant, including the recommendation cards shown in each chat, and each chat's name: taken from its first question, or the one you gave it.",
-    "lastUpdated": "Last updated {{date}}"
+    "lastUpdated": "Last updated {{date}}",
+    "telemetry": "If this server runs quality checks, it can record your search text, recommended artists and scores. These records have no direct account identifier, but the chat ID and recommendation batch ID can link them to your account through saved chats or feedback. Your account stores the date you opted out until you turn checks back on.",
+    "scaleway": "Scaleway hosts the AI models in France. They receive your search text and conversation context to plan searches and write recommendations. This can include artist names, listener counts and source links from cards saved earlier in the chat. If this server runs quality checks and you allow them, it may send your search text and recommendations to a second model there for scoring. Neither request includes an account identifier.",
+    "telemetryRetention": "Records made before you opt out stay until the scheduled purge, normally after {{days}} days. Deleting your account or a chat does not erase these quality records.",
+    "accountDeletion": "Deleting your account permanently removes its profile, saved artists, chats, quality check setting and feedback.",
+    "exportRights": "You can download your account data, including your quality check setting, from Settings → Privacy & data → Export my data (Art. 15 and 20). Automatic quality records are kept separately and are outside this export.",
+    "deleteRights": "You can permanently delete your account from the same place (Art. 17).",
+    "telemetryRights": "You can correct your saved artists directly (Art. 16). To object to automatic checks (Art. 21), turn off Settings → Privacy & data → Allow automatic quality checks. The server checks your choice when a search finishes. Checks already underway can finish. Feedback you choose to send is still stored. You can also contact whoever operates your deployment to object."
   },
   "chats": {
     "title": "Chats",

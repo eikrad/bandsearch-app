@@ -1,3 +1,4 @@
+import type { EvalTelemetryClient } from "../authApiClient.js";
 import type { SavedBandTarget, CategoryNoteUpdates } from "../savedBandActions.js";
 import * as React from "react";
 import { createRoot } from "react-dom/client";
@@ -117,6 +118,7 @@ export interface DesktopReactMountOptions {
   onRegister?: (email: string, displayName: string, password: string, inviteCode?: string) => Promise<{ recoveryCode: string }>;
   getRegisterViewProps?: () => RegisterViewProps;
   onResetPassword?: (email: string, recoveryCode: string, newPassword: string) => Promise<{ newRecoveryCode: string }>;
+  evalTelemetry?: EvalTelemetryClient;
   onExportAccountData?: () => Promise<Record<string, unknown>>;
   onDeleteAccount?: (password: string) => Promise<{ ok: boolean; error?: string }>;
   updateBannerHandlers?: UpdateBannerHandlers;
@@ -144,6 +146,7 @@ export function createDesktopReactMount({
   saveBraveApiKey = async (apiKey) => { void apiKey; },
   saveTursoConfig = async (url, token) => { void url; void token; },
   clearTursoConfig = async () => {},
+  evalTelemetry,
   onExportAccountData,
   onDeleteAccount,
   saveApiEndpointUrl = async (url) => { void url; },
@@ -432,6 +435,7 @@ export function createDesktopReactMount({
   };
 
   const settingsHandlers = {
+    evalTelemetry,
     onNavigateChat: async () => {
       return enterApp();
     },

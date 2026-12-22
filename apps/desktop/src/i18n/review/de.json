@@ -353,7 +353,7 @@
   },
   "settings.privacy.intro": {
     "status": "draft",
-    "source": "2f4d140f8409"
+    "source": "bd59144f5692"
   },
   "settings.privacy.policy": {
     "status": "draft",
@@ -818,5 +818,57 @@
   "savedArtists.edit": {
     "status": "draft",
     "source": "4c136a13f14e"
+  },
+  "settings.privacy.qualityChecks": {
+    "status": "draft",
+    "source": "eb0a2d6c9180"
+  },
+  "settings.privacy.qualityHelp": {
+    "status": "draft",
+    "source": "eadcf7ba8f77"
+  },
+  "settings.privacy.saving": {
+    "status": "draft",
+    "source": "23e39291d613"
+  },
+  "settings.privacy.loadFailed": {
+    "status": "draft",
+    "source": "b436da174cc6"
+  },
+  "settings.privacy.saveFailed": {
+    "status": "draft",
+    "source": "a88ba36691a6"
+  },
+  "settings.privacy.retry": {
+    "status": "draft",
+    "source": "d8b8392e2c54"
+  },
+  "privacy.telemetry": {
+    "status": "draft",
+    "source": "8d5097074335"
+  },
+  "privacy.scaleway": {
+    "status": "draft",
+    "source": "0fb2e94ba8c4"
+  },
+  "privacy.telemetryRetention": {
+    "status": "draft",
+    "source": "d309de1ad163"
+  },
+  "privacy.accountDeletion": {
+    "status": "draft",
+    "source": "7e0f24a8acf0"
+  },
+  "privacy.exportRights": {
+    "status": "draft",
+    "source": "e6f866284f4e"
+  },
+  "privacy.deleteRights": {
+    "status": "draft",
+    "source": "d85863530254"
+  },
+  "privacy.telemetryRights": {
+    "status": "draft",
+    "source": "073119257808"
   }
 }

@@ -116,6 +116,12 @@ docs/             architecture, decisions, guides and roadmap
 
 Self-hosters sharing an instance should give users a monitored privacy contact before inviting them.
 
+In **Settings → Privacy & data**, clear **Allow automatic quality checks** to
+stop the server recording and scoring new recommendations for your account.
+This also stops the optional second AI model from judging those batches.
+The choice follows your account. Earlier quality records stay until the usual
+purge (90 days by default). Feedback you choose to send is still stored.
+
 Your search text goes to Scaleway (language model, hosted in France) and Brave Search; only artist names go to MusicBrainz and, if enabled, Last.fm. Your account data stays in the database you choose. Recommendations are marked as AI-generated. The privacy policy is in the app under **Settings → Privacy & data**; details are in [docs/deployment.md](docs/deployment.md#privacy-and-transparency). The AI literacy note, the DPIA screening and the processor terms check are in [docs/privacy/](docs/privacy/ai-literacy.md).
 
 ## Contributing

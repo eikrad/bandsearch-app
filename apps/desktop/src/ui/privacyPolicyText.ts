@@ -16,7 +16,7 @@ import english from "../i18n/locales/en.json";
 import { CHAT_DELETION_UNDO_MS } from "../chatDeletions.js";
 import { MAX_KEPT_SEARCHES } from "../pendingSearchStore.js";
 
-export const LAST_UPDATED = "2026-12-13";
+export const LAST_UPDATED = "2026-12-22";
 
 export const MINIMUM_AGE = 16;
 
@@ -43,7 +43,7 @@ export const PRIVACY_POLICY: PolicySection[] = [
       "Your taste profile: the artists you save, your 1-5 ratings, categories, and any notes you write.",
       english.privacy.storedConversations,
       "Your feedback on recommendations: when you react to a batch of recommendations (Spot on, Too mainstream, Wrong direction), your verdict is stored with your account, together with the search text, the settings you chose and the artists that were shown. Whoever operates the deployment reads it to improve recommendations.",
-      "Pipeline telemetry: anonymous records of how a search performed, used to measure and improve recommendation quality. These carry no account identifier and cannot be traced back to you.",
+      english.privacy.telemetry,
       "On the desktop app, your API keys and login token are stored locally in your operating system's config directory, never on a server.",
       `On your device, the app keeps the question of each search whose answer you have not seen yet, with the chat it belongs to, so it can pick the search up again if the system closes the app or when you open that chat again. It is removed once the answer or an error was shown, you stop the search, you delete its chat on this device or you sign out. One in a chat you never open again, or one deleted on another device, stays until you sign out or newer ones push it out: at most ${MAX_KEPT_SEARCHES} are kept.`,
     ],
@@ -68,7 +68,7 @@ export const PRIVACY_POLICY: PolicySection[] = [
   {
     heading: "Who else receives your data",
     paragraphs: [
-      "Scaleway (Generative APIs): your search text and conversation context are sent to AI language models that Scaleway hosts in France, to plan searches and write recommendations. When you continue a saved chat, this context can include artist names, listener counts and source links from cards saved earlier in the chat. If the server operator turns on quality scoring, the generated recommendations are also sent there to be rated by a second model. No account identifier is sent with either.",
+      english.privacy.scaleway,
       "Brave Search API: your search queries are sent to Brave to find candidate artists. Brave retains query records for up to 90 days for billing and troubleshooting purposes.",
       "MusicBrainz: artist names only — no account identifier and nothing about you — are sent to verify that a suggested artist exists.",
       "Last.fm (optional): if enabled, artist names are sent to fetch images and popularity data. This integration is off unless configured.",
@@ -78,21 +78,21 @@ export const PRIVACY_POLICY: PolicySection[] = [
   {
     heading: "How long it is kept",
     paragraphs: [
-      `Pipeline telemetry is deleted after ${RETENTION_DAYS} days.`,
+      english.privacy.telemetryRetention.replace("{{days}}", String(RETENTION_DAYS)),
       `Feedback on recommendations is deleted after ${FEEDBACK_RETENTION_DAYS} days, or earlier when you delete your account.`,
       `When you continue a chat after a server restart or after its memory expires, the server reads which bands you have seen from the saved cards. A search may also find bands it has yet to show you. These unseen bands stay in server memory for up to ${CONVERSATION_MEMORY_HOURS} hours so you can ask for more.`,
       `A search runs on the server even while the app is closed. Its answer and its cards are saved with the chat. The search job keeps a replay copy in memory for up to ${SEARCH_JOB_KEEP_MINUTES} minutes after it finishes so your app can collect it. The server clears that copy earlier if it restarts or you delete the chat or your account.`,
       "Your account and taste profile are kept for as long as your account exists, and each conversation until you delete it or your account.",
       `You can delete a single chat from the Chats list. Its messages and recommendation cards are deleted from the server permanently ${CHAT_DELETION_UNDO_MS / 1000} seconds later, the time you have to undo it, and its search is stopped. Its remembered bands are cleared at the same time. If the app is closed before then, the chat is kept. If the server keeps a synced cloud copy it cannot reach just then, the chat leaves that copy once it can. Deleting a chat does not reach what is kept apart from it: feedback you gave on its recommendations keeps its search text and the artists shown until it is deleted after ${FEEDBACK_RETENTION_DAYS} days or with your account, and pipeline telemetry is kept on the schedule above.`,
-      "When you delete your account, all of it is deleted with it, immediately and permanently.",
+      english.privacy.accountDeletion,
     ],
   },
   {
     heading: "Your rights",
     paragraphs: [
-      "You can download everything held about you at any time from Settings → Privacy & data (\"Export my data\"). This covers your right of access (Art. 15) and portability (Art. 20).",
-      "You can delete your account and all associated data from the same place. Deletion is immediate and cannot be undone, and there is no backup copy kept afterwards (Art. 17).",
-      "You can correct anything wrong by editing your saved artists directly (Art. 16), and you can object to telemetry processing (Art. 21) by contacting whoever operates your deployment.",
+      english.privacy.exportRights,
+      english.privacy.deleteRights,
+      english.privacy.telemetryRights,
       "If you believe your data is being handled unlawfully, you have the right to complain to your national data protection authority.",
     ],
   },

@@ -1,3 +1,4 @@
+import type { EvalTelemetryClient } from "../authApiClient.js";
 import * as React from "react";
 import { currentLanguage, formatList, LANGUAGE_NAMES, setLanguage, SUPPORTED_LANGUAGES, t, type Language } from "../i18n/i18n.js";
 
@@ -425,7 +426,52 @@ function ApiEndpointCard({ apiEndpointUrl, statusMessage, onSave }: ApiEndpointC
   );
 }
 
+function QualityChecks({ client }: { client: EvalTelemetryClient }) {
+  const [allowed, setAllowed] = React.useState<boolean | null>(null);
+  const [status, setStatus] = React.useState<"loading" | "ready" | "saving" | "error">("loading");
+
+  async function request(next?: boolean) {
+    setStatus(next === undefined ? "loading" : "saving");
+    try {
+      setAllowed(await (next === undefined ? client.load() : client.save(next)));
+      setStatus("ready");
+    } catch {
+      setStatus("error");
+    }
+  }
+
+  React.useEffect(() => { void request(); }, [client]);
+
+  return React.createElement(
+    "div", { className: "quality-checks" },
+    React.createElement(
+      "label", null,
+      React.createElement("input", {
+        type: "checkbox",
+        checked: allowed === true,
+        disabled: status !== "ready",
+        "aria-describedby": "quality-checks-help",
+        onChange: (event: React.ChangeEvent<HTMLInputElement>) => void request(event.currentTarget.checked),
+      }),
+      t("settings.privacy.qualityChecks"),
+    ),
+    React.createElement("p", { id: "quality-checks-help" }, t("settings.privacy.qualityHelp")),
+    status === "loading" || status === "saving"
+      ? React.createElement("p", { role: "status" }, status === "loading" ? t("common.loading") : t("settings.privacy.saving"))
+      : null,
+    status === "error" ? React.createElement(
+      "div", { role: "alert" },
+      React.createElement("p", null, allowed === null ? t("settings.privacy.loadFailed") : t("settings.privacy.saveFailed")),
+      React.createElement("button", {
+        type: "button", className: "action-btn",
+        onClick: () => void request(allowed === null ? undefined : !allowed),
+      }, t("settings.privacy.retry")),
+    ) : null,
+  );
+}
+
 interface PrivacyCardProps {
+  evalTelemetry?: EvalTelemetryClient;
   onNavigatePrivacy?: () => void;
   onExportAccountData?: () => void;
   onDeleteAccount?: (password: string) => void;
@@ -433,11 +479,6 @@ interface PrivacyCardProps {
   statusMessage: StatusMessage;
 }
 
-/**
- * GDPR self-service: read what is collected (Art. 13/14), take a copy
- * (Art. 15/20). Deliberately a plain link and a plain button — the house style
- * for this app is disclosure, not consent gates.
- */
 /**
  * The app's language (UI_GUIDELINES "Language"). Each language is named in
  * itself and never translated, so a user who cannot read the current one
@@ -493,6 +534,7 @@ function LanguageCard({ onLanguageChange }: { onLanguageChange: (language: Langu
 }
 
 function PrivacyCard({
+  evalTelemetry,
   onNavigatePrivacy,
   onExportAccountData,
   onDeleteAccount,
@@ -692,6 +734,7 @@ function PrivacyCard({
           statusMessage.text,
         )
       : null,
+    accountsEnabled && evalTelemetry ? React.createElement(QualityChecks, { client: evalTelemetry }) : null,
     dangerZone,
   );
 }
@@ -722,6 +765,7 @@ interface SettingsViewProps {
     onClearTursoConfig?: () => void;
     onSaveApiEndpointUrl?: (url: string) => void;
     onNavigatePrivacy?: () => void;
+    evalTelemetry?: EvalTelemetryClient;
     onExportAccountData?: () => void;
     onDeleteAccount?: (password: string) => void;
     /** Defaults to switching the app's language; tests pass their own. */
@@ -779,12 +823,12 @@ export function SettingsView({ viewProps, handlers }: SettingsViewProps) {
   return React.createElement(
     "main",
     {
+      className: "bandsearch-settings-view",
       style: {
         backgroundColor: palette.pageBg,
         color: palette.textPrimary,
         minHeight: "100vh",
-        padding: "32px 24px",
-        maxWidth: "560px",
+        maxWidth: "760px",
         margin: "0 auto",
       },
     },
@@ -844,6 +888,7 @@ export function SettingsView({ viewProps, handlers }: SettingsViewProps) {
     }),
     serverManagedNote,
     React.createElement(PrivacyCard, {
+      evalTelemetry: handlers.evalTelemetry,
       onNavigatePrivacy: handlers.onNavigatePrivacy,
       onExportAccountData: handlers.onExportAccountData,
       onDeleteAccount: handlers.onDeleteAccount,
