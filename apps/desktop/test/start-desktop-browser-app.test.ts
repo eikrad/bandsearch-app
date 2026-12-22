@@ -250,6 +250,7 @@ async function startAgainstWakingApi(downFor: number) {
     updateDismissalStorage: fakeUpdateStorage(),
     fetchImpl: async (url) => {
       if (!String(url).endsWith("/auth/status")) return jsonResponse({});
+      routes.push("status");
       calls += 1;
       return calls <= downFor
         ? errorResponse(502, {})
@@ -262,7 +263,6 @@ async function startAgainstWakingApi(downFor: number) {
       bootstrapDesktopReactApp: (options) => {
         connectingProps = options.getConnectingViewProps;
         finalRoute = () => options.router?.getRoute() ?? "";
-        routes.push(options.router?.getRoute() ?? "");
         return fakeReactApp({
           mount: async () => { routes.push(options.router?.getRoute() ?? ""); return {}; },
           showUpdateBanner: () => {},
@@ -294,11 +294,12 @@ test("once the API wakes, the user is routed on rather than left connecting", as
   assert.equal(routes.at(-1), "login", `should have landed on login, saw: ${routes.join(", ")}`);
 });
 
-test("a healthy API never shows the connecting screen", async () => {
+test("Connecting mounts before the first status check even on a healthy server", async () => {
   const { routes, statusCalls } = await startAgainstWakingApi(0);
 
   assert.equal(statusCalls, 1, "a healthy start must cost exactly one status check");
-  assert.equal(routes.includes("connecting"), false, "no detour through connecting");
+  assert.equal(routes[0], "connecting");
+  assert.ok(routes.indexOf("status") > 0);
 });
 
 // --- GDPR export and deletion reach the UI (#175) ----------------------------
@@ -407,7 +408,7 @@ type RegisterCall = { url: string; body: Record<string, unknown> };
 async function startOnClosedDeployment(userCount = 0) {
   let mountOptions: Record<string, unknown> = {};
   const registerCalls: RegisterCall[] = [];
-  let initialRoute = "";
+  let readRoute = () => "";
   // The hash router reads globalThis.location; without one navigate() is a no-op.
   const prevLocation = globalThis.location;
   Object.defineProperty(globalThis, "location", { value: { hash: "" }, configurable: true, writable: true });
@@ -432,12 +433,13 @@ async function startOnClosedDeployment(userCount = 0) {
       bootstrapDesktopApp: (options) => bootstrapDesktopApp(options),
       bootstrapDesktopReactApp: (options) => {
         mountOptions = options as unknown as Record<string, unknown>;
-        initialRoute = options.router?.getRoute() ?? "";
+        readRoute = () => options.router?.getRoute() ?? "";
         return fakeReactApp({ mount: async () => ({}), showUpdateBanner: () => {} });
       },
     },
   });
 
+  const initialRoute = readRoute();
   Object.defineProperty(globalThis, "location", { value: prevLocation, configurable: true, writable: true });
   return { mountOptions, registerCalls, initialRoute };
 }

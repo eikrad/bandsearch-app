@@ -116,14 +116,15 @@ export function createAuthApiClient({
 
     async getAuthStatus(): Promise<AuthStatus> {
       try {
-        const res = await fetchImpl(`${base}/auth/status`, { method: "GET" });
+        const res = await fetchImpl(`${base}/auth/status`, { method: "GET", signal: AbortSignal.timeout(15_000) });
         // Render serves 502/503 while a spun-down instance wakes, so a non-2xx
         // is "ask again", never an answer about auth.
         if (!res.ok) return { reachable: false, reason: `http_${res.status}` };
         const data = (await res.json()) as { enabled?: unknown; userCount?: unknown; inviteRequired?: unknown };
+        if (typeof data?.enabled !== "boolean") return { reachable: false, reason: "network_error" };
         return {
           reachable: true,
-          enabled: Boolean(data.enabled),
+          enabled: data.enabled,
           userCount: Number(data.userCount) || 0,
           // Absent on an API from before closed beta: nothing to ask for.
           inviteRequired: data.inviteRequired === true,

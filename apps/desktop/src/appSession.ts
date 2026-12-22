@@ -53,23 +53,8 @@ export function createAppSession({ auth, token, router, sleep, now }: AppSession
     return route;
   }
 
-  /**
-   * Sends the user where `route` says. `appRoute` is where a let-in user goes;
-   * null keeps the current screen (a deep link at startup).
-   */
-  function arrive(route: ReturnType<typeof decide>, appRoute: Route | null): void {
-    if (route === "unavailable") {
-      connectingViewProps = { state: "waiting", attempt: 1 };
-      router.navigate("connecting");
-      return;
-    }
-    if (route !== "app") {
-      router.navigate(route);
-      return;
-    }
-    const target = appRoute ?? (GATE_SCREENS.has(router.getRoute()) ? "home" : null);
-    if (target) router.navigate(target);
-  }
+  // Keep the intended deep link while Connecting occupies its history entry.
+  let destination: Route = "home";
 
   /** Keeps asking until the API answers or the budget runs out, then routes. */
   async function connect(): Promise<void> {
@@ -81,8 +66,8 @@ export function createAppSession({ auth, token, router, sleep, now }: AppSession
         sleep,
         now,
         onAttempt: ({ attempt }) => {
-          // The check that sent the user here was attempt 1.
-          connectingViewProps = { state: "waiting", attempt: attempt + 1 };
+          if (attempt === 1) return;
+          connectingViewProps = { state: "waiting", attempt };
           notify();
         },
       });
@@ -93,28 +78,22 @@ export function createAppSession({ auth, token, router, sleep, now }: AppSession
         notify();
         return;
       }
-      arrive(route, "home");
+      router.navigate(route === "app" ? destination : route);
     } finally {
       polling = false;
     }
   }
 
   return {
-    /**
-     * Routes on one quick check, so a healthy API reaches the right screen with
-     * no detour. Polling waits for `connectIfWaiting()`, after the UI is
-     * mounted, so the retries happen with the Connecting screen showing rather
-     * than behind a blank window.
-     */
-    async start({ offerWelcome }: { offerWelcome: boolean }): Promise<void> {
-      if (offerWelcome) {
-        router.navigate("welcome");
-        return;
-      }
-      arrive(decide(await auth.getAuthStatus()), null);
+    /** Choose the first screen without making the window wait for the network. */
+    start({ offerWelcome }: { offerWelcome: boolean }): void {
+      const initial = router.getRoute();
+      destination = GATE_SCREENS.has(initial) ? "home" : initial;
+      connectingViewProps = { state: "waiting", attempt: 1 };
+      router.navigate(offerWelcome ? "welcome" : "connecting");
     },
 
-    /** Call once something is on screen: keeps trying if startup found the API down. */
+    /** Called after mount, with the progress listener already attached. */
     async connectIfWaiting(): Promise<void> {
       if (router.getRoute() === "connecting") await connect();
     },
@@ -136,9 +115,10 @@ export function createAppSession({ auth, token, router, sleep, now }: AppSession
         router.navigate("home");
         return;
       }
-      const route = decide(await auth.getAuthStatus());
-      arrive(route, "home");
-      if (route === "unavailable") await connect();
+      destination = "home";
+      connectingViewProps = { state: "waiting", attempt: 1 };
+      router.navigate("connecting");
+      await connect();
     },
 
     async login(email: string, password: string): Promise<void> {

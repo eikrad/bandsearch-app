@@ -36,10 +36,15 @@ export type HashRouterOptions = {
 };
 
 export function createHashRouter({
-  getHash = () => (typeof globalThis !== "undefined" && globalThis.location ? globalThis.location.hash : ""),
+  getHash = () => globalThis.location?.hash,
   setHash = (hash: string) => {
     if (typeof globalThis !== "undefined" && globalThis.location) {
-      globalThis.location.hash = hash;
+      // A transient connection check must never strand Back on a finished wait.
+      if (globalThis.history && (hash === ROUTES.connecting || globalThis.location.hash === ROUTES.connecting)) {
+        globalThis.history.replaceState(null, "", hash);
+      } else {
+        globalThis.location.hash = hash;
+      }
     }
   },
   addListener = (fn: () => void) => {
@@ -57,10 +62,11 @@ export function createHashRouter({
   // The route listeners last heard about. A browser fires `hashchange` for our
   // own navigate() too, after the fact; this tells that echo apart from a real
   // change such as the back button, so a screen is not rendered twice.
-  let reportedRoute = hashToRoute(getHash());
+  let reportedRoute = hashToRoute(getHash() ?? "");
 
   function getRoute(): Route {
-    return hashToRoute(getHash());
+    const hash = getHash();
+    return hash === undefined ? reportedRoute : hashToRoute(hash);
   }
 
   function report(route: Route): void {

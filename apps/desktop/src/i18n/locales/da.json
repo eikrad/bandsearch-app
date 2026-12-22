@@ -72,8 +72,8 @@
     "waitingTitle": "Starter serveren",
     "longWaitTitle": "Starter stadig…",
     "failedTitle": "Kunne ikke oprette forbindelse til serveren",
-    "waitingBody": "Dette kan tage et øjeblik, hvis serveren har været inaktiv.",
-    "longWaitBody": "En inaktiv server kan tage op til et minut at starte op.",
+    "waitingBody": "En inaktiv server kan tage over et minut at starte op.",
+    "longWaitBody": "Bandsearch forsøger stadig at oprette forbindelse. Du kan lade dette vindue stå åbent.",
     "failedBody": "Serveren svarede ikke. Tjek din forbindelse eller API-endepunktet under Indstillinger.",
     "retry": "Prøv igen"
   },

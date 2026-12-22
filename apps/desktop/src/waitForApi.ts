@@ -4,12 +4,8 @@ import type { AuthStatus } from "./authApiClient.js";
 const INITIAL_DELAY_MS = 500;
 /** Each wait doubles up to here — long enough not to pile onto a booting instance. */
 const MAX_DELAY_MS = 8_000;
-/**
- * Total time to keep trying. A spun-down Render free-tier instance takes 30–60s
- * to serve its first request, so a budget under that would give up exactly when
- * waiting was about to pay off.
- */
-const DEFAULT_BUDGET_MS = 90_000;
+/** An idle hosted API can take over a minute to wake. */
+const DEFAULT_BUDGET_MS = 120_000;
 
 export type WaitForAuthStatusOptions = {
   getStatus: () => Promise<AuthStatus>;

@@ -107,3 +107,13 @@ test("each attempt is reported so the caller can show progress", async () => {
   // Without this the connecting screen cannot tell "still trying" from "hung".
   assert.deepEqual(seen, [1, 2, 3]);
 });
+
+test("a server that wakes after 100 seconds still has time to answer", async () => {
+  const clock = fakeClock();
+  const status = await waitForAuthStatus({
+    ...clock,
+    getStatus: async () => clock.now() >= 100_000 ? UP : DOWN,
+  });
+  assert.deepEqual(status, UP);
+  assert.ok(clock.now() <= 120_000);
+});

@@ -215,7 +215,7 @@ export async function startDesktopBrowserApp({
   const w = browserWindow();
   const initialHash = w && typeof w.location?.hash === "string" ? w.location.hash : "";
 
-  await session.start({
+  session.start({
     offerWelcome: shouldOfferWelcomeScreen({
       hasStoredKey: gate.hasStoredKey,
       onboardingComplete: gate.onboardingComplete,
@@ -295,8 +295,7 @@ export async function startDesktopBrowserApp({
     if (w.document.visibilityState === "visible") resumeSearch();
   });
   void resumeSearch();
-  // Something is on screen now, so the remaining retries are visible rather than
-  // spent behind a blank window.
+  // Even the first request can wait for a cold server.
   await session.connectIfWaiting();
 
   return reactApp;

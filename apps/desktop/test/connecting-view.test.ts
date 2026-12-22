@@ -15,6 +15,7 @@ test("while waiting, the screen says the server is starting", () => {
   // The whole point of #155: the user must learn the server is waking, not be
   // dropped into an app whose every request fails.
   assert.match(html, /starting/i);
+  assert.match(html, /over a minute/i);
 });
 
 test("while waiting, no retry button is offered", () => {

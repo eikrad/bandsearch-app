@@ -120,6 +120,14 @@ does not change the name.
 - Don't ask “Are you sure?” before deleting a chat; Undo is the safety net.
 - Don't delete on the server before the undo window has passed.
 
+## Connecting
+
+On opening Saved Artists, the listener sees “Starting the server” before the
+first check. At attempt four the heading changes to “Still starting…”. If the
+server wakes after 100 seconds and the listener is signed in, Saved Artists
+opens. If the device configuration cannot be read, “Try again” reloads the
+settings without sending a request first.
+
 ## Automatic quality checks
 
 In Settings → Privacy & data, a listener unchecks “Allow automatic quality
