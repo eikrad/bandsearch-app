@@ -311,6 +311,7 @@ input {
   color: #f0f4f8; font-size: 14px; line-height: 1.45; cursor: pointer;
 }
 .quality-checks input { flex-shrink: 0; margin: 0; accent-color: #7aa7d9; }
+.quality-checks input[aria-disabled="true"] { opacity: 0.45; cursor: not-allowed; }
 .quality-checks input:focus-visible { outline: 2px solid #7aa7d9; outline-offset: 2px; }
 .quality-checks [role] { margin-top: 8px; color: #8896a8; }
 .quality-checks button {

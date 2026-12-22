@@ -263,6 +263,39 @@ test("only allowed searches reach event storage, scores and the judge, while fee
   assert.deepEqual(await evalRepository.listBandEvalScores(eventId), []);
 });
 
+test("the server's own evaluation worker honors the opt-out", async (t) => {
+  const storage = createStorage({ evalDashboardEnabled: true });
+  t.after(() => storage.close());
+  const app = createApp({
+    storage, runtimeConfig: { jwtSecret: JWT_SECRET, evalDashboardEnabled: true },
+    recommendationPipeline: { recommend: async () => ({ recommendations }) },
+  });
+  const first = await registerUser(app, "one@example.com");
+  const second = await registerUser(app, "two@example.com");
+  await req(app, "PUT", telemetry, { allowed: false }, first);
+  await req(app, "POST", "/recommendations", { query: "private search" }, first);
+  await req(app, "POST", "/recommendations", { query: "allowed search" }, second);
+  assert.deepEqual((await storage.evalRepository.listEvents()).map(event => event.query), ["allowed search"]);
+});
+
+test("a malformed body is refused without reaching the log", async (t) => {
+  const logged: string[] = [];
+  for (const method of ["log", "warn", "error", "info"] as const) {
+    t.mock.method(console, method, (...args: unknown[]) => { logged.push(args.map(String).join(" ")); });
+  }
+  const { app } = freshApp();
+  const server = app.listen(0);
+  t.after(() => server.close());
+  await new Promise((resolve) => server.once("listening", resolve));
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  const response = await fetch(`http://127.0.0.1:${address.port}${telemetry}`, {
+    method: "PUT", headers: { "content-type": "application/json" }, body: '"secret-in-body"',
+  });
+  assert.equal(response.status, 400);
+  assert.doesNotMatch(logged.join("\n"), /secret-in-body/);
+});
+
 test("opting out during a search stops automatic checks at completion", { timeout: 10000 }, async () => {
   let started!: () => void;
   let finish!: () => void;

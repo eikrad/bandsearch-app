@@ -87,6 +87,8 @@ export function createAuthApiClient({
     return err?.message ?? fallback;
   }
 
+  let pendingSave: Promise<unknown> = Promise.resolve();
+
   async function evalTelemetry(allowed?: boolean): Promise<boolean> {
     const response = await fetchImpl(`${base}/account/eval-telemetry`, allowed === undefined
       ? { method: "GET", headers: accountHeaders() }
@@ -102,7 +104,15 @@ export function createAuthApiClient({
   }
 
   return {
-    evalTelemetry: { load: () => evalTelemetry(), save: evalTelemetry },
+    evalTelemetry: {
+      // Settings may be reopened while a save is still on its way.
+      load: () => pendingSave.then(() => evalTelemetry()),
+      save(allowed) {
+        const saved = evalTelemetry(allowed);
+        pendingSave = saved.catch(() => {});
+        return saved;
+      },
+    },
 
     async getAuthStatus(): Promise<AuthStatus> {
       try {

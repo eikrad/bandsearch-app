@@ -307,8 +307,8 @@ missing in German or Danish falls back to English.
   settings client. Place the checkbox below the policy and export buttons,
   above account deletion. Keep it visible at all widths.
 - Load on each visit without delaying the rest of Settings. The checkbox is
-  disabled while loading and saving. Show the last confirmed value until the
-  server replies. Checking the box allows checks if the server runs them.
+  marked `aria-disabled` (dimmed, changes ignored, still focusable) while
+  loading and saving. Show the last confirmed value until the server replies. Checking the box allows checks if the server runs them.
 - Use a wrapping 14 px label with a 44 px minimum hit height, an 8 px gap and
   visible keyboard focus. Link the 12 px `textTertiary` explanation to the
   checkbox. Mention the stored search and results, possible second model and
