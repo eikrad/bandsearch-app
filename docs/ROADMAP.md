@@ -4,7 +4,7 @@
 
 **Phase numbers are history, not order.** They record when something was
 written down, not when it is due. Phases 8, 9 and 10 all carry open items
-simultaneously, and Phase 10 was built while Phase 9.5 — which blocks more than
+simultaneously, and Phase 10 was built while Phase 9.5 — which then blocked more than
 anything else here — had never been run.
 
 A phase number is an **identity** ("which body of work is this"), not a
@@ -30,16 +30,9 @@ moved next to #156, since both carry the same 44 px requirement; #268 had no
 place and is now under Deferred; #180's premise changed (see item 3).
 
 1. ~~**#155 — `getAuthStatus` fails open.**~~ ✓ Done (#161).
-2. **#237 in production, together with Phase 9.5 (#144).** Everything is on
-   `staging`; #269 merges it into `main`. Before merging, on Render: set
-   `SCW_SECRET_KEY` (a key of its own) and `JWT_SECRET`, run
-   `npm run migrate:turso` (migration `005`), and create your first invite
-   (`npm run invite:create`), because `render.yaml` now sets
-   `AUTH_MODE=enforced` (#266). Then run the 9.5 checklist on Render. That
-   verifies Render + Turso — never done, the old bottleneck — and Scaleway in
-   production in one pass. Rollback was `LLM_PROVIDER=gemini` on Render until
-   #303 removed Gemini; now it is redeploying an earlier release.
-   Done so far, all on `staging`:
+2. **#237 in production and Phase 9.5 (#144)** ✓ Done. #269 merged the
+   deployment changes into main. The owner verified the desktop workflow
+   against Render. See [the verification record](#render-verification).
    - ✓ Golden-run history + dashboard, model id in provenance (#242, #209, #134)
    - ✓ Planner/reflection failures degrade instead of 502 (#247, #241)
    - ✓ Scaleway behind `LLM_PROVIDER`, role-based model config, live judge and
@@ -144,7 +137,7 @@ place and is now under Deferred; #180's premise changed (see item 3).
 4. ~~**Remove Gemini (last step of #237)** once Scaleway has run stably on Render
    for a few days.~~ ✓ Done (#303).
 5. **#238 — desktop defaults to the Render deployment**, local sidecar as an
-   explicit choice. Needs 9.5 passed.
+   explicit choice. Phase 9.5 passed.
 6. **Privacy before real users:** #132 (per-account telemetry opt-out, Art. 21 ✓ Done), #135
    (operator controller notice ✓ Done), #136 (Art. 4 AI-literacy note, DPIA
    screening: both written 2026-12-14 in `docs/privacy/`, the processor check
@@ -329,7 +322,7 @@ Three-layer system to measure recommendation quality over time: automatic obscur
 - [x] Step 9: Golden dataset — `services/eval/golden-set.json` with 10 curated queries including sonic-property `nuggets` and `antiBands`; `run-golden.ts` computing `antiBandRate@8` (CI fail if > 50%; `--strict` for zero-tolerance) and `nuggetCoverage@8` against MusicBrainz tags/genres (fail below per-entry `minNuggetCoverage`) ✓ Done. **Corrected 2026-09-16:** (1) removed `precision@8`, which duplicated `nuggetCoverage@8` under a misnomer; (2) rewired `nuggets` from band names → sonic properties scored against MB tags — the band-name version was exact-match recall, which the design explicitly rejected. No `expectedBands` field; see `docs/architecture/2026-05-29-eval-architecture.md`
 - [x] Step 9b: Persist golden-run snapshots — `run-golden.ts` used to print PASS/FAIL and exit; there was no history of `nuggetCoverage@8` / `antiBandRate@8` to compare before/after prompt or pipeline changes. Live eval had `eval_baselines` + dashboard deltas; golden regression needed the same idea (JSON report and/or store + diff against previous run). See #209. ✓ Done (2026-10-05): every run is recorded in `services/eval/history/golden-runs.jsonl` with the API-reported model, per-query latency and top 8; `npm run dashboard -w services/eval` writes a self-contained comparison page (sign test, top-8 overlap vs. the noise floor of repeat runs). Prerequisite for the Scaleway migration (#237).
 
-**Future (after data exists) — blocked by Phase 9.5:** the data this depends on only
+**Future (after data exists):** the data this depends on only
 accumulates once the eval layer runs against a real deployment.
 
 - `search_quality_check` node in LangGraph loop: if search source quality is low, planner receives feedback and regenerates queries before extraction — only worth building once dashboard data confirms the correlation
@@ -401,17 +394,32 @@ Implemented: `save_api_endpoint_url` Tauri command + `apiEndpointUrl` on `gemini
 
 ---
 
-### 9.5 — End-to-end verification (#144)
+<a id="render-verification"></a>
 
-*2026-10-05:* scheduled together with the Scaleway default reaching `main` (work queue item 2), so the run verifies Scaleway in production too.
+### 9.5 — End-to-end verification (#144) ✓ Done
 
-**Action:**
-1. Create a Turso database and run the migration script against it.
-2. Deploy the API to Render with `PREFERENCE_STORE=turso`.
-3. Verify from the desktop app: create an invite (`npm run invite:create`, the
-   instance runs `AUTH_MODE=enforced`), register with it, log in, get recommendations, save artists, create groups, chat sessions persist across restarts.
-4. Verify cold-start latency on the Render free tier is acceptable (free tier spins down after 15 min inactivity; first request takes 30–60 s — upgrade to Starter $7/month for always-on if needed).
-5. Document free-tier limitations (cold starts, no SLA). ✓ Done (`docs/deployment.md`, Hosting on Render)
+**Desktop test.** The owner confirmed successful registration by invitation,
+logout and login, a live recommendation search, saving bands and creating
+groups against the Render deployment. After restarting the app, the saved
+bands, groups and chat history were still available.
+
+**Live checks.** The hosted API at `https://bandsearch-api.onrender.com`
+reported version 0.5.1. The deployment blueprint selects Turso
+(`PREFERENCE_STORE=turso`). The desktop test verified persistence through the
+app. The running database configuration was not inspected directly.
+
+| Check | Result |
+| --- | --- |
+| `GET /health` | HTTP 200, recommendations ready. First request 32.74 s, repeat 0.59 s. |
+| `GET /auth/status` | Authentication enforced, invitation required. |
+| Desktop auth client without a token (Node) | Selected the login screen. |
+| `GET /sessions` without a token | HTTP 401. |
+| `POST /auth/register` with an empty body object | HTTP 403, `invite_invalid`. |
+
+The first HTTP response time falls within the [documented free-tier
+range](deployment.md#hosting-on-render). The prior idle time was unknown,
+so a cold start was not confirmed. Measure time to the login screen after
+a verified spin-down during Android startup testing (#159).
 
 ---
 
@@ -473,7 +481,7 @@ Tester werden direkt in der App über neue Versionen informiert. Windows & Linux
 next to Windows on the assumption that Android would be self-contained like the
 desktop — its own sidecar, no cloud dependency. That assumption is false:
 Tauri's shell plugin cannot spawn processes on mobile, so Android is
-remote-API-only and **blocked by Phase 9.5**.
+remote-API-only. The hosted API passed Phase 9.5 (#144).
 
 Two claims in the old Phase 7 entry were also wrong and are corrected in the
 plan: the Web Speech API does *not* work in Android WebView (the object exists,
@@ -483,7 +491,7 @@ mobile handling, the other seven views have none.
 
 **v1 build order** (#314 handoff, 2026-11-30; all `ready-for-agent`, none built;
 details in the spec's [Build order](superpowers/plans/2026-08-30-android.md#build-order)).
-Gate: #144 before the beta ships.
+Hosted API prerequisite (#144) ✓ Done.
 
 - [ ] #390 — Android Tauri shell (crate split, `cfg(desktop)` module, panic logger).
 - [ ] #159 — hosted API by default (production URL compiled in, Settings
@@ -659,7 +667,7 @@ Not reachable in the current deployment — `render.yaml` sets `PREFERENCE_STORE
 
 ### 9. `services/api` is CommonJS in an increasingly ESM ecosystem (#146)
 
-*(Was marked "← next up" until 2026-08-30. It is independent and blocks nothing, whereas 9.5 blocks Android, the deploy gate and the eval data — so it is not the next thing. Kept as a ready-to-start item.)*
+*(Was marked "← next up" until 2026-08-30. It is independent and blocks nothing, whereas 9.5 then blocked Android, the deploy gate and the eval data — so it is not the next thing. Kept as a ready-to-start item.)*
 
 **Files:** `services/api/package.json`, `services/api/tsconfig.json`, and every `.ts` file under `services/api/src`
 

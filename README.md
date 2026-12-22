@@ -84,6 +84,7 @@ Configuration is by environment variables. [`.env.example`](.env.example) lists 
 - `MUSICBRAINZ_EXTRACT_PATH` — the local MusicBrainz artist extract, so verification no longer waits for the web service ([docs/deployment.md](docs/deployment.md#musicbrainz-artist-extract))
 
 The full table, storage backends, authentication modes and hosting on Render are in [docs/deployment.md](docs/deployment.md).
+The [desktop verification record](docs/ROADMAP.md#render-verification) covers the hosted login, recommendations and persistence after restart.
 
 ## Project structure
 
