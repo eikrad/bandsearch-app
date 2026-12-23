@@ -54,8 +54,8 @@ const DEFAULT_TURSO_SYNC_PATH = "bandsearch-sync.db";
  */
 function resolveDatabasePath(config: StorageConfig): string {
   const databasePath = config.databasePath?.trim() || ":memory:";
-  if (/^file:|\?/i.test(databasePath)) {
-    throw new Error('DATABASE_PATH must be a plain file path, without a "file:" prefix or "?" parameters');
+  if (/^file:/i.test(databasePath)) {
+    throw new Error('DATABASE_PATH must be a plain file path, without a "file:" prefix');
   }
   return databasePath;
 }

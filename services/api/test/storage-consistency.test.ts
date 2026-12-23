@@ -634,7 +634,7 @@ for (const [description, linkTo] of [
 for (const backend of ["sqlite", "turso", "turso-sync"]) {
   test(`${backend}: a DATABASE_PATH written as a URI stops startup before any file is touched`, async (context) => withStorageDirectory(context, __filename, async (directory) => {
     const evalPath = path.join(directory, "eval.db");
-    for (const databasePath of [`file:${evalPath}`, ` file:${evalPath}`, `FILE:${evalPath}`, `${evalPath}?mode=rwc`]) {
+    for (const databasePath of [`file:${evalPath}`, ` file:${evalPath}`, `FILE:${evalPath}`, `file:${evalPath}?mode=rwc`]) {
       for (const evalDashboardEnabled of [false, true]) {
         await assert.rejects(openStorage({
           preferenceStore: backend,
@@ -646,5 +646,35 @@ for (const backend of ["sqlite", "turso", "turso-sync"]) {
       }
     }
     assert.deepEqual(await readdir(directory), []);
+  }, { SQLITE_USE_URI: "1" }));
+}
+
+// Only the "file:" prefix makes a URI. A question mark is an ordinary character
+// in Unix names, and Windows writes long paths as \\\\?\\C:\\...
+for (const [description, databasePathIn] of process.platform === "win32"
+  ? [["an extended-length Windows path", (directory: string) => `\\\\?\\${path.join(directory, "eval.db")}`]] as const
+  : [
+      ["a question mark in the name", (directory: string) => path.join(directory, "question?mark.db")],
+      ["a name like an extended-length Windows path", (directory: string) => path.join(directory, "\\\\?\\C:\\eval.db")],
+    ] as const) {
+  test(`eval records are kept and purged in a database with ${description}`, async (context) => withStorageDirectory(context, __filename, async (directory) => {
+    const config = { preferenceStore: "sqlite", databasePath: databasePathIn(directory) };
+    const recording = await openStorage({ ...config, evalDashboardEnabled: true });
+    try {
+      await recording.evalRepository.logEvent({
+        query: "slowcore", mode: "fresh", pipelineVersion: "test", recommendationCount: 1,
+        pipelineDiagnostics: { braveHitCount: 1, extractedCandidateCount: 1, verifiedCount: 1, reflectionTriggered: false, searchBudgetUsed: 1 },
+      });
+    } finally {
+      await recording.close();
+    }
+    assert.deepEqual(await readdir(directory), [path.basename(config.databasePath)]);
+
+    const retired = await openStorage(config);
+    try {
+      assert.equal(await retired.evalRepository.purgeEventsOlderThan("2999-01-01T00:00:00.000Z"), 1);
+    } finally {
+      await retired.close();
+    }
   }, { SQLITE_USE_URI: "1" }));
 }
