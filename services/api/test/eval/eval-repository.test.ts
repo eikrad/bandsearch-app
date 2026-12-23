@@ -80,12 +80,12 @@ test("createNoOpEvalRepository: listEvents returns empty array", async () => {
   assert.deepEqual(events, []);
 });
 
-test("createInMemoryEvalRepository: upsertBandEvalScore stores and lists scores per event", async () => {
+test("createInMemoryEvalRepository: upsertBandEvalScores stores and lists scores per event", async () => {
   const repo = createInMemoryEvalRepository();
   const eventId = await repo.logEvent(sampleEvent);
 
-  await repo.upsertBandEvalScore({ eventId, bandName: "Lustmord", listeners: 30000, obscurityTier: "cult" });
-  await repo.upsertBandEvalScore({ eventId, bandName: "Raison d'être", listeners: 1500, obscurityTier: "obscure" });
+  await repo.upsertBandEvalScores([{ eventId, bandName: "Lustmord", listeners: 30000, obscurityTier: "cult" }]);
+  await repo.upsertBandEvalScores([{ eventId, bandName: "Raison d'être", listeners: 1500, obscurityTier: "obscure" }]);
 
   const scores = await repo.listBandEvalScores(eventId);
   assert.equal(scores.length, 2);
@@ -95,12 +95,12 @@ test("createInMemoryEvalRepository: upsertBandEvalScore stores and lists scores 
   assert.equal(lustmord.obscurityTier, "cult");
 });
 
-test("createInMemoryEvalRepository: upsertBandEvalScore merges fields for the same (event, band)", async () => {
+test("createInMemoryEvalRepository: upsertBandEvalScores merges fields for the same (event, band)", async () => {
   const repo = createInMemoryEvalRepository();
   const eventId = await repo.logEvent(sampleEvent);
 
-  await repo.upsertBandEvalScore({ eventId, bandName: "Lustmord", listeners: 30000, obscurityTier: "cult" });
-  await repo.upsertBandEvalScore({ eventId, bandName: "Lustmord", sourceQuality: "high" });
+  await repo.upsertBandEvalScores([{ eventId, bandName: "Lustmord", listeners: 30000, obscurityTier: "cult" }]);
+  await repo.upsertBandEvalScores([{ eventId, bandName: "Lustmord", sourceQuality: "high" }]);
 
   const scores = await repo.listBandEvalScores(eventId);
   assert.equal(scores.length, 1);
@@ -117,7 +117,7 @@ test("createInMemoryEvalRepository: listBandEvalScores returns empty for unknown
 
 test("createNoOpEvalRepository: band score methods are safe no-ops", async () => {
   const repo = createNoOpEvalRepository();
-  await repo.upsertBandEvalScore({ eventId: "x", bandName: "y" });
+  await repo.upsertBandEvalScores([{ eventId: "x", bandName: "y" }]);
   assert.deepEqual(await repo.listBandEvalScores("x"), []);
 });
 
@@ -158,7 +158,7 @@ test("purging an event removes its scores", async () => {
   const db = new Database(":memory:");
   const repo = createSqliteEvalRepository({ db });
   seedEvent(db, "ev-old", new Date(Date.now() - 200 * 24 * 60 * 60 * 1000).toISOString());
-  await repo.upsertBandEvalScore({ eventId: "ev-old", bandName: "Fen", relevance: 1 });
+  await repo.upsertBandEvalScores([{ eventId: "ev-old", bandName: "Fen", relevance: 1 }]);
 
   await repo.purgeEventsOlderThan(new Date().toISOString());
 
@@ -245,4 +245,30 @@ test("a purge leaves the lock timeout of the store's own writes as it was", asyn
     await repo.purgeEventsOlderThan("2026-03-01T00:00:00.000Z");
     assert.equal(db.pragma("busy_timeout", { simple: true }), before);
   });
+});
+
+test("scores that arrive together are stored together or not at all", async () => {
+  const db = new Database(":memory:");
+  const repo = createSqliteEvalRepository({ db });
+  const eventId = await repo.logEvent(sampleEvent);
+  db.exec(`CREATE TRIGGER refuse BEFORE INSERT ON band_eval_scores WHEN NEW.band_name = 'Refused'
+    BEGIN SELECT RAISE(ABORT, 'disk full'); END`);
+
+  await assert.rejects(repo.upsertBandEvalScores([
+    { eventId, bandName: "Codeine", relevance: 0.9 },
+    { eventId, bandName: "Refused", relevance: 0.1 },
+  ]), /disk full/);
+  assert.deepEqual(await repo.listBandEvalScores(eventId), []);
+});
+
+test("an event whose scores cannot be stored is not stored either", async () => {
+  const db = new Database(":memory:");
+  const repo = createSqliteEvalRepository({ db });
+  db.exec("CREATE TRIGGER refuse BEFORE INSERT ON band_eval_scores BEGIN SELECT RAISE(ABORT, 'disk full'); END");
+
+  await assert.rejects(repo.logEvent({
+    query: "slowcore", mode: "fresh", pipelineVersion: "test", recommendationCount: 1,
+    pipelineDiagnostics: { braveHitCount: 0, extractedCandidateCount: 0, verifiedCount: 0, reflectionTriggered: false, searchBudgetUsed: 0 },
+  }, [{ bandName: "Codeine", listeners: 1 }]), /disk full/);
+  assert.deepEqual(await repo.listEvents(), []);
 });

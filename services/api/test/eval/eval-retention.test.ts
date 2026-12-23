@@ -152,7 +152,7 @@ async function recordWithEvalOn(t: TestContext, config: StorageConfig, ages: Rec
     }
     t.mock.timers.setTime(NOW);
     // The judge can answer late: its scores are younger than their event.
-    for (const id of Object.keys(ages)) await storage.evalRepository.upsertBandEvalScore({ eventId: id, bandName: "Bedhead", relevance: 1 });
+    for (const id of Object.keys(ages)) await storage.evalRepository.upsertBandEvalScores([{ eventId: id, bandName: "Bedhead", relevance: 1 }]);
     await storage.evalRepository.createBaseline("before", aggregateMetrics([], []));
   } finally {
     await storage.close();

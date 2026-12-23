@@ -118,12 +118,43 @@ export function runEvalRepositoryContract(adapterName: string, createRepository:
 
   // ----------------------------------------------------------- band scores
 
-  test(label("upsertBandEvalScore stores one row per band"), async () => {
+  test(label("logEvent stores the scores that come with an event"), async () => {
+    const repo = await createRepository();
+    const eventId = await repo.logEvent(sampleEvent, [
+      { bandName: "Lustmord", listeners: 30000, sourceQuality: "high" },
+      { bandName: "Raison d'être", listeners: 1500 },
+    ]);
+
+    const scores = await repo.listBandEvalScores(eventId);
+    assert.deepEqual(scores.map((s) => [s.bandName, s.listeners]).sort(), [["Lustmord", 30000], ["Raison d'être", 1500]]);
+    assert.equal(scores.find((s) => s.bandName === "Lustmord")?.sourceQuality, "high");
+  });
+
+  test(label("one write may name the same band twice and merges its fields"), async () => {
+    const repo = await createRepository();
+    const eventId = await repo.logEvent(sampleEvent, [
+      { bandName: "Fen", listeners: 4200 },
+      { bandName: "Fen", sourceQuality: "low" },
+    ]);
+    await repo.upsertBandEvalScores([
+      { eventId, bandName: "Fen", relevance: 0.4 },
+      { eventId, bandName: "Fen", discoveryValue: 0.6 },
+    ]);
+
+    const [score, ...others] = await repo.listBandEvalScores(eventId);
+    assert.equal(others.length, 0);
+    assert.deepEqual(
+      [score.listeners, score.sourceQuality, score.relevance, score.discoveryValue],
+      [4200, "low", 0.4, 0.6],
+    );
+  });
+
+  test(label("upsertBandEvalScores stores one row per band"), async () => {
     const repo = await createRepository();
     const eventId = await repo.logEvent(sampleEvent);
 
-    await repo.upsertBandEvalScore({ eventId, bandName: "Lustmord", listeners: 30000, obscurityTier: "cult" });
-    await repo.upsertBandEvalScore({ eventId, bandName: "Raison d'être", listeners: 1500, obscurityTier: "obscure" });
+    await repo.upsertBandEvalScores([{ eventId, bandName: "Lustmord", listeners: 30000, obscurityTier: "cult" }]);
+    await repo.upsertBandEvalScores([{ eventId, bandName: "Raison d'être", listeners: 1500, obscurityTier: "obscure" }]);
 
     const scores = await repo.listBandEvalScores(eventId);
     assert.equal(scores.length, 2);
@@ -132,15 +163,15 @@ export function runEvalRepositoryContract(adapterName: string, createRepository:
     assert.equal(lustmord?.obscurityTier, "cult");
   });
 
-  test(label("upsertBandEvalScore merges fields for the same (event, band)"), async () => {
+  test(label("upsertBandEvalScores merges fields for the same (event, band)"), async () => {
     const repo = await createRepository();
     const eventId = await repo.logEvent(sampleEvent);
 
     // This is how the pipeline writes: the automatic layer scores first, then
     // the judge worker upserts its own fields for the same band later. A second
     // upsert must not blank out what the first one wrote.
-    await repo.upsertBandEvalScore({ eventId, bandName: "Lustmord", listeners: 30000, obscurityTier: "cult" });
-    await repo.upsertBandEvalScore({ eventId, bandName: "Lustmord", sourceQuality: "high" });
+    await repo.upsertBandEvalScores([{ eventId, bandName: "Lustmord", listeners: 30000, obscurityTier: "cult" }]);
+    await repo.upsertBandEvalScores([{ eventId, bandName: "Lustmord", sourceQuality: "high" }]);
 
     const scores = await repo.listBandEvalScores(eventId);
     assert.equal(scores.length, 1);
@@ -149,19 +180,19 @@ export function runEvalRepositoryContract(adapterName: string, createRepository:
     assert.equal(scores[0].sourceQuality, "high");
   });
 
-  test(label("upsertBandEvalScore keeps automatic scores when the judge writes later"), async () => {
+  test(label("upsertBandEvalScores keeps automatic scores when the judge writes later"), async () => {
     const repo = await createRepository();
     const eventId = await repo.logEvent(sampleEvent);
 
-    await repo.upsertBandEvalScore({
+    await repo.upsertBandEvalScores([{
       eventId,
       bandName: "Lustmord",
       listeners: 30000,
       obscurityTier: "cult",
       citationSupportRate: 0.75,
       genericWhyFlag: false,
-    });
-    await repo.upsertBandEvalScore({
+    }]);
+    await repo.upsertBandEvalScores([{
       eventId,
       bandName: "Lustmord",
       relevance: 4,
@@ -170,7 +201,7 @@ export function runEvalRepositoryContract(adapterName: string, createRepository:
       discoveryValue: 4,
       judgeReasoning: "strong match",
       modelId: "mistral-small",
-    });
+    }]);
 
     const [score] = await repo.listBandEvalScores(eventId);
     assert.equal(score.relevance, 4);
@@ -181,21 +212,21 @@ export function runEvalRepositoryContract(adapterName: string, createRepository:
     assert.equal(score.genericWhyFlag, false, "judge upsert must not blank the generic-why flag");
   });
 
-  test(label("upsertBandEvalScore overwrites a field it explicitly sets again"), async () => {
+  test(label("upsertBandEvalScores overwrites a field it explicitly sets again"), async () => {
     const repo = await createRepository();
     const eventId = await repo.logEvent(sampleEvent);
 
-    await repo.upsertBandEvalScore({ eventId, bandName: "Lustmord", listeners: 30000 });
-    await repo.upsertBandEvalScore({ eventId, bandName: "Lustmord", listeners: 42000 });
+    await repo.upsertBandEvalScores([{ eventId, bandName: "Lustmord", listeners: 30000 }]);
+    await repo.upsertBandEvalScores([{ eventId, bandName: "Lustmord", listeners: 42000 }]);
 
     assert.equal((await repo.listBandEvalScores(eventId))[0].listeners, 42000);
   });
 
-  test(label("upsertBandEvalScore round-trips genericWhyFlag true"), async () => {
+  test(label("upsertBandEvalScores round-trips genericWhyFlag true"), async () => {
     const repo = await createRepository();
     const eventId = await repo.logEvent(sampleEvent);
 
-    await repo.upsertBandEvalScore({ eventId, bandName: "Lustmord", genericWhyFlag: true });
+    await repo.upsertBandEvalScores([{ eventId, bandName: "Lustmord", genericWhyFlag: true }]);
 
     assert.equal((await repo.listBandEvalScores(eventId))[0].genericWhyFlag, true);
   });
@@ -210,8 +241,8 @@ export function runEvalRepositoryContract(adapterName: string, createRepository:
     const first = await repo.logEvent({ ...sampleEvent, query: "first" });
     const second = await repo.logEvent({ ...sampleEvent, query: "second" });
 
-    await repo.upsertBandEvalScore({ eventId: first, bandName: "Lustmord" });
-    await repo.upsertBandEvalScore({ eventId: second, bandName: "Coil" });
+    await repo.upsertBandEvalScores([{ eventId: first, bandName: "Lustmord" }]);
+    await repo.upsertBandEvalScores([{ eventId: second, bandName: "Coil" }]);
 
     assert.deepEqual((await repo.listBandEvalScores(first)).map((s) => s.bandName), ["Lustmord"]);
   });
@@ -221,8 +252,8 @@ export function runEvalRepositoryContract(adapterName: string, createRepository:
     const first = await repo.logEvent({ ...sampleEvent, query: "first" });
     const second = await repo.logEvent({ ...sampleEvent, query: "second" });
 
-    await repo.upsertBandEvalScore({ eventId: first, bandName: "Lustmord" });
-    await repo.upsertBandEvalScore({ eventId: second, bandName: "Coil" });
+    await repo.upsertBandEvalScores([{ eventId: first, bandName: "Lustmord" }]);
+    await repo.upsertBandEvalScores([{ eventId: second, bandName: "Coil" }]);
 
     const scores = await repo.listBandEvalScoresByEventIds([first, second]);
     assert.deepEqual(scores.map((s) => s.bandName).sort(), ["Coil", "Lustmord"]);
@@ -231,7 +262,7 @@ export function runEvalRepositoryContract(adapterName: string, createRepository:
   test(label("listBandEvalScoresByEventIds ignores unknown ids"), async () => {
     const repo = await createRepository();
     const eventId = await repo.logEvent(sampleEvent);
-    await repo.upsertBandEvalScore({ eventId, bandName: "Lustmord" });
+    await repo.upsertBandEvalScores([{ eventId, bandName: "Lustmord" }]);
 
     const scores = await repo.listBandEvalScoresByEventIds([eventId, "does-not-exist"]);
     assert.deepEqual(scores.map((s) => s.bandName), ["Lustmord"]);
