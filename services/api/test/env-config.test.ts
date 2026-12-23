@@ -48,6 +48,12 @@ test("validateRuntimeEnv returns defaults for minimal env", () => {
   assert.equal("recommendationTimeoutMs" in config, false);
 });
 
+test("quality records are kept for 90 days unless the operator sets another period", () => {
+  assert.equal(validateRuntimeEnv(REQUIRED).evalRetentionDays, 90);
+  assert.equal(validateRuntimeEnv({ ...REQUIRED, EVAL_RETENTION_DAYS: "" }).evalRetentionDays, 90);
+  assert.equal(validateRuntimeEnv({ ...REQUIRED, EVAL_RETENTION_DAYS: "365" }).evalRetentionDays, 365);
+});
+
 test("validateRuntimeEnv enables eval dashboard when EVAL_DASHBOARD_ENABLED=true", () => {
   const config = validateRuntimeEnv({ ...REQUIRED, EVAL_DASHBOARD_ENABLED: "true" });
   assert.equal(config.evalDashboardEnabled, true);

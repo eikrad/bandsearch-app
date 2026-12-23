@@ -10,7 +10,7 @@
  * mandatory on top of the GDPR duty.
  */
 
-import { CONVERSATION_MEMORY_HOURS, FEEDBACK_RETENTION_DAYS, SEARCH_JOB_KEEP_MINUTES } from "../../../../shared/schemas/src/contracts.js";
+import { CONVERSATION_MEMORY_HOURS, EVAL_RETENTION_DAYS_DEFAULT, FEEDBACK_RETENTION_DAYS, SEARCH_JOB_KEEP_MINUTES } from "../../../../shared/schemas/src/contracts.js";
 
 import english from "../i18n/locales/en.json";
 import { CHAT_DELETION_UNDO_MS } from "../chatDeletions.js";
@@ -19,9 +19,6 @@ import { MAX_KEPT_SEARCHES } from "../pendingSearchStore.js";
 export const LAST_UPDATED = "2026-12-22";
 
 export const MINIMUM_AGE = 16;
-
-/** Stated retention period for pipeline telemetry, per GDPR Art. 5(1)(e). */
-export const RETENTION_DAYS = 90;
 
 export type PolicySection = {
   heading: string;
@@ -79,7 +76,7 @@ export const PRIVACY_POLICY: PolicySection[] = [
   {
     heading: "How long it is kept",
     paragraphs: [
-      english.privacy.telemetryRetention.replace("{{days}}", String(RETENTION_DAYS)),
+      english.privacy.telemetryRetention.replace("{{days}}", String(EVAL_RETENTION_DAYS_DEFAULT)),
       `Feedback on recommendations is deleted after ${FEEDBACK_RETENTION_DAYS} days, or earlier when you delete your account.`,
       `When you continue a chat after a server restart or after its memory expires, the server reads which bands you have seen from the saved cards. A search may also find bands it has yet to show you. These unseen bands stay in server memory for up to ${CONVERSATION_MEMORY_HOURS} hours so you can ask for more.`,
       `A search runs on the server even while the app is closed. Its answer and its cards are saved with the chat. The search job keeps a replay copy in memory for up to ${SEARCH_JOB_KEEP_MINUTES} minutes after it finishes so your app can collect it. The server clears that copy earlier if it restarts or you delete the chat or your account.`,

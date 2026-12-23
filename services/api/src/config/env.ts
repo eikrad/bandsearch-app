@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { POSTGRES_REMOVED_MESSAGE } from "../preferences/preferenceRepository.js";
 import { resolveLlmConfig } from "./models.js";
+import { EVAL_RETENTION_DAYS_DEFAULT } from "../../../../shared/schemas/src/contracts.js";
 
 function parseNumber(value: string | undefined, fallback: number): number {
   const parsed = Number(value);
@@ -122,6 +123,6 @@ export function validateRuntimeEnv(env: NodeJS.ProcessEnv = process.env) {
     evalDashboardPassword,
     evalDashboardWarning,
     // GDPR Art. 5(1)(e): telemetry needs a stated period, and "forever" is not one.
-    evalRetentionDays: parseNumber(env.EVAL_RETENTION_DAYS, 90),
+    evalRetentionDays: parseNumber(env.EVAL_RETENTION_DAYS, EVAL_RETENTION_DAYS_DEFAULT),
   };
 }
