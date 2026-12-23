@@ -110,7 +110,7 @@ Registered by `routes/registerBandsearchRoutes.ts` (auth, recommendations, sessi
 | Preferences | `GET/POST /preferences`, `PATCH/DELETE /preferences/:id`, `GET /preferences/context`, `GET /preferences/export`, `POST /preferences/import`, `POST /preferences/turso/test` |
 | Preference groups | `GET/POST /preferences/groups`, `POST /preferences/groups/auto`, `PATCH/DELETE /preferences/groups/:id`, `POST /preferences/groups/:id/artists`, `DELETE /preferences/groups/:id/artists/:savedBandId` |
 | Account (GDPR) | `GET` and `PUT /account/eval-telemetry` (Art. 21, `{"allowed":boolean}`), `GET /account/export` (Art. 15/20 data export), `POST /account/delete` (Art. 17 erasure, password-confirmed) — see [deployment.md § Privacy and transparency](../deployment.md#privacy-and-transparency) |
-| Eval (404 unless `EVAL_DASHBOARD_ENABLED=true`, HTTP Basic auth on every route) | `GET /eval/events`, `GET /eval/metrics`, `POST /eval/baseline`, `GET /eval/baselines`, `GET /eval/dashboard` |
+| Eval (404 unless `EVAL_DASHBOARD_ENABLED=true`, HTTP Basic auth on every route) | `GET /eval/events`, `GET /eval/metrics`, `POST /eval/baseline`, `GET /eval/baselines`, `GET /eval/dashboard` and its scripts `GET /eval/dashboard.js` (from `eval/dashboard/client.ts`, types stripped at startup) and `GET /eval/chart.js` (Chart.js from npm) |
 
 ---
 
