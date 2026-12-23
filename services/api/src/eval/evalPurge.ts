@@ -14,7 +14,7 @@ export const EVAL_PURGE_REFUSALS = {
   EVAL_DATABASE_NOT_RECOGNISED:
     "expired eval records were not deleted: the tables at DATABASE_PATH are not the ones the eval store creates",
   EVAL_DATES_INVALID:
-    "expired eval records were not deleted: at least one event at DATABASE_PATH has a date in an unknown format",
+    "expired eval records were not deleted: at least one record at DATABASE_PATH has a date in an unknown format",
 } as const;
 
 /** A purge that must not happen. Reports take the text from its code. */
@@ -41,7 +41,8 @@ const SCORES = [
   "evidence_quality REAL", "discovery_value REAL", "judge_reasoning TEXT", "judge_prompt_hash TEXT", "model_id TEXT",
   "created_at TEXT NOT NULL",
 ];
-// Until #307 feedback was eval data and goes with its event.
+// Until #307 feedback was eval data. It goes with its event, or by its own date
+// if an earlier version deleted only the event.
 const LEGACY_FEEDBACK = [
   "id TEXT PRIMARY KEY", "event_id TEXT NOT NULL", "user_id TEXT NOT NULL", "feedback_type TEXT NOT NULL",
   "created_at TEXT NOT NULL",
@@ -80,16 +81,19 @@ function hasTriggers(db: Database): boolean {
   return !!db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'trigger' AND lower(tbl_name) IN ${TABLES}`).get();
 }
 
+/** Old feedback whose event an earlier version already deleted. */
+const ORPHANED = "NOT EXISTS (SELECT 1 FROM recommendation_events WHERE id = event_id COLLATE BINARY)";
+
 /** The cutoff is compared as text, which only works for dates as toISOString() writes them. */
-function hasOnlyIsoDates(db: Database): boolean {
+function hasOnlyIsoDates(db: Database, table: string, where = "TRUE"): boolean {
   return !db.prepare(`
-    SELECT 1 FROM recommendation_events
-    WHERE created_at IS NULL OR created_at IS NOT strftime('%Y-%m-%dT%H:%M:%fZ', created_at) LIMIT 1
+    SELECT 1 FROM ${table} WHERE ${where}
+    AND (created_at IS NULL OR created_at IS NOT strftime('%Y-%m-%dT%H:%M:%fZ', created_at)) LIMIT 1
   `).get();
 }
 
-/** Names the tables whose rows go with their event, or refuses the database. */
-function recogniseEvalTables(db: Database): string[] {
+/** Refuses a database that eval did not create or whose dates cannot be compared. */
+function recogniseEvalTables(db: Database): { hasLegacyFeedback: boolean } {
   const feedback = columnsOf(db, "recommendation_feedback");
   const legacy = sameSet(feedback, LEGACY_FEEDBACK);
   const references = referencesAround(db);
@@ -100,8 +104,10 @@ function recogniseEvalTables(db: Database): string[] {
       || (legacy && sameSet(references, [SCORES_REFERENCE, LEGACY_FEEDBACK_REFERENCE])))
     && !hasTriggers(db);
   if (!recognised) throw new EvalPurgeRefusedError("EVAL_DATABASE_NOT_RECOGNISED");
-  if (!hasOnlyIsoDates(db)) throw new EvalPurgeRefusedError("EVAL_DATES_INVALID");
-  return legacy ? ["band_eval_scores", "recommendation_feedback"] : ["band_eval_scores"];
+  const comparable = hasOnlyIsoDates(db, "recommendation_events")
+    && (!legacy || hasOnlyIsoDates(db, "recommendation_feedback", ORPHANED));
+  if (!comparable) throw new EvalPurgeRefusedError("EVAL_DATES_INVALID");
+  return { hasLegacyFeedback: legacy };
 }
 
 /**
@@ -155,9 +161,14 @@ function deleteExpiredEvents(db: Database, cutoffIso: string): number {
   if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'recommendation_events'").get()) return 0;
   eraseDeletedContent(db);
   return db.transaction(() => {
+    const { hasLegacyFeedback } = recogniseEvalTables(db);
+    // Orphans have only their own date to go by.
+    if (hasLegacyFeedback) {
+      db.prepare(`DELETE FROM recommendation_feedback WHERE created_at < ? AND ${ORPHANED}`).run(cutoffIso);
+    }
     // Children first: better-sqlite3 enforces foreign keys by default and the
     // references do not cascade, so one leftover child row would undo the purge.
-    for (const table of recogniseEvalTables(db)) {
+    for (const table of hasLegacyFeedback ? ["band_eval_scores", "recommendation_feedback"] : ["band_eval_scores"]) {
       db.prepare(
         // BINARY, because a column's own collation could match other events too.
         `DELETE FROM ${table} WHERE event_id COLLATE BINARY IN (SELECT id FROM recommendation_events WHERE created_at < ?)`,
