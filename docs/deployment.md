@@ -342,9 +342,22 @@ metrics and a label the operator types freely, so keep personal data out of it.
 - **Permissions:** the API must be able to write to the file and its directory.
   A purge that fails is logged with `"component":"eval_retention"` and an error
   code, and tried again the next day. The API keeps running.
-- **Unfamiliar tables:** the purge deletes nothing and logs
-  `EVAL_DATABASE_NOT_RECOGNISED` if the tables or dates in the file are not as
-  the eval store writes them.
+- **`EVAL_DATABASE_NOT_RECOGNISED`:** the purge deletes nothing unless the eval
+  tables have exactly the columns, keys and references that the eval store
+  creates, with no triggers and no other table referring to them. Check that
+  `DATABASE_PATH` is the right file. Otherwise undo the change to the tables, or
+  delete the expired records by hand.
+- **`EVAL_DATES_INVALID`:** the purge deletes nothing while any event has a date
+  that is not written like `2026-12-23T08:30:00.000Z`. The query below lists
+  such events. Correct their `created_at`, or delete them after their rows in
+  `band_eval_scores` and, in old files, `recommendation_feedback`. Stop the API
+  and back up the file first, and delete the backup afterwards. The dates of
+  scores do not matter: scores go with their event.
+
+  ```sql
+  SELECT id, created_at FROM recommendation_events
+  WHERE created_at IS NOT strftime('%Y-%m-%dT%H:%M:%fZ', created_at);
+  ```
 - **Large backlogs:** the deletion runs in one go and can hold up requests while
   it lasts. If a first start has very many overdue records, plan it for a quiet
   time.
@@ -358,6 +371,9 @@ recordings in `EVAL_REPLAY_DIR`.
 
 Deletion from the disk can lag behind. `secure_delete` overwrites deleted
 content in the pages SQLite changes. In write-ahead log mode, though, the text
-can stay readable in the main file and in the `-wal` file until a checkpoint
-completes, and an open reader can delay that. A file written by an earlier
-version can also keep a few fragments until SQLite reuses the space.
+can stay readable in the main file until a checkpoint completes, and an open
+reader can delay that. The `-wal` file can keep it even after a complete
+checkpoint, until those frames are overwritten or the file is truncated or
+removed. A file written by an earlier version can also keep a few fragments
+until SQLite reuses the space. Physical erasure across all SQLite stores is
+tracked in [#438](https://github.com/eikrad/bandsearch-app/issues/438).

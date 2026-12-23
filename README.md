@@ -140,7 +140,7 @@ In **Settings → Privacy & data**, clear **Allow automatic quality checks** to
 stop the server recording and scoring new recommendations for your account.
 This also stops the optional second AI model from judging those batches.
 The choice follows your account. Earlier quality records stay until the usual
-purge (90 days by default). Feedback you choose to send is still stored.
+[purge](docs/deployment.md#retention-of-quality-records) (90 days by default). Feedback you choose to send is still stored.
 
 By default Render receives API requests and Turso stores account data and chats. Your search text goes to Scaleway (language model, hosted in France) and Brave Search; only artist names go to MusicBrainz and, if enabled, Last.fm. Recommendations are marked as AI-generated. The privacy policy is in the app under **Settings → Privacy & data**; details are in [docs/deployment.md](docs/deployment.md#privacy-and-transparency). The AI literacy note, the DPIA screening and the processor terms check are in [docs/privacy/](docs/privacy/ai-literacy.md).
 
