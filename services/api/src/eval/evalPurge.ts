@@ -7,7 +7,8 @@ const LOCK_WAIT_MS = 1000;
 const LOCK_ATTEMPTS = 3;
 const LOCK_PAUSE_MS = 250;
 
-const REFUSALS = {
+/** What an operator reads about a refused purge, by error code. */
+export const EVAL_PURGE_REFUSALS = {
   EVAL_DATABASE_IS_REPLICA:
     "expired eval records were not deleted: DATABASE_PATH and TURSO_SYNC_PATH lead to the same file; give each its own",
   EVAL_DATABASE_NOT_RECOGNISED:
@@ -16,11 +17,11 @@ const REFUSALS = {
     "expired eval records were not deleted: at least one event at DATABASE_PATH has a date in an unknown format",
 } as const;
 
-/** A purge that must not happen. Codes and messages are fixed, so safe to log. */
+/** A purge that must not happen. Reports take the text from its code. */
 export class EvalPurgeRefusedError extends Error {
   override name = "EvalPurgeRefusedError";
-  constructor(readonly code: keyof typeof REFUSALS) {
-    super(REFUSALS[code]);
+  constructor(readonly code: keyof typeof EVAL_PURGE_REFUSALS) {
+    super(EVAL_PURGE_REFUSALS[code]);
   }
 }
 

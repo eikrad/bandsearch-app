@@ -1,5 +1,5 @@
 import { writeStructuredLog } from "../http/structuredLog.js";
-import { EvalPurgeRefusedError } from "./evalPurge.js";
+import { EVAL_PURGE_REFUSALS } from "./evalPurge.js";
 
 type LogEntry = Record<string, unknown>;
 type ErrorLogger = { error?: (entry: LogEntry) => unknown };
@@ -13,29 +13,36 @@ const KNOWN_CODES = [
   "EACCES", "EPERM", "EROFS", "EIO", "ELOOP", "ENAMETOOLONG", "EMFILE", "ENFILE", "EBUSY",
 ];
 
-function describeFailure(error: unknown): LogEntry {
-  const report = (code: string, message = "expired eval records could not be deleted; the next daily run tries again") =>
-    ({ component: "eval_retention", message, code });
+const FAILED = "expired eval records could not be deleted; the next daily run tries again";
+
+/** Only text and codes written in this repository, whatever the error holds. */
+function describeFailure(error: unknown): { message: string; code: string } {
   try {
-    if (error instanceof EvalPurgeRefusedError) return report(error.code, error.message);
     const code = error instanceof Error && "code" in error ? error.code : undefined;
-    if (typeof code !== "string") return report("unknown");
-    return report(KNOWN_CODES.find((known) => code === known || code.startsWith(`${known}_`)) ?? "unknown");
+    if (typeof code !== "string") return { message: FAILED, code: "unknown" };
+    const refusal = Object.entries(EVAL_PURGE_REFUSALS).find(([known]) => code === known);
+    if (refusal) return { message: refusal[1], code: refusal[0] };
+    return { message: FAILED, code: KNOWN_CODES.find((known) => code === known || code.startsWith(`${known}_`)) ?? "unknown" };
   } catch {
-    return report("unknown");
+    return { message: FAILED, code: "unknown" };
   }
 }
 
-/** Reports a failed purge. Never throws, whatever the error or the logger does. */
+/** Reports a failed purge. Never throws, whatever the error or the logs do. */
 export async function reportEvalPurgeFailure(error: unknown, logger?: ErrorLogger): Promise<void> {
-  const entry = describeFailure(error);
+  const entry = { component: "eval_retention", ...describeFailure(error) };
   try {
     if (logger?.error) {
-      await logger.error(entry);
+      // A copy: the logger may alter it, and the server log may still need ours.
+      await logger.error({ ...entry });
       return;
     }
   } catch {
     // The server log below takes over from a logger that failed.
   }
-  writeStructuredLog("error", entry);
+  try {
+    writeStructuredLog("error", entry);
+  } catch {
+    // Nowhere left to report to, and the API must keep running.
+  }
 }
