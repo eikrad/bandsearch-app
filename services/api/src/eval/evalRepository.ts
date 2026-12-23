@@ -262,7 +262,39 @@ function mapScoreRow(row: BandScoreRow): BandEvalScore {
   };
 }
 
+/** Until #307 the eval store kept feedback itself, tied to its events by a
+ * foreign key. Today's table of the same name is account data without one. */
+function hasLegacyFeedback(db: Database): boolean {
+  const references = db.prepare("PRAGMA foreign_key_list(recommendation_feedback)").all() as { table: string }[];
+  return references.some((reference) => reference.table === "recommendation_events");
+}
+
+/** Deletes events created before `cutoffIso` with everything that refers to them. */
+function purgeExpiredEvents(db: Database, cutoffIso: string): number {
+  // Children first: better-sqlite3 enforces foreign keys by default and the
+  // references do not cascade, so one leftover child row would undo the purge.
+  return db.transaction(() => {
+    const children = hasLegacyFeedback(db) ? ["band_eval_scores", "recommendation_feedback"] : ["band_eval_scores"];
+    for (const table of children) {
+      db.prepare(
+        `DELETE FROM ${table} WHERE event_id IN (SELECT id FROM recommendation_events WHERE created_at < ?)`,
+      ).run(cutoffIso);
+    }
+    return db.prepare("DELETE FROM recommendation_events WHERE created_at < ?").run(cutoffIso).changes;
+  }).immediate();
+}
+
+/**
+ * Overwrites deleted search texts, which otherwise stay readable in the file.
+ * Set it before writing, not just before deleting: SQLite also leaves copies
+ * behind when it moves rows between pages.
+ */
+function eraseDeletedContent(db: Database) {
+  db.pragma("secure_delete = ON");
+}
+
 export function createSqliteEvalRepository({ db }: { db: Database }): EvalRepository {
+  eraseDeletedContent(db);
   db.exec(`
     CREATE TABLE IF NOT EXISTS recommendation_events (
       id                   TEXT PRIMARY KEY,
@@ -309,16 +341,7 @@ export function createSqliteEvalRepository({ db }: { db: Database }): EvalReposi
 
   return {
     async purgeEventsOlderThan(cutoffIso) {
-      // Children first: this connection does not enable foreign_keys, so the
-      // declared references do not cascade here.
-      const purge = db.transaction((cutoff: string) => {
-        db.prepare(
-          `DELETE FROM band_eval_scores
-           WHERE event_id IN (SELECT id FROM recommendation_events WHERE created_at < ?)`,
-        ).run(cutoff);
-        return db.prepare("DELETE FROM recommendation_events WHERE created_at < ?").run(cutoff).changes;
-      });
-      return purge(cutoffIso);
+      return purgeExpiredEvents(db, cutoffIso);
     },
 
     async logEvent(input) {
