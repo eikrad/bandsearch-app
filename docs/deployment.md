@@ -31,7 +31,7 @@ Common optional variables:
 | `REGISTRATION_OPEN` | `true` | `false` rejects every `POST /auth/register` |
 | `PREFERENCE_STORE` | `sqlite` | `sqlite`, `memory`, `turso` or `turso-sync` ([Storage](#storage)) |
 | `MUSICBRAINZ_EXTRACT_PATH` | — | Local MusicBrainz artist extract ([below](#musicbrainz-artist-extract)); unset, every lookup goes to the web service |
-| `DATABASE_PATH` | `bandsearch.db` | SQLite file, as a plain path. The API refuses to start on a `file:` URI or a path containing `?` |
+| `DATABASE_PATH` | `bandsearch.db` | SQLite file, as a plain path. The API refuses to start on a `file:` URI |
 | `LASTFM_API_KEY` | — | Last.fm: similar artists, listener counts, tags, biographies, image fallback |
 | `LANGSMITH_API_KEY` | — | LangSmith tracing |
 | `RESEARCH_TIMEOUT_MS` | `180000` | Deadline for one search, ranking included; ranking keeps up to 20 s of it |
