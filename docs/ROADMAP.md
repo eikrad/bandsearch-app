@@ -144,7 +144,14 @@ place and is now under Deferred; #180's premise changed (see item 3).
    (operator controller notice ✓ Done), #136 (Art. 4 AI-literacy note, DPIA
    screening: both written 2026-12-14 in `docs/privacy/`, the processor check
    is half done — Last.fm pages unreadable by the fetcher, Turso's plan, region
-   and DPA need the owner; open until then). Then #248 (judge scores on live searches), which must respect the account choice from #132.
+   and DPA need the owner; open until then). Then #248 (judge scores on live searches), which must respect the account choice from #132:
+   - [x] Step 1: `EVAL_ENABLED` separate from the dashboard, evaluation only for
+     saved answers, judge calls that end on timeout, unreadable opt-out counts
+     as no ✓ Done
+   - [ ] Step 2: records in the account database on Turso, recorded sampling,
+     bounded judge queue, coverage on the dashboard, privacy policy text
+   - [ ] Step 3 (owner): settle Turso's plan, region and DPA, then switch it on
+     in `render.yaml`
 7. **Phase 11 — Android.** #159 (endpoint default, shares the default with
    #238), then #156 (the seven views, the largest item) together with #154
    (card action touch targets, the same 44 px rule), #157, #158. #259 (spoken

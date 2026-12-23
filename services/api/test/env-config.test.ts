@@ -101,6 +101,31 @@ test("a dashboard set up before EVAL_ENABLED existed warns that recording has st
   }
 });
 
+test("tracing of prompts is warned about by the variable that is on, whatever the others say", () => {
+  const key = { ...REQUIRED, LANGSMITH_API_KEY: "ls" };
+  // LangChain starts tracing when any of these four is on, so one set to false protects nothing.
+  for (const name of ["LANGSMITH_TRACING", "LANGSMITH_TRACING_V2", "LANGCHAIN_TRACING_V2", "LANGCHAIN_TRACING"]) {
+    for (const EVAL_ENABLED of ["true", "false"]) {
+      const { promptWarnings } = validateRuntimeEnv({ ...key, LANGSMITH_TRACING: "false", EVAL_ENABLED, [name]: "true" });
+      assert.equal(promptWarnings.length, 1, name);
+      assert.match(promptWarnings[0], new RegExp(`LangSmith.*search texts.*Unset ${name} `));
+    }
+  }
+  const { promptWarnings } = validateRuntimeEnv({ ...key, LANGSMITH_TRACING: "true", LANGCHAIN_TRACING_V2: "true" });
+  assert.match(promptWarnings.join(), /Unset LANGSMITH_TRACING, LANGCHAIN_TRACING_V2 /);
+});
+
+test("printing every prompt to the server log is warned about", () => {
+  const [warning, ...others] = validateRuntimeEnv({ ...REQUIRED, LANGCHAIN_VERBOSE: "true" }).promptWarnings;
+  assert.match(warning, /server log.*search texts.*Unset LANGCHAIN_VERBOSE /);
+  assert.deepEqual(others, []);
+});
+
+test("without tracing or verbose output there is no warning about prompts", () => {
+  assert.deepEqual(validateRuntimeEnv(REQUIRED).promptWarnings, []);
+  assert.deepEqual(validateRuntimeEnv({ ...REQUIRED, LANGSMITH_TRACING: "false", LANGCHAIN_VERBOSE: "false" }).promptWarnings, []);
+});
+
 test("the eval dashboard warns at startup only when its routes have no usable password", () => {
   const enabled = { ...REQUIRED, EVAL_ENABLED: "false", EVAL_DASHBOARD_ENABLED: "true" };
   for (const value of [undefined, "", "   "]) {

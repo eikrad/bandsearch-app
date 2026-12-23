@@ -33,7 +33,7 @@ Common optional variables:
 | `MUSICBRAINZ_EXTRACT_PATH` | — | Local MusicBrainz artist extract ([below](#musicbrainz-artist-extract)); unset, every lookup goes to the web service |
 | `DATABASE_PATH` | `bandsearch.db` | SQLite file, as a plain path. The API refuses to start on a `file:` URI |
 | `LASTFM_API_KEY` | — | Last.fm: similar artists, listener counts, tags, biographies, image fallback |
-| `LANGSMITH_API_KEY` | — | LangSmith tracing |
+| `LANGSMITH_TRACING` / `LANGSMITH_API_KEY` | `false` / — | LangSmith tracing of every model call, for development. Leave it off on [servers with users](#privacy-and-transparency) |
 | `RESEARCH_TIMEOUT_MS` | `180000` | Deadline for one search, ranking included; ranking keeps up to 20 s of it |
 | `RESEARCH_TARGET_VERIFIED_CANDIDATES` | `8` | Verified bands wanted before reflection stops |
 | `RESEARCH_MAX_INITIAL_SEARCHES` / `RESEARCH_MAX_REFLECTION_SEARCHES` / `RESEARCH_TOTAL_SEARCH_BUDGET` | `6` / `4` / `10` | Brave search caps for the first pass, for reflection, and in total |
@@ -329,6 +329,18 @@ older choice until replicas sync. A memory deployment loses the choice along
 with the account on restart. Earlier events and scores remain outside account
 export and deletion until the [purge](#retention-of-quality-records) (90 days by
 default). A chat ID or batch ID may link them to an account.
+
+Leave `LANGSMITH_TRACING` off on servers with users; `render.yaml` sets it to
+`false`. Traces carry the full prompts, so LangSmith receives every search text
+and chat context, and with live evaluation the judge's prompts as well. The
+privacy policy does not name LangSmith.
+
+That line in `render.yaml` does not switch off the other names: LangChain also
+traces when `LANGSMITH_TRACING_V2`, `LANGCHAIN_TRACING_V2` or
+`LANGCHAIN_TRACING` is `true`, so remove any of them from the Render dashboard.
+`LANGCHAIN_VERBOSE=true` sends nothing to LangSmith but prints every prompt to
+the server log; leave it off too. The API warns at startup and names each of
+these variables that is on, with or without live evaluation.
 
 Leave `EVAL_REPLAY_DIR` unset on servers with users. It can record requests
 before the account check. Restrict [live evaluation](#live-evaluation) to
