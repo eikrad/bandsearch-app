@@ -382,9 +382,9 @@ flowchart LR
 | **2 — LLM-as-Judge** | Async, fire-and-forget | Eligible batches with a configured judge | The Scaleway judge (`SCW_JUDGE_MODEL`) scores each band on `relevance`, `obscurity_fit`, `evidence_quality`, `discovery_value` |
 Eval data is stored in `recommendation_events`, `band_eval_scores` and `eval_baselines`, in local SQLite (in memory for memory installs) and only while `EVAL_ENABLED=true`; the dashboard alone reads what is there. With both off the eval store records and returns nothing. Events past `EVAL_RETENTION_DAYS` go with their scores at startup and daily, whether eval is on or off (`eval/retiredEvalRepository.ts` purges an existing file, #429).
 
-The dashboard and all four JSON endpoints share one HTTP Basic challenge
-(`eval` realm), independent of account auth. Without a nonblank
-`EVAL_DASHBOARD_PASSWORD` the API warns at startup and refuses all five
+The dashboard page, its two scripts and the four JSON endpoints share one HTTP
+Basic challenge (`eval` realm), independent of account auth. Without a nonblank
+`EVAL_DASHBOARD_PASSWORD` the API warns at startup and refuses all seven
 routes with 401. [Live evaluation](../deployment.md#live-evaluation) does not depend on it.
 
 Recommendation feedback (the one-tap batch reactions) is not eval data
