@@ -1,7 +1,7 @@
 import { resolveRecommendationFacadeInput } from "../src/recommendations.js";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { link, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { withStorageDirectory } from "./helpers/storageDirectory.js";
@@ -566,14 +566,19 @@ for (const backend of ["memory", "sqlite", "turso", "turso-sync"] as const) {
 for (const [description, linkTo] of [
   ["the same path", async (_directory: string, replica: string) => replica],
   ["a linked file", async (directory: string, replica: string) => {
-    const link = path.join(directory, "linked.db");
-    await symlink(replica, link, "file");
-    return link;
+    const linked = path.join(directory, "linked.db");
+    await symlink(replica, linked, "file");
+    return linked;
+  }],
+  ["a hard link", async (directory: string, replica: string) => {
+    const linked = path.join(directory, "hard-linked.db");
+    await link(replica, linked);
+    return linked;
   }],
   ["a linked directory", async (directory: string, replica: string) => {
-    const link = path.join(directory, "linked");
-    await symlink(path.dirname(replica), link, "junction");
-    return path.join(link, path.basename(replica));
+    const linked = path.join(directory, "linked");
+    await symlink(path.dirname(replica), linked, "junction");
+    return path.join(linked, path.basename(replica));
   }],
   // better-sqlite3 trims file names. Checking the untrimmed name would examine
   // this empty decoy and then open the replica. (Windows drops the space itself.)
@@ -582,7 +587,7 @@ for (const [description, linkTo] of [
     return `${replica} `;
   }],
 ] as const) {
-  test(`the eval purge never opens the turso-sync replica through ${description}`, async (context) => withStorageDirectory(context.name, __filename, async (directory) => {
+  test(`the eval purge never opens the turso-sync replica through ${description}`, async (context) => withStorageDirectory(context, __filename, async (directory) => {
     const tursoSyncPath = path.join(directory, "data", "replica.db");
     await mkdir(path.dirname(tursoSyncPath));
     const { client } = await createTursoSyncRepositories({ tursoSyncPath });
