@@ -31,6 +31,7 @@ import type { BandsearchRouteContext } from "./routes/registerBandsearchRoutes.j
 import type { LlmConfig } from "./config/models.js";
 import { createStorage, type StorageConfig } from "./storage/createStorage.js";
 import type { StorageRepositories } from "./storage/storageRepositories.js";
+import { EVAL_RETENTION_DAYS_DEFAULT } from "../../../shared/schemas/src/contracts.js";
 
 type AppRuntimeConfig = StorageConfig & {
   corsOrigin?: string;
@@ -243,7 +244,7 @@ export function createApp({
   // While eval is enabled, enforce its retention period. .unref() prevents the
   // daily timer from holding the process open in tests and CLIs.
   if (runtimeConfig.evalDashboardEnabled) {
-    const retentionDays = runtimeConfig.evalRetentionDays ?? 90;
+    const retentionDays = runtimeConfig.evalRetentionDays ?? EVAL_RETENTION_DAYS_DEFAULT;
     const purgeExpiredEvents = () => {
       const cutoff = new Date(Date.now() - retentionDays * 24 * 60 * 60 * 1000).toISOString();
       void resolvedEvalRepository.purgeEventsOlderThan(cutoff).catch(() => {
