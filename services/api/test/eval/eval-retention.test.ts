@@ -36,6 +36,61 @@ test("a failed purge is reported without the stored search text or the file path
   assert.doesNotMatch(JSON.stringify(entries), /slowcore|eval\.db/);
 });
 
+/** Starts the API with an eval store whose purge fails with `error`. */
+async function startWithFailingPurge(error: unknown, logger?: NonNullable<Parameters<typeof createApp>[0]>["logger"]) {
+  createApp({
+    logger,
+    runtimeConfig: { evalDashboardEnabled: true },
+    evalRepository: { ...createInMemoryEvalRepository(), purgeEventsOlderThan: () => Promise.reject(error) },
+  });
+  await settle();
+}
+
+test("a failed purge is reported to a logger whose methods need their object", async () => {
+  class Logger {
+    readonly entries: LogEntry[] = [];
+    warn(entry: LogEntry) { this.entries.push(entry); }
+    error(entry: LogEntry) { this.entries.push(entry); }
+  }
+  const logger = new Logger();
+  await startWithFailingPurge(new Error("broken"), logger);
+  assert.deepEqual(logger.entries.map((entry) => entry.component), ["eval_retention"]);
+});
+
+test("a purge report never repeats what an error claims about itself", async () => {
+  const secret = "slowcore for a sad week in /home/user/eval.db";
+  const named = new Error("broken");
+  named.name = secret;
+  const throwing = Object.defineProperty(new Error("broken"), "code", { get() { throw new Error(secret); } });
+  for (const error of [
+    Object.assign(new Error("broken"), { code: secret }),
+    Object.assign(new Error("broken"), { code: `SQLITE_BUSY_${secret}` }),
+    Object.assign(new Error("broken"), { code: "SQLITE_SLOWCORE" }),
+    named, throwing, secret, undefined,
+  ]) {
+    const { entries, logger } = captureErrors();
+    await startWithFailingPurge(error, logger);
+    assert.equal(entries.length, 1);
+    assert.doesNotMatch(JSON.stringify(entries), /slowcore|eval\.db/i);
+  }
+});
+
+for (const [description, error] of [
+  ["throws", () => { throw new Error("slowcore for a sad week"); }],
+  ["rejects", () => Promise.reject(new Error("slowcore for a sad week"))],
+] as const) {
+  test(`a failed purge still reaches the server log when the logger ${description}`, async (t) => {
+    const lines: string[] = [];
+    t.mock.method(console, "error", (line: string) => { lines.push(line); });
+    await startWithFailingPurge(Object.assign(new Error("broken"), { code: "SQLITE_FULL" }), { warn() {}, error });
+    assert.equal(lines.length, 1);
+    const entry = JSON.parse(lines[0]) as LogEntry;
+    assert.equal(entry.component, "eval_retention");
+    assert.equal(entry.code, "SQLITE_FULL");
+    assert.doesNotMatch(lines[0], /slowcore/);
+  });
+}
+
 test("a failed purge reaches the server log when no logger is configured", async (t) => {
   const lines: string[] = [];
   t.mock.method(console, "error", (line: string) => { lines.push(line); });
