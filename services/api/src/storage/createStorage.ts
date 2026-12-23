@@ -14,6 +14,7 @@ import {
   createSqliteEvalRepository,
   type EvalRepository,
 } from "../eval/evalRepository.js";
+import { createRetiredEvalRepository } from "../eval/retiredEvalRepository.js";
 import { createTursoSyncRepositories } from "../turso/tursoSyncRepositories.js";
 import { createTursoRepositories, type StorageRepositories } from "./storageRepositories.js";
 
@@ -32,10 +33,17 @@ export type StorageOverrides = Partial<StorageRepositories> & { evalRepository?:
 /**
  * Every store the API uses. Account repositories share one backend. Eval
  * telemetry is operator data and never lives on Turso: a local SQLite file
- * (or memory on a memory install) while the dashboard is enabled, otherwise a
- * no-op that records nothing.
+ * (or memory on a memory install) while the dashboard is enabled. Otherwise it
+ * records nothing and only purges what an earlier run left in that file.
  */
-export type Storage = StorageRepositories & { evalRepository: EvalRepository; close(): Promise<void> };
+export type Storage = StorageRepositories & {
+  evalRepository: EvalRepository;
+  close(): Promise<void>;
+  /** Aborted by close(), so scheduled work on these stores can end with them. */
+  closeSignal: AbortSignal;
+};
+
+const DEFAULT_TURSO_SYNC_PATH = "bandsearch-sync.db";
 
 /**
  * Select defaults once. Overrides replace only the named repository; they never
@@ -74,14 +82,25 @@ export function createStorage(
     }
     return tursoRepositories;
   };
+  const closing = new AbortController();
   async function close() {
+    closing.abort();
     evalDatabase?.close();
     database?.close();
     client?.close();
   }
   const selectEvalRepository = (): EvalRepository => {
     if (overrides.evalRepository) return overrides.evalRepository;
-    if (!config.evalDashboardEnabled) return createNoOpEvalRepository();
+    if (!config.evalDashboardEnabled) {
+      // A memory install touches no file, not even one an earlier setup left.
+      return store === "memory" || !config.databasePath
+        ? createNoOpEvalRepository()
+        : createRetiredEvalRepository({
+            databasePath: config.databasePath,
+            replicaPath: store === "turso-sync" ? config.tursoSyncPath ?? DEFAULT_TURSO_SYNC_PATH : undefined,
+            closeSignal: closing.signal,
+          });
+    }
     if (store === "memory") return createInMemoryEvalRepository();
     evalDatabase = new Database(config.databasePath || ":memory:");
     return createSqliteEvalRepository({ db: evalDatabase });
@@ -128,6 +147,7 @@ export function createStorage(
       ),
       evalRepository: selectEvalRepository(),
       close,
+      closeSignal: closing.signal,
     };
   } catch (error) {
     void close();
@@ -140,7 +160,7 @@ export async function openStorage(config: StorageConfig = {}): Promise<Storage> 
   if (config.preferenceStore !== "turso-sync") return createStorage(config);
   const { client, ...repositories } = await createTursoSyncRepositories({
     ...config,
-    tursoSyncPath: config.tursoSyncPath ?? "bandsearch-sync.db",
+    tursoSyncPath: config.tursoSyncPath ?? DEFAULT_TURSO_SYNC_PATH,
   });
   try {
     const storage = createStorage(config, repositories);
