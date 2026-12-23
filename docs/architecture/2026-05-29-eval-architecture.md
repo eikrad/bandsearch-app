@@ -398,13 +398,14 @@ A band is *met* when every constraint holds, *missed* when any fails, *unknown* 
 
 **Access:** `GET /eval/dashboard` — served as a static HTML page by Express.
 
-**Guard:** Only active when `EVAL_DASHBOARD_ENABLED=true`. Optional `EVAL_DASHBOARD_PASSWORD` adds HTTP Basic Auth.
+**Guard:** Only active when `EVAL_DASHBOARD_ENABLED=true`. The page and all four JSON routes require HTTP Basic auth with `EVAL_DASHBOARD_PASSWORD`. A missing password locks them with 401.
 
-**No new service, no new port, no build pipeline.** The page is ~200 lines of vanilla JS fetching from three JSON endpoints:
+**No new service, no new port, no build pipeline.** The page fetches metrics and events with the browser’s same-origin credentials. Operators can also list and create baselines through the API.
 
 ```
 GET /eval/metrics          — aggregated scores + delta vs. active baseline
 GET /eval/events?limit=50  — recent recommendation_events with scores, filterable
+GET /eval/baselines        — list saved snapshots
 POST /eval/baseline        — create a named snapshot of current aggregated metrics
 ```
 
@@ -487,7 +488,7 @@ services/eval/
 | `SCW_SECRET_KEY` | No | — | Enables LLM-as-judge (Layer 2) on Scaleway. Without it, only automatic scoring runs. (Was `ANTHROPIC_API_KEY` in this design, then `MISTRAL_API_KEY`; see ADR 0004.) |
 | `SCW_JUDGE_MODEL` | No | `gemma-4-26b-a4b-it` | Judge model, chosen by calibration (ADR 0004, update 2026-11-23). |
 | `EVAL_DASHBOARD_ENABLED` | No | `false` | Activates `/eval/dashboard` and eval API routes. |
-| `EVAL_DASHBOARD_PASSWORD` | No | — | HTTP Basic Auth password for dashboard. Username: `eval`. |
+| `EVAL_DASHBOARD_PASSWORD` | For HTTP access | — | Generated Basic auth password for all live eval routes. Any username works. |
 
 `LASTFM_API_KEY` is already present in the codebase — no change needed there.
 

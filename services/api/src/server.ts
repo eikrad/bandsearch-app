@@ -17,6 +17,10 @@ async function start() {
     console.warn(JSON.stringify({ level: "warn", component: "llm_config", message: warning }));
   }
 
+  if (runtimeConfig.evalDashboardWarning) {
+    console.warn(JSON.stringify({ level: "warn", component: "eval_config", message: runtimeConfig.evalDashboardWarning }));
+  }
+
   const storage = await openStorage(runtimeConfig);
 
   // Configured but missing is an error: falling back to the web service would

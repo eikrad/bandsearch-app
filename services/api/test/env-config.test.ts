@@ -53,6 +53,19 @@ test("validateRuntimeEnv enables eval dashboard when EVAL_DASHBOARD_ENABLED=true
   assert.equal(config.evalDashboardEnabled, true);
 });
 
+test("live evaluation warns at startup only when its routes have no usable password", () => {
+  const enabled = { ...REQUIRED, EVAL_DASHBOARD_ENABLED: "true" };
+  for (const value of [undefined, "", "   "]) {
+    const config = validateRuntimeEnv({ ...enabled, EVAL_DASHBOARD_PASSWORD: value });
+    assert.equal(config.evalDashboardEnabled, true);
+    assert.match(config.evalDashboardWarning ?? "", /EVAL_DASHBOARD_PASSWORD.*401/);
+  }
+  assert.equal(validateRuntimeEnv(REQUIRED).evalDashboardWarning, undefined);
+  const configured = validateRuntimeEnv({ ...enabled, EVAL_DASHBOARD_PASSWORD: " secret " });
+  assert.equal(configured.evalDashboardPassword, "secret");
+  assert.equal(configured.evalDashboardWarning, undefined);
+});
+
 test("validateRuntimeEnv pipelineReadyTimeoutMs defaults to 45000", () => {
   const config = validateRuntimeEnv({ ...REQUIRED });
   assert.equal(config.pipelineReadyTimeoutMs, 45000);

@@ -110,7 +110,7 @@ Registered by `routes/registerBandsearchRoutes.ts` (auth, recommendations, sessi
 | Preferences | `GET/POST /preferences`, `PATCH/DELETE /preferences/:id`, `GET /preferences/context`, `GET /preferences/export`, `POST /preferences/import`, `POST /preferences/turso/test` |
 | Preference groups | `GET/POST /preferences/groups`, `POST /preferences/groups/auto`, `PATCH/DELETE /preferences/groups/:id`, `POST /preferences/groups/:id/artists`, `DELETE /preferences/groups/:id/artists/:savedBandId` |
 | Account (GDPR) | `GET` and `PUT /account/eval-telemetry` (Art. 21, `{"allowed":boolean}`), `GET /account/export` (Art. 15/20 data export), `POST /account/delete` (Art. 17 erasure, password-confirmed) — see [deployment.md § Privacy and transparency](../deployment.md#privacy-and-transparency) |
-| Eval (404 unless `EVAL_DASHBOARD_ENABLED=true`) | `GET /eval/events`, `GET /eval/metrics`, `POST /eval/baseline`, `GET /eval/baselines`, `GET /eval/dashboard` (Basic Auth if `EVAL_DASHBOARD_PASSWORD` is set) |
+| Eval (404 unless `EVAL_DASHBOARD_ENABLED=true`, HTTP Basic auth on every route) | `GET /eval/events`, `GET /eval/metrics`, `POST /eval/baseline`, `GET /eval/baselines`, `GET /eval/dashboard` |
 
 ---
 
@@ -375,7 +375,10 @@ flowchart LR
 | **2 — LLM-as-Judge** | Async, fire-and-forget | Eligible batches with a configured judge | The Scaleway judge (`SCW_JUDGE_MODEL`) scores each band on `relevance`, `obscurity_fit`, `evidence_quality`, `discovery_value` |
 Eval data is stored in `recommendation_events`, `band_eval_scores` and `eval_baselines`, in local SQLite (in memory for memory installs) and only while `EVAL_DASHBOARD_ENABLED=true`; otherwise the eval store is a no-op.
 
-`EVAL_DASHBOARD_PASSWORD` protects the HTML at `GET /eval/dashboard` only. Restrict access to the JSON routes separately.
+The dashboard and all four JSON endpoints share one HTTP Basic challenge
+(`eval` realm), independent of account auth. Without a nonblank
+`EVAL_DASHBOARD_PASSWORD` the API warns at startup and refuses all five
+routes with 401. [Live evaluation](../deployment.md#live-evaluation) continues.
 
 Recommendation feedback (the one-tap batch reactions) is not eval data
 (#307). It lives

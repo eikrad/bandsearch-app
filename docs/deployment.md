@@ -38,8 +38,8 @@ Common optional variables:
 | `RESEARCH_TARGET_VERIFIED_CANDIDATES` | `8` | Verified bands wanted before reflection stops |
 | `RESEARCH_MAX_INITIAL_SEARCHES` / `RESEARCH_MAX_REFLECTION_SEARCHES` / `RESEARCH_TOTAL_SEARCH_BUDGET` | `6` / `4` / `10` | Brave search caps for the first pass, for reflection, and in total |
 | `CORS_ORIGIN` | `*` (`.env.example` sets `http://localhost:1420`) | Allowed browser origin |
-| `EVAL_DASHBOARD_ENABLED` | `false` | Records eval telemetry and exposes `/eval/*` |
-| `EVAL_DASHBOARD_PASSWORD` | — | HTTP Basic Auth for `GET /eval/dashboard` |
+| `EVAL_DASHBOARD_ENABLED` | `false` | Records eval telemetry and enables password-protected [live evaluation](#live-evaluation) routes |
+| `EVAL_DASHBOARD_PASSWORD` | — | Generated operator password for all `/eval/*` routes, including the dashboard |
 | `EVAL_RETENTION_DAYS` | `90` | How long recommendation events are kept |
 
 ## Storage
@@ -160,6 +160,37 @@ limited to 20 requests per 15 minutes per client IP, and
 `REGISTRATION_OPEN=false` closes registration completely. Registering returns a
 token and a **recovery code**, the only way to reset a forgotten password.
 
+### Live evaluation
+
+With `EVAL_DASHBOARD_ENABLED=false` (the default), all eval routes return 404.
+To use the dashboard, generate a unique password in a password manager, set
+`EVAL_DASHBOARD_PASSWORD` as a server secret and enable evaluation. Restart
+the API after changing either setting. Use HTTPS beyond loopback and keep
+Authorization headers out of proxy logs.
+
+Open `/eval/dashboard` and enter `eval` and the password **at the browser
+prompt**. Any username works. The browser reuses the login for the page's
+metrics and events requests. A URL such as
+`https://eval:password@host/eval/dashboard` can load the page but both
+fetches fail with “Request cannot be constructed from a URL that includes
+credentials”. URLs also expose secrets in history and logs. For scripts,
+supply Basic auth on every request. To enter the password interactively,
+run `curl --user eval https://host/eval/metrics`. Responses use `no-store`,
+but the browser may remember the login.
+
+A missing or blank password triggers a startup warning and locks all five
+routes with 401, even locally. **Recording and scoring still run.** Disable
+evaluation to stop collection. Enforced account auth refuses to start without
+`JWT_SECRET` because it cannot enforce account access. Here the API can deny
+every eval request and keep unrelated searches running. Neither progressive
+account access nor a valid account token grants dashboard access.
+
+Loopback alone cannot protect an open dashboard. With the default
+`CORS_ORIGIN=*`, a website the operator visits could read local search text
+from `/eval/events` if it were passwordless. Keep credentialed cross-origin
+requests disabled. Baseline creation requires a JSON body such as
+`{"label":"v1"}`, so a simple browser form cannot create a snapshot.
+
 ### Administering a closed beta
 
 There is no admin UI or endpoint: the admin is whoever holds the database
@@ -260,9 +291,11 @@ export and deletion until the purge (90 days by default, at startup and daily
 while evaluation is enabled). A chat ID or batch ID may link them to an account.
 
 Leave `EVAL_REPLAY_DIR` unset on servers with users. It can record requests
-before the account check. Restrict access to all `/eval/*` routes if enabling
-evaluation. The dashboard password only protects the HTML page, leaving the
-events, metrics and baseline endpoints accessible without that password.
+before the account check. Restrict [live evaluation](#live-evaluation) to
+trusted operators. The same password protects the page, search texts and
+scores, metrics, baseline list and baseline creation. Keep production scoring
+off until the demonstrated stored-script exploit in the dashboard (#434) is
+fixed. A stored search can run script with the operator's access.
 
 The written records behind the policy are in `docs/privacy/`: the
 [AI literacy note](privacy/ai-literacy.md) (AI Act Art. 4; read it before you

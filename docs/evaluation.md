@@ -56,9 +56,10 @@ version change, and a new `baseline` has to be recorded.
 A run on uncommitted tracked files is refused unless `--allow-dirty` is given;
 `--no-history` skips recording. `BANDSEARCH_API_URL` points the runner at
 another deployment, `BANDSEARCH_API_TOKEN` authenticates against one with more
-than one account. The live-traffic dashboard at `GET /eval/dashboard` (404 unless
-`EVAL_DASHBOARD_ENABLED=true`; `EVAL_DASHBOARD_PASSWORD` adds Basic Auth) is a
-different thing: it shows scores from real requests, not test runs.
+than one account. The [live dashboard](deployment.md#live-evaluation) at
+`GET /eval/dashboard` shows scores from real requests. It and its JSON routes
+return 404 unless `EVAL_DASHBOARD_ENABLED=true`. All require HTTP Basic auth
+with `EVAL_DASHBOARD_PASSWORD`. Without a configured password they return 401.
 
 ## How follow-ups are routed
 
