@@ -42,6 +42,7 @@ export type BandsearchRouteContext = {
   searchJobOptions?: Omit<SearchJobsOptions, "describeFailure">;
   /** Throttles the credential-taking /auth routes (not /auth/status). */
   authLimiter: RequestHandler;
+  evalAuthLimiter: RequestHandler;
   resolvedBandRepository: {
     addSavedBand: (body: unknown, userId?: string) => Promise<{ ok: boolean; error?: string; savedBand?: unknown; status?: number }>;
     listSavedBands: (userId?: string) => Promise<SavedBand[]>;
@@ -518,6 +519,7 @@ export function registerBandsearchRoutes(app: Express, ctx: BandsearchRouteConte
   });
 
   registerEvalRoutes(app, {
+    evalAuthLimiter: ctx.evalAuthLimiter,
     evalRepository: evalRepository ?? createNoOpEvalRepository(),
     evalDashboardEnabled,
     evalDashboardPassword,

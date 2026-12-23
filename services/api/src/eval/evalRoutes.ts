@@ -9,6 +9,7 @@ import type { AggregatedMetrics, StoredMetrics } from "./evalAggregator.js";
 
 export type EvalRouteContext = {
   evalRepository: EvalRepository;
+  evalAuthLimiter: RequestHandler;
   evalDashboardEnabled: boolean;
   evalDashboardPassword?: string;
 };
@@ -38,16 +39,23 @@ export function registerEvalRoutes(app: Express, ctx: EvalRouteContext) {
   const password = ctx.evalDashboardPassword?.trim();
   const expected = password ? passwordDigest(password) : null;
 
-  const authenticate: RequestHandler = (req, res, next) => {
+  const noStore: RequestHandler = (_req, res, next) => {
     res.setHeader("Cache-Control", "no-store");
+    next();
+  };
+
+  const authenticate: RequestHandler = (req, res, next) => {
     if (expected && matchesPassword(req.headers.authorization, expected)) return next();
     res.setHeader("WWW-Authenticate", 'Basic realm="eval"');
     return sendError(res, 401, "unauthorized", "authentication required");
   };
 
+  // With no configured secret there is nothing to guess. Always answer 401.
+  const guard = expected ? [noStore, ctx.evalAuthLimiter, authenticate] : [noStore, authenticate];
+
   // Only live routes challenge. Removed routes such as /eval/feedback stay 404.
   function route(method: "get" | "post", path: string, handler: RequestHandler) {
-    app[method](`/eval/${path}`, authenticate, handler);
+    app[method](`/eval/${path}`, ...guard, handler);
   }
 
   route("get", "events", async (req, res) => {

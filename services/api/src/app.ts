@@ -150,10 +150,10 @@ export function createApp({
     },
   });
 
-  // Credential guessing and invite-code guessing both go through /auth/*.
+  // Account password and invite-code guesses share the /auth/* allowance.
   // 128-bit codes cannot be guessed, but passwords can, and register/reset
   // would otherwise be a free oracle for which addresses have accounts.
-  const authLimiter = rateLimit({
+  const authenticationLimits = {
     windowMs: 15 * 60 * 1000,
     max: 20,
     standardHeaders: true,
@@ -164,6 +164,15 @@ export function createApp({
         message: "too many authentication attempts",
       },
     },
+  };
+  const authLimiter = rateLimit(authenticationLimits);
+  // One independent budget across live eval routes. A browser's initial
+  // challenge and its successful data requests are not password guesses.
+  const evalAuthLimiter = rateLimit({
+    ...authenticationLimits,
+    skip: (req) => !req.headers.authorization,
+    skipSuccessfulRequests: true,
+    requestWasSuccessful: (_req, res) => res.statusCode !== 401,
   });
 
   const resolvedStorage = storage ?? createStorage(runtimeConfig, {
@@ -265,6 +274,7 @@ export function createApp({
     searchJobLimiter,
     searchJobOptions: searchJobs,
     authLimiter,
+    evalAuthLimiter,
     resolvedBandRepository,
     resolvedBandGroupRepository,
     resolvedMusicBrainzClient,
