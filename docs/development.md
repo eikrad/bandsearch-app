@@ -164,8 +164,8 @@ quoted ones.
 
 The app's text lives in `apps/desktop/src/i18n/locales/`. English (`en.json`)
 is the source; German and Danish are drafted by a model and reviewed by a
-person. The chat screen and the privacy policy text are still English only
-(#329, #349).
+person. Much of the chat screen and the privacy policy text are still English
+only (#329).
 
 ```bash
 npm run i18n:translate          # draft new, changed and missing strings (de, da) via Scaleway; or: -- de
