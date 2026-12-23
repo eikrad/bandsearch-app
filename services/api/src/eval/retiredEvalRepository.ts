@@ -1,15 +1,8 @@
 import { realpathSync, statSync } from "node:fs";
 import { resolve } from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
 import Database from "better-sqlite3";
-import { EvalPurgeRefusedError, purgeExpiredEvalEvents } from "./evalPurge.js";
+import { EvalPurgeRefusedError, purgeExpiredEvalEvents, retryWhileLocked } from "./evalPurge.js";
 import { createNoOpEvalRepository, type EvalRepository } from "./evalRepository.js";
-
-// better-sqlite3 blocks the event loop while it waits for a lock, so each wait
-// is short and requests get their turn between the attempts.
-const LOCK_WAIT_MS = 1000;
-const LOCK_ATTEMPTS = 3;
-const LOCK_PAUSE_MS = 250;
 
 export type RetiredEvalRepositoryOptions = {
   /** Exactly as better-sqlite3 opens it: without surrounding spaces. */
@@ -34,7 +27,7 @@ export function createRetiredEvalRepository(
     if (replicaPath && isSameFile(databasePath, replicaPath)) {
       throw new EvalPurgeRefusedError("EVAL_DATABASE_IS_REPLICA");
     }
-    const db = new Database(databasePath, { fileMustExist: true, timeout: LOCK_WAIT_MS });
+    const db = new Database(databasePath, { fileMustExist: true });
     try {
       return purgeExpiredEvalEvents(db, cutoffIso);
     } finally {
@@ -44,22 +37,9 @@ export function createRetiredEvalRepository(
 
   return {
     ...createNoOpEvalRepository(),
-    async purgeEventsOlderThan(cutoffIso) {
-      for (let attempt = 1; !closeSignal.aborted; attempt += 1) {
-        try {
-          return purgeOnce(cutoffIso);
-        } catch (error) {
-          if (!isLocked(error) || attempt === LOCK_ATTEMPTS) throw error;
-        }
-        await sleep(LOCK_PAUSE_MS, undefined, { ref: false });
-      }
-      return 0;
-    },
+    purgeEventsOlderThan: (cutoffIso) =>
+      retryWhileLocked(() => purgeOnce(cutoffIso), () => closeSignal.aborted),
   };
-}
-
-function isLocked(error: unknown): boolean {
-  return error instanceof Database.SqliteError && error.code.startsWith("SQLITE_BUSY");
 }
 
 /** Compares what the paths lead to, so links are caught as well. */

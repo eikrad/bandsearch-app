@@ -237,3 +237,12 @@ test("the search text of a purged event cannot be read back from the database fi
     assert.equal(readFileSync(file).includes(query), false);
   });
 });
+
+test("a purge leaves the lock timeout of the store's own writes as it was", async () => {
+  await withDatabaseFile(async (db) => {
+    const repo = createSqliteEvalRepository({ db });
+    const before = db.pragma("busy_timeout", { simple: true });
+    await repo.purgeEventsOlderThan("2026-03-01T00:00:00.000Z");
+    assert.equal(db.pragma("busy_timeout", { simple: true }), before);
+  });
+});

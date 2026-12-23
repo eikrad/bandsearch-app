@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Database } from "better-sqlite3";
 import type { AggregatedMetrics } from "./evalAggregator.js";
-import { eraseDeletedContent, purgeExpiredEvalEvents } from "./evalPurge.js";
+import { eraseDeletedContent, purgeExpiredEvalEvents, retryWhileLocked } from "./evalPurge.js";
 
 export type PipelineDiagnostics = {
   braveHitCount: number;
@@ -310,9 +310,8 @@ export function createSqliteEvalRepository({ db }: { db: Database }): EvalReposi
   `);
 
   return {
-    async purgeEventsOlderThan(cutoffIso) {
-      return purgeExpiredEvalEvents(db, cutoffIso);
-    },
+    purgeEventsOlderThan: (cutoffIso) =>
+      retryWhileLocked(() => purgeExpiredEvalEvents(db, cutoffIso), () => !db.open),
 
     async logEvent(input) {
       const id = input.id ?? randomUUID();
