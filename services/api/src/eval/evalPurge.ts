@@ -1,4 +1,11 @@
-import type { Database } from "better-sqlite3";
+import { setTimeout as sleep } from "node:timers/promises";
+import SqliteDatabase, { type Database } from "better-sqlite3";
+
+// better-sqlite3 blocks the event loop while it waits for a lock, so each wait
+// is short and requests get their turn between the attempts.
+const LOCK_WAIT_MS = 1000;
+const LOCK_ATTEMPTS = 3;
+const LOCK_PAUSE_MS = 250;
 
 const REFUSALS = {
   EVAL_DATABASE_IS_REPLICA:
@@ -58,11 +65,43 @@ export function eraseDeletedContent(db: Database) {
 }
 
 /**
+ * Runs a purge, again after a pause if another connection holds a lock. Gives
+ * up with the lock's error, or with 0 once `isClosed` says the store is gone.
+ */
+export async function retryWhileLocked(purge: () => number, isClosed: () => boolean): Promise<number> {
+  for (let attempt = 1; !isClosed(); attempt += 1) {
+    try {
+      return purge();
+    } catch (error) {
+      if (!isLocked(error) || attempt === LOCK_ATTEMPTS) throw error;
+    }
+    await sleep(LOCK_PAUSE_MS, undefined, { ref: false });
+  }
+  return 0;
+}
+
+function isLocked(error: unknown): boolean {
+  return error instanceof SqliteDatabase.SqliteError && error.code.startsWith("SQLITE_BUSY");
+}
+
+/**
  * Deletes events created before `cutoffIso` with everything that refers to
  * them, and returns how many events went. Refuses a database whose tables only
  * share their names with ours: deleting cannot be undone.
  */
 export function purgeExpiredEvalEvents(db: Database, cutoffIso: string): number {
+  // The connection may also serve the eval store's writes, which keep their
+  // own timeout. All of this is synchronous, so none can run in between.
+  const usualWait = Number(db.pragma("busy_timeout", { simple: true }));
+  db.pragma(`busy_timeout = ${LOCK_WAIT_MS}`);
+  try {
+    return deleteExpiredEvents(db, cutoffIso);
+  } finally {
+    db.pragma(`busy_timeout = ${usualWait}`);
+  }
+}
+
+function deleteExpiredEvents(db: Database, cutoffIso: string): number {
   // An account database that never recorded eval data has no eval tables.
   if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'recommendation_events'").get()) return 0;
   eraseDeletedContent(db);
