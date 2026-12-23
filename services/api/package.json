@@ -26,6 +26,7 @@
     "@tursodatabase/sync": "^0.8.4",
     "bcryptjs": "^3.0.3",
     "better-sqlite3": "^13.0.3",
+    "chart.js": "^4.6.3",
     "cors": "^2.8.6",
     "dotenv": "^18.0.3",
     "express": "^5.2.1",

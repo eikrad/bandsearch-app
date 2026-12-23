@@ -1,6 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { Express, RequestHandler } from "express";
 import { sendError } from "../http/errors.js";
 import type { EvalRepository } from "./evalRepository.js";
@@ -36,6 +36,8 @@ export function registerEvalRoutes(app: Express, ctx: EvalRouteContext) {
 
   const { evalRepository } = ctx;
   const dashboardHtml = readFileSync(join(__dirname, "dashboard", "index.html"), "utf8");
+  // Chart.js builds this file for script tags but does not export it by name.
+  const chartScript = readFileSync(join(dirname(require.resolve("chart.js")), "chart.umd.min.js"), "utf8");
   const password = ctx.evalDashboardPassword?.trim();
   const expected = password ? passwordDigest(password) : null;
 
@@ -117,9 +119,14 @@ export function registerEvalRoutes(app: Express, ctx: EvalRouteContext) {
   route("get", "dashboard", (_req, res) => {
     res.setHeader(
       "Content-Security-Policy",
-      "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; connect-src 'self'",
+      "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'",
     );
     res.setHeader("Content-Type", "text/html; charset=utf-8");
     return res.status(200).send(dashboardHtml);
+  });
+
+  route("get", "chart.js", (_req, res) => {
+    res.setHeader("Content-Type", "text/javascript; charset=utf-8");
+    return res.status(200).send(chartScript);
   });
 }

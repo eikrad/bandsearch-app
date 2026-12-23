@@ -52,9 +52,6 @@ async function withDashboard(
     const context = await browser.newContext({ httpCredentials: { origin, username: "eval", password } });
     try {
       const page = await context.newPage();
-      await page.route("https://cdn.jsdelivr.net/**", route => route.fulfill({
-        contentType: "application/javascript", body: "window.Chart = class {};",
-      }));
       await visit({ page, origin, attempts });
     } finally {
       await context.close();
@@ -64,7 +61,7 @@ async function withDashboard(
   }
 }
 
-test("the dashboard reuses the initial Basic login for both data requests", async ({ browser }) => {
+test("the dashboard reuses the initial Basic login for everything the page loads", async ({ browser }) => {
   const evalRepository = createInMemoryEvalRepository();
   await evalRepository.logEvent(searchEvent());
   await withDashboard(browser, evalRepository, async ({ page, origin, attempts }) => {
@@ -74,8 +71,9 @@ test("the dashboard reuses the initial Basic login for both data requests", asyn
       { path: "/eval/dashboard", authorized: false, status: 401 },
       { path: "/eval/dashboard", authorized: true, status: 200 },
     ]);
-    expect(attempts.slice(2)).toHaveLength(2);
+    expect(attempts.slice(2)).toHaveLength(3);
     expect(attempts.slice(2)).toEqual(expect.arrayContaining([
+      { path: "/eval/chart.js", authorized: true, status: 200 },
       { path: "/eval/metrics", authorized: true, status: 200 },
       { path: "/eval/events?limit=50", authorized: true, status: 200 },
     ]));
@@ -139,9 +137,30 @@ test("recent searches stay readable when the charts cannot be drawn", async ({ b
   const evalRepository = createInMemoryEvalRepository();
   await evalRepository.logEvent(searchEvent());
   await withDashboard(browser, evalRepository, async ({ page, origin }) => {
-    await page.route("https://cdn.jsdelivr.net/**", (route) => route.abort());
+    await page.route("**/eval/chart.js", (route) => route.abort());
     await page.goto(`${origin}/eval/dashboard`);
     await expect(page.locator(".error-banner")).toContainText("Chart is not defined");
     await expect(page.getByRole("cell", { name: "atmospheric black metal" })).toBeVisible();
+  });
+});
+
+test("the dashboard draws its four charts without contacting another origin", async ({ browser }) => {
+  const evalRepository = createInMemoryEvalRepository();
+  await evalRepository.logEvent(searchEvent());
+  await withDashboard(browser, evalRepository, async ({ page, origin }) => {
+    const foreign: string[] = [];
+    page.on("request", (request) => {
+      if (new URL(request.url()).origin !== origin) foreign.push(request.url());
+    });
+    await page.goto(`${origin}/eval/dashboard`);
+    await expect(page.locator("#status")).toContainText("1 events");
+    const drawn = await page.evaluate(() => {
+      const { Chart } = window as unknown as { Chart: { getChart(canvas: Element): { config: { type: string } } | undefined } };
+      return Object.fromEntries([...document.querySelectorAll("canvas")].map((c) => [c.id, Chart.getChart(c)?.config.type]));
+    });
+    expect(drawn).toEqual({
+      "chart-trends": "line", "chart-obscurity": "doughnut", "chart-funnel": "bar", "chart-target-fit": "bar",
+    });
+    expect(foreign).toEqual([]);
   });
 });
