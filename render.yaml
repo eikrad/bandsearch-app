@@ -28,6 +28,11 @@ services:
         value: false
       - key: EVAL_DASHBOARD_ENABLED
         value: false
+      # Traces contain search texts, and the privacy policy does not name LangSmith.
+      # An older name such as LANGCHAIN_TRACING_V2 set in the dashboard still
+      # switches tracing on (docs/deployment.md).
+      - key: LANGSMITH_TRACING
+        value: false
       - key: MUSICBRAINZ_EXTRACT_PATH
         value: data/musicbrainz-artists.sqlite
       # Secrets — set via the Render dashboard, not stored here:

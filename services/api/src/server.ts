@@ -17,6 +17,10 @@ async function start() {
     console.warn(JSON.stringify({ level: "warn", component: "llm_config", message: warning }));
   }
 
+  for (const warning of runtimeConfig.promptWarnings) {
+    console.warn(JSON.stringify({ level: "warn", component: "llm_prompts", message: warning }));
+  }
+
   for (const warning of runtimeConfig.evalWarnings) {
     console.warn(JSON.stringify({ level: "warn", component: "eval_config", message: warning }));
   }

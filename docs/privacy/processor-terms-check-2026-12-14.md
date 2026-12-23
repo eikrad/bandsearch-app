@@ -33,4 +33,6 @@ What does hold from the code ([`lastFmClient.ts`](../../services/api/src/eval/la
 
 ## Not covered
 
+**LangSmith (added 2026-12-23, [#248](https://github.com/eikrad/bandsearch-app/issues/248)).** Tracing is a development option and is not a processor of the hosted service: `render.yaml` sets `LANGSMITH_TRACING: false`, which does not override the older names LangChain also reads (`docs/deployment.md`). With it on, LangSmith would receive every model prompt, including search texts, chat context and the judge's prompts. The privacy policy does not name it and its terms were not checked. Do not turn it on for a deployment with users before both are done.
+
 Scaleway (LLM, receives search text and chat context), Brave (receives queries), Render (compute, Frankfurt) and MusicBrainz were not re-checked in this pass. Scaleway and Brave receive the most personal data of all of them and should be next.

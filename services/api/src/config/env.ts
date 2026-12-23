@@ -28,6 +28,9 @@ function normalizeBoolean(value: string | undefined, fallback = false): boolean 
   return value === "true";
 }
 
+/** The variables LangChain itself reads; any of them set to "true" traces every model call. */
+const TRACING_SWITCHES = ["LANGSMITH_TRACING", "LANGSMITH_TRACING_V2", "LANGCHAIN_TRACING_V2", "LANGCHAIN_TRACING"];
+
 /** Records people's searches and spends money, so a typo must not decide it. Null: not set. */
 function parseEvalEnabled(value: string | undefined): boolean | null {
   const text = value?.trim();
@@ -101,6 +104,16 @@ export function validateRuntimeEnv(env: NodeJS.ProcessEnv = process.env) {
   const evalDashboardPassword = String(env.EVAL_DASHBOARD_PASSWORD ?? "").trim();
   const evalChoice = parseEvalEnabled(env.EVAL_ENABLED);
   const evalEnabled = evalChoice ?? false;
+  const promptWarnings: string[] = [];
+  const tracing = TRACING_SWITCHES.filter((name) => env[name] === "true");
+  if (tracing.length > 0) {
+    promptWarnings.push("LangSmith tracing is on: it receives every model prompt, with people's search texts. "
+      + `Unset ${tracing.join(", ")} on a server with users.`);
+  }
+  if (env.LANGCHAIN_VERBOSE === "true") {
+    promptWarnings.push("LangChain prints every model prompt to the server log, with people's search texts. "
+      + "Unset LANGCHAIN_VERBOSE on a server with users.");
+  }
   const evalWarnings: string[] = [];
   if (evalDashboardEnabled && !evalDashboardPassword) {
     evalWarnings.push("EVAL_DASHBOARD_PASSWORD is missing. The eval dashboard is enabled, but all eval routes return 401.");
@@ -149,6 +162,7 @@ export function validateRuntimeEnv(env: NodeJS.ProcessEnv = process.env) {
     evalDashboardPassword,
     /** Eval settings that run but deserve a look, logged at startup. */
     evalWarnings,
+    promptWarnings,
     // GDPR Art. 5(1)(e): telemetry needs a stated period, and "forever" is not one.
     evalRetentionDays: parseEvalRetentionDays(env.EVAL_RETENTION_DAYS),
   };
