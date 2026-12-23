@@ -35,6 +35,8 @@
     .tag-fresh { background: #1a2a3a; color: #7dd3fc; }
     .tag-pref { background: #2a1a1a; color: #fca5a5; }
     .null-val { color: #475569; }
+    tbody td.event-date { white-space: nowrap; color: #64748b; }
+    tbody td.no-events { padding: 1rem; text-align: center; }
     #status { font-size: 0.75rem; color: #64748b; margin-bottom: 1rem; }
     .error-banner { background: #3b1212; border: 1px solid #7f1d1d; border-radius: 6px; padding: 0.75rem 1rem; color: #fca5a5; font-size: 0.85rem; margin-bottom: 1rem; }
   </style>
@@ -81,28 +83,36 @@
 
   <script>
   (function () {
+    // Stored searches are anyone's text. Every value enters the page as a text
+    // node through this helper, never as HTML (#434).
+    function el(tag, className, ...children) {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      node.append(...children);
+      return node;
+    }
+
+    function noValue() { return el('span', 'null-val', '—'); }
+
     function fmt(val) {
-      if (val === null || val === undefined) return '<span class="null-val">—</span>';
+      if (val === null || val === undefined) return noValue();
       if (typeof val === 'number') return val.toFixed(2);
       return String(val);
     }
 
     function fmtDelta(val) {
-      if (val === null || val === undefined) return '';
       const sign = val > 0 ? '+' : '';
       const cls = val > 0.005 ? 'delta-up' : val < -0.005 ? 'delta-down' : 'delta-neutral';
-      return `<span class="${cls}">${sign}${val.toFixed(3)}</span>`;
+      return el('span', cls, sign + val.toFixed(3));
     }
 
     function makeTile(label, value, delta) {
       const displayVal = (value === null || value === undefined)
-        ? '<span class="null-val">—</span>'
+        ? noValue()
         : (typeof value === 'number' && value < 2 ? (value * 100).toFixed(1) + '%' : String(value));
-      return `<div class="tile">
-        <div class="tile-label">${label}</div>
-        <div class="tile-value">${displayVal}</div>
-        ${delta !== undefined && delta !== null ? `<div class="tile-delta">${fmtDelta(delta)}</div>` : ''}
-      </div>`;
+      const tile = el('div', 'tile', el('div', 'tile-label', label), el('div', 'tile-value', displayVal));
+      if (delta !== undefined && delta !== null) tile.append(el('div', 'tile-delta', fmtDelta(delta)));
+      return tile;
     }
 
     function renderTiles(current, delta) {
@@ -118,9 +128,7 @@
         { label: 'Citation rate', value: current.meanCitationSupportRate, delta: d.meanCitationSupportRate },
         { label: 'Generic-why %', value: current.genericWhyRate, delta: d.genericWhyRate },
       ];
-      document.getElementById('tiles').innerHTML = tiles
-        .map(t => makeTile(t.label, t.value, t.delta))
-        .join('');
+      document.getElementById('tiles').replaceChildren(...tiles.map(t => makeTile(t.label, t.value, t.delta)));
     }
 
     function bucketByDay(events) {
@@ -260,37 +268,35 @@
     }
 
     function targetTag(t) {
-      if (!t) return '<span class="null-val">—</span>';
+      if (!t) return noValue();
       const cls = t === 'cult' ? 'tag-cult' : t === 'underground' ? 'tag-underground' : 'tag-obscure';
-      return `<span class="tag ${cls}">${t}</span>`;
+      return el('span', `tag ${cls}`, t);
     }
 
     function modeTag(m) {
-      const cls = m === 'fresh' ? 'tag-fresh' : 'tag-pref';
-      return `<span class="tag ${cls}">${m}</span>`;
+      return el('span', `tag ${m === 'fresh' ? 'tag-fresh' : 'tag-pref'}`, m);
+    }
+
+    function eventRow(ev) {
+      const bandScores = ev.bandScores || [];
+      const sc = meanScores(bandScores);
+      const cells = [
+        ev.query, modeTag(ev.mode), targetTag(ev.obscurityTarget), String(bandScores.length),
+        fmt(sc.r), fmt(sc.o), fmt(sc.e), fmt(sc.d),
+      ].map(content => el('td', '', content));
+      const date = ev.createdAt ? ev.createdAt.slice(0, 16).replace('T', ' ') : '—';
+      return el('tr', '', ...cells, el('td', 'event-date', date));
     }
 
     function renderEventLog(events) {
       const tbody = document.getElementById('events-tbody');
       if (!events.length) {
-        tbody.innerHTML = '<tr><td colspan="9" class="null-val" style="padding:1rem;text-align:center">No events yet</td></tr>';
+        const empty = el('td', 'null-val no-events', 'No events yet');
+        empty.colSpan = 9;
+        tbody.replaceChildren(el('tr', '', empty));
         return;
       }
-      tbody.innerHTML = events.map(ev => {
-        const sc = meanScores(ev.bandScores || []);
-        const date = ev.createdAt ? ev.createdAt.slice(0, 16).replace('T', ' ') : '—';
-        return `<tr>
-          <td>${ev.query}</td>
-          <td>${modeTag(ev.mode)}</td>
-          <td>${targetTag(ev.obscurityTarget)}</td>
-          <td>${(ev.bandScores || []).length}</td>
-          <td>${fmt(sc.r)}</td>
-          <td>${fmt(sc.o)}</td>
-          <td>${fmt(sc.e)}</td>
-          <td>${fmt(sc.d)}</td>
-          <td style="white-space:nowrap;color:#64748b">${date}</td>
-        </tr>`;
-      }).join('');
+      tbody.replaceChildren(...events.map(eventRow));
     }
 
     async function main() {
@@ -305,16 +311,17 @@
         const { current, delta } = await metricsRes.json();
         const { events } = await eventsRes.json();
 
+        // The table first: a chart that cannot be drawn must not hide it.
         renderTiles(current, delta);
+        renderEventLog(events);
         renderTrendChart(events);
         renderObscurityChart(current.obscurityDistribution);
         renderTargetFitChart(current.obscurityTargetFit);
         renderFunnelChart(events);
-        renderEventLog(events);
 
         statusEl.textContent = `${current.eventCount} events · ${current.bandCount} band scores · updated ${new Date().toLocaleTimeString()}`;
       } catch (err) {
-        errContainer.innerHTML = `<div class="error-banner">Failed to load eval data: ${err.message}</div>`;
+        errContainer.replaceChildren(el('div', 'error-banner', `Failed to load eval data: ${err.message}`));
         statusEl.textContent = '';
       }
     }
