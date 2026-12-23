@@ -133,3 +133,35 @@ test("an authenticated browser cannot create a baseline with a simple cross-orig
   }
   assert.deepEqual(await (await request(baseUrl, "baselines", basic(password))).json(), { baselines: [] });
 });
+
+test("twenty failed logins across eval routes block further guesses from that IP only", async (t) => {
+  const baseUrl = await startDashboard(t, { evalDashboardPassword: password });
+  for (let i = 0; i < 20; i++) {
+    await expectChallenge(await request(baseUrl, routes[i % routes.length], basic("wrong")));
+  }
+  const blocked = await request(baseUrl, "dashboard", basic("wrong"));
+  assert.equal(blocked.status, 429);
+  assert.equal(blocked.headers.get("cache-control"), "no-store");
+  assert.deepEqual(await blocked.json(), {
+    error: { code: "rate_limit_exceeded", message: "too many authentication attempts" },
+  });
+  assert.equal((await request(baseUrl, "events", basic(password))).status, 429);
+  const otherIp = await fetch(`${baseUrl}/eval/events`, {
+    headers: { authorization: basic(password), "x-forwarded-for": "203.0.113.2" },
+  });
+  assert.equal(otherIp.status, 200);
+  const login = await fetch(`${baseUrl}/auth/login`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email: "listener@example.com", password: "wrong" }),
+  });
+  assert.equal(login.status, 401);
+});
+
+test("browser challenges and authenticated data requests do not spend the failed-login allowance", async (t) => {
+  const baseUrl = await startDashboard(t, { evalDashboardPassword: password });
+  for (let i = 0; i < 21; i++) {
+    await expectChallenge(await request(baseUrl, "dashboard"));
+    assert.equal((await request(baseUrl, "metrics", basic(password))).status, 200);
+  }
+  await expectChallenge(await request(baseUrl, "events", basic("wrong")));
+});

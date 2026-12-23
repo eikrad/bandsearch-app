@@ -191,6 +191,18 @@ from `/eval/events` if it were passwordless. Keep credentialed cross-origin
 requests disabled. Baseline creation requires a JSON body such as
 `{"label":"v1"}`, so a simple browser form cannot create a snapshot.
 
+All five routes share a limit of 20 failed credential attempts per IP per
+15 minutes, separate from account login. A prompt without credentials and
+successful requests do not spend this allowance. Once exhausted, even the
+right password gets 429 until reset. Counters live in one API process and
+reset on restart. The client IP assumes one trusted proxy hop, as on Render.
+
+A foreign page can still supply its own Authorization header under wildcard
+CORS, even without credentialed CORS. It can try guesses or spend the 20
+failures from your IP, locking you and others sharing that IP out of the
+dashboard. Use a generated password, restrict `CORS_ORIGIN` to a trusted
+origin and limit network access to the eval routes.
+
 ### Administering a closed beta
 
 There is no admin UI or endpoint: the admin is whoever holds the database
