@@ -40,7 +40,7 @@ Common optional variables:
 | `CORS_ORIGIN` | `*` (`.env.example` sets `http://localhost:1420`) | Allowed browser origin for routes outside `/eval/*` |
 | `EVAL_DASHBOARD_ENABLED` | `false` | Records eval telemetry and enables password-protected [live evaluation](#live-evaluation) routes |
 | `EVAL_DASHBOARD_PASSWORD` | — | Operator password you generate, required for all `/eval/*` routes |
-| `EVAL_RETENTION_DAYS` | `90` | How long recommendation events and their scores are kept, also after evaluation is switched off ([retention](#retention-of-quality-records)). Above 0 and at most 36500; the API refuses to start on any other value |
+| `EVAL_RETENTION_DAYS` | `90` | How long recommendation events and their scores are kept, also after evaluation is switched off ([retention](#retention-of-quality-records)). A whole number from 1 to 36500 in plain digits; blank means 90, and the API refuses to start on anything else |
 
 ## Storage
 

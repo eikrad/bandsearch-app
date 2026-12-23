@@ -54,14 +54,18 @@ test("quality records are kept for 90 days unless the operator sets another peri
   assert.equal(validateRuntimeEnv({ ...REQUIRED, EVAL_RETENTION_DAYS: "365" }).evalRetentionDays, 365);
 });
 
-test("an unusable eval retention period stops startup instead of deleting records after 90 days", () => {
+test("an unusable eval retention period stops startup instead of deleting records too early", () => {
   for (const evalDashboard of ["true", "false"]) {
     const env = { ...REQUIRED, EVAL_DASHBOARD_ENABLED: evalDashboard };
-    assert.equal(validateRuntimeEnv({ ...env, EVAL_RETENTION_DAYS: "36500" }).evalRetentionDays, 36500);
-    for (const value of ["36501", "1e12", "1e999", "Infinity", "forever", "0", "-1"]) {
+    for (const [value, days] of [["1", 1], ["36500", 36500], [" 30 ", 30], ["  ", 90]] as const) {
+      assert.equal(validateRuntimeEnv({ ...env, EVAL_RETENTION_DAYS: value }).evalRetentionDays, days, `"${value}"`);
+    }
+    for (const value of [
+      "0", "-1", "+30", "36501", "1e3", "1e12", "1e999", "1e-100", "0x20", "0.5", "90.5", "1,000", "30 days", "Infinity", "NaN", "forever",
+    ]) {
       assert.throws(
         () => validateRuntimeEnv({ ...env, EVAL_RETENTION_DAYS: value }),
-        /EVAL_RETENTION_DAYS must be .*36500/,
+        /EVAL_RETENTION_DAYS must be a whole number of days from 1 to 36500/,
         `${value} with EVAL_DASHBOARD_ENABLED=${evalDashboard}`,
       );
     }
