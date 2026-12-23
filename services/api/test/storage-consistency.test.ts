@@ -627,3 +627,24 @@ for (const [description, linkTo] of [
     assert.equal(JSON.stringify(reports).includes(directory), false, "paths stay out of the log");
   }));
 }
+
+// With SQLITE_USE_URI=1 better-sqlite3 opens "file:replica.db" as replica.db,
+// while file checks look for a file with that literal name. The driver reads
+// the variable when it loads, hence the child process.
+for (const backend of ["sqlite", "turso", "turso-sync"]) {
+  test(`${backend}: a DATABASE_PATH written as a URI stops startup before any file is touched`, async (context) => withStorageDirectory(context, __filename, async (directory) => {
+    const evalPath = path.join(directory, "eval.db");
+    for (const databasePath of [`file:${evalPath}`, ` file:${evalPath}`, `FILE:${evalPath}`, `${evalPath}?mode=rwc`]) {
+      for (const evalDashboardEnabled of [false, true]) {
+        await assert.rejects(openStorage({
+          preferenceStore: backend,
+          databasePath,
+          evalDashboardEnabled,
+          tursoDatabaseUrl: backend === "turso" ? `file:${path.join(directory, "turso.db")}` : undefined,
+          tursoSyncPath: path.join(directory, "replica.db"),
+        }), /DATABASE_PATH must be a plain file path/, databasePath);
+      }
+    }
+    assert.deepEqual(await readdir(directory), []);
+  }, { SQLITE_USE_URI: "1" }));
+}

@@ -46,6 +46,21 @@ export type Storage = StorageRepositories & {
 const DEFAULT_TURSO_SYNC_PATH = "bandsearch-sync.db";
 
 /**
+ * DATABASE_PATH as better-sqlite3 opens it, so that every check looks at the
+ * file that is then opened. The driver trims names, and depending on
+ * SQLITE_USE_URI it reads "file:" names as URIs. Those are refused: file checks
+ * would take them literally and examine another file. The Turso driver takes
+ * tursoSyncPath as it is, so none of this applies to it.
+ */
+function resolveDatabasePath(config: StorageConfig): string {
+  const databasePath = config.databasePath?.trim() || ":memory:";
+  if (/^file:|\?/i.test(databasePath)) {
+    throw new Error('DATABASE_PATH must be a plain file path, without a "file:" prefix or "?" parameters');
+  }
+  return databasePath;
+}
+
+/**
  * Select defaults once. Overrides replace only the named repository; they never
  * influence the backend of the remaining defaults. Callers supplying custom
  * repositories are responsible for their compatibility with account erasure.
@@ -61,10 +76,7 @@ export function createStorage(
     throw new Error(`unsupported PREFERENCE_STORE=${store}`);
   }
 
-  // better-sqlite3 trims file names before it opens them. Trim once here, so
-  // that every check looks at the file that is then opened. The Turso driver
-  // takes tursoSyncPath literally, so that one stays as it is.
-  const databasePath = config.databasePath?.trim() || ":memory:";
+  const databasePath = store === "memory" ? ":memory:" : resolveDatabasePath(config);
   let database: Database.Database | undefined;
   let client: ReturnType<typeof createClient> | undefined;
   const sqlite = () => {
@@ -97,7 +109,7 @@ export function createStorage(
     if (overrides.evalRepository) return overrides.evalRepository;
     if (!config.evalDashboardEnabled) {
       // A memory install touches no file, not even one an earlier setup left.
-      return store === "memory" || databasePath === ":memory:"
+      return databasePath === ":memory:"
         ? createNoOpEvalRepository()
         : createRetiredEvalRepository({
             databasePath,
@@ -162,6 +174,7 @@ export function createStorage(
 /** Startup also owns the asynchronous local replica and its sync loop. */
 export async function openStorage(config: StorageConfig = {}): Promise<Storage> {
   if (config.preferenceStore !== "turso-sync") return createStorage(config);
+  resolveDatabasePath(config); // Refuses a bad path before the replica is opened.
   const { client, ...repositories } = await createTursoSyncRepositories({
     ...config,
     tursoSyncPath: config.tursoSyncPath ?? DEFAULT_TURSO_SYNC_PATH,
