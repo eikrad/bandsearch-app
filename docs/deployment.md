@@ -74,7 +74,8 @@ fails, the last chat is not restored at launch, and renaming fails.
 Migration `009_chat_references.sql` adds the nullable saved-band ID list on
 chat sessions. Apply it before the API starts accepting new chat questions.
 Migration `010_eval_opt_out.sql` adds `users.eval_opted_out_at` (NULL allows
-automatic quality checks). Run `npm run migrate` for ledger-managed SQLite or
+automatic quality checks). Until it has run on Turso, searches made with an account
+are never checked: a choice the server cannot read counts as no. Run `npm run migrate` for ledger-managed SQLite or
 the Turso command below for both Turso modes. Verify that sync replicas have
 the column before serving traffic. Older versions ignore opt-outs. Keep
 `EVAL_DASHBOARD_ENABLED=false` during mixed-version rollout and rollback,

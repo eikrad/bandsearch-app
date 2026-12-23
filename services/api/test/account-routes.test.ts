@@ -5,6 +5,10 @@ import path from "node:path";
 import Database from "better-sqlite3";
 
 import { createApp } from "../src/app.js";
+import { createTursoUserRepository } from "../src/auth/tursoUserRepository.js";
+import { createInMemoryEvalRepository } from "../src/eval/evalRepository.js";
+import { listMigrations } from "../scripts/migrationFiles.js";
+import { createSqliteBackedTursoClient } from "./helpers/sqliteBackedTursoClient.js";
 import { createEvalWorker } from "../src/eval/evalWorker.js";
 import { createJudgeWorker } from "../src/eval/judgeWorker.js";
 import { createStorage } from "../src/storage/createStorage.js";
@@ -276,6 +280,34 @@ test("the server's own evaluation worker honors the opt-out", async (t) => {
   await req(app, "POST", "/recommendations", { query: "private search" }, first);
   await req(app, "POST", "/recommendations", { query: "allowed search" }, second);
   assert.deepEqual((await storage.evalRepository.listEvents()).map(event => event.query), ["allowed search"]);
+});
+
+// Migrations are applied by hand. Until 010 has run, nobody can have objected,
+// so a search must not be recorded as if its account had agreed.
+test("on a database without the opt-out column nothing is recorded or sent to the judge", async () => {
+  const db = new Database(":memory:");
+  for (const { filename, sql } of listMigrations()) if (filename < "010") db.exec(sql);
+  const users = createTursoUserRepository({ client: createSqliteBackedTursoClient(db) });
+  const evalRepository = createInMemoryEvalRepository();
+  let judged = 0;
+  const judgeWorker = createJudgeWorker({
+    evalRepository, modelId: "test", judgeModel: { async invoke() { judged += 1; return { content: "{}" }; } },
+  });
+  const app = createApp({
+    userRepository: users, runtimeConfig: { preferenceStore: "memory", jwtSecret: JWT_SECRET },
+    recommendationPipeline: { recommend: async () => ({ recommendations }) },
+    evalWorker: createEvalWorker({ evalRepository, judgeWorker }),
+  });
+  const token = await registerUser(app, "one@example.com");
+  const search = () => req(app, "POST", "/recommendations", { query: "private search" }, token);
+
+  assert.equal((await search()).status, 200);
+  assert.deepEqual((await req(app, "GET", telemetry, undefined, token)).data, { allowed: false });
+  assert.deepEqual([await evalRepository.listEvents(), judged], [[], 0]);
+
+  for (const { filename, sql } of listMigrations()) if (filename >= "010") db.exec(sql);
+  await search();
+  assert.deepEqual([(await evalRepository.listEvents()).length, judged], [1, 1], "checks run once the column exists");
 });
 
 test("a malformed body is refused without reaching the log", async (t) => {
