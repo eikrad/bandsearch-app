@@ -1,19 +1,24 @@
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { createApp } from "../../src/app.js";
-import { assertRecord } from "../helpers/typeAssertions.js";
+import { createInMemoryEvalRepository, type EvalRepository } from "../../src/eval/evalRepository.js";
+import { assertArray, assertRecord } from "../helpers/typeAssertions.js";
 
 const password = "dashboard-secret";
+const privateQuery = "private search for midnight shoegaze 430";
+
 function basic(secret: string, username = "eval") {
   return `Basic ${Buffer.from(`${username}:${secret}`).toString("base64")}`;
 }
 
-async function startDashboard(t: TestContext, config: {
+async function startDashboard(t: TestContext, { evalRepository, ...config }: {
+  evalRepository?: EvalRepository;
   evalDashboardPassword?: string;
   evalDashboardEnabled?: boolean;
   authMode?: "progressive" | "enforced";
 } = {}) {
   const app = createApp({
+    evalRepository,
     runtimeConfig: {
       preferenceStore: "memory", evalDashboardEnabled: true, jwtSecret: "test-secret-for-account-tokens", ...config,
     },
@@ -44,7 +49,9 @@ async function expectChallenge(response: Response) {
   assert.equal(response.status, 401, response.url);
   assert.equal(response.headers.get("www-authenticate"), 'Basic realm="eval"');
   assert.equal(response.headers.get("cache-control"), "no-store");
-  assert.doesNotMatch(await response.text(), /dashboard-secret|<!DOCTYPE html>/i);
+  const body = await response.text();
+  assert.doesNotMatch(body, /dashboard-secret|<!DOCTYPE html>/i);
+  assert.ok(!body.includes(privateQuery), response.url);
 }
 
 test("disabled eval returns 404 without a challenge even with the correct password", async (t) => {
@@ -59,13 +66,25 @@ test("disabled eval returns 404 without a challenge even with the correct passwo
 });
 
 test("all live eval routes challenge missing and wrong credentials before reading or writing", async (t) => {
-  const baseUrl = await startDashboard(t, { evalDashboardPassword: password });
+  const repo = createInMemoryEvalRepository();
+  await repo.logEvent({
+    query: privateQuery, mode: "fresh", pipelineVersion: "test", recommendationCount: 1,
+    pipelineDiagnostics: {
+      braveHitCount: 3, extractedCandidateCount: 2, verifiedCount: 1, reflectionTriggered: false, searchBudgetUsed: 1,
+    },
+  });
+  const baseUrl = await startDashboard(t, { evalDashboardPassword: password, evalRepository: repo });
   for (const route of routes) {
     await expectChallenge(await request(baseUrl, route));
     await expectChallenge(await request(baseUrl, route, basic("wrong")));
   }
   const events = await request(baseUrl, "events", basic(password));
-  assert.deepEqual(await events.json(), { events: [] });
+  assert.equal(events.status, 200);
+  const data: unknown = await events.json();
+  assertRecord(data);
+  assertArray(data.events);
+  assertRecord(data.events[0]);
+  assert.equal(data.events[0].query, privateQuery);
   const list = await request(baseUrl, "baselines", basic(password));
   assert.deepEqual(await list.json(), { baselines: [] });
 });
@@ -114,6 +133,33 @@ test("an account token cannot replace the operator password in either auth mode"
     await expectChallenge(await request(url, "events", `Bearer ${account.token}`));
     assert.equal((await request(url, "events", basic(password))).status, 200);
   }
+});
+
+test("eval denies cross-origin preflight even when the API allows other origins", async (t) => {
+  const baseUrl = await startDashboard(t, { evalDashboardPassword: password });
+  const origin = "https://foreign.example";
+  const preflight = await fetch(`${baseUrl}/eval/events`, {
+    method: "OPTIONS",
+    headers: {
+      origin, "access-control-request-method": "GET",
+      "access-control-request-headers": "authorization, x-forwarded-for",
+    },
+  });
+  assert.equal(preflight.headers.get("access-control-allow-origin"), null);
+  const health = await fetch(`${baseUrl}/health`, { headers: { origin } });
+  assert.equal(health.status, 200);
+  assert.equal(health.headers.get("access-control-allow-origin"), "*");
+});
+
+test("eval GETs omit CORS headers on both challenges and authorized responses", async (t) => {
+  const baseUrl = await startDashboard(t, { evalDashboardPassword: password });
+  const headers = { origin: "https://foreign.example" };
+  const challenge = await fetch(`${baseUrl}/eval/events`, { headers });
+  assert.equal(challenge.status, 401);
+  assert.equal(challenge.headers.get("access-control-allow-origin"), null);
+  const events = await fetch(`${baseUrl}/EVAL/events`, { headers: { ...headers, authorization: basic(password) } });
+  assert.equal(events.status, 200);
+  assert.equal(events.headers.get("access-control-allow-origin"), null);
 });
 
 test("an authenticated browser cannot create a baseline with a simple cross-origin submission", async (t) => {

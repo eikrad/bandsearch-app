@@ -37,9 +37,9 @@ Common optional variables:
 | `RESEARCH_TIMEOUT_MS` | `180000` | Deadline for one search, ranking included; ranking keeps up to 20 s of it |
 | `RESEARCH_TARGET_VERIFIED_CANDIDATES` | `8` | Verified bands wanted before reflection stops |
 | `RESEARCH_MAX_INITIAL_SEARCHES` / `RESEARCH_MAX_REFLECTION_SEARCHES` / `RESEARCH_TOTAL_SEARCH_BUDGET` | `6` / `4` / `10` | Brave search caps for the first pass, for reflection, and in total |
-| `CORS_ORIGIN` | `*` (`.env.example` sets `http://localhost:1420`) | Allowed browser origin |
+| `CORS_ORIGIN` | `*` (`.env.example` sets `http://localhost:1420`) | Allowed browser origin for routes outside `/eval/*` |
 | `EVAL_DASHBOARD_ENABLED` | `false` | Records eval telemetry and enables password-protected [live evaluation](#live-evaluation) routes |
-| `EVAL_DASHBOARD_PASSWORD` | — | Generated operator password for all `/eval/*` routes, including the dashboard |
+| `EVAL_DASHBOARD_PASSWORD` | — | Operator password you generate, required for all `/eval/*` routes |
 | `EVAL_RETENTION_DAYS` | `90` | How long recommendation events are kept |
 
 ## Storage
@@ -185,23 +185,21 @@ evaluation to stop collection. Enforced account auth refuses to start without
 every eval request and keep unrelated searches running. Neither progressive
 account access nor a valid account token grants dashboard access.
 
-Loopback alone cannot protect an open dashboard. With the default
-`CORS_ORIGIN=*`, a website the operator visits could read local search text
-from `/eval/events` if it were passwordless. Keep credentialed cross-origin
-requests disabled. Baseline creation requires a JSON body such as
-`{"label":"v1"}`, so a simple browser form cannot create a snapshot.
+Eval routes send no CORS headers, regardless of `CORS_ORIGIN`. A page on
+another origin cannot read the responses or send password guesses with an
+Authorization header. Baseline creation requires JSON, so a simple browser
+form cannot create a snapshot.
 
 All five routes share a limit of 20 failed credential attempts per IP per
-15 minutes, separate from account login. A prompt without credentials and
-successful requests do not spend this allowance. Once exhausted, even the
-right password gets 429 until reset. Counters live in one API process and
-reset on restart. The client IP assumes one trusted proxy hop, as on Render.
+15 minutes, separate from account login. Requests without credentials and
+completed requests with valid credentials do not count. An aborted attempt
+counts even with the right password. Once the allowance runs out, everyone
+sharing that IP gets 429 on further attempts until reset.
 
-A foreign page can still supply its own Authorization header under wildcard
-CORS, even without credentialed CORS. It can try guesses or spend the 20
-failures from your IP, locking you and others sharing that IP out of the
-dashboard. Use a generated password, restrict `CORS_ORIGIN` to a trusted
-origin and limit network access to the eval routes.
+Counters are local to one API process and reset on restart. The server trusts
+one proxy hop, as on Render. Non-browser clients reaching the API directly
+can spoof `X-Forwarded-For` to bypass the limit. Use a unique password you
+generate and restrict network access to the eval routes.
 
 ### Administering a closed beta
 

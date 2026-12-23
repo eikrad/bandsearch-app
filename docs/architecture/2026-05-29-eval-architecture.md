@@ -462,7 +462,7 @@ services/api/src/eval/
   evalRepository.ts        — SQL queries for all four eval tables
   evalAggregator.ts        — metric aggregation, delta calculation, baseline snapshots
   evalWorker.ts            — async fire-and-forget: Last.fm fetch + LLM judge dispatch
-  evalRoutes.ts            — GET /eval/metrics, GET /eval/events, POST /eval/baseline
+  evalRoutes.ts            — GET /eval/dashboard, GET /eval/metrics, GET /eval/events, GET /eval/baselines, POST /eval/baseline
   searchSourceScorer.ts    — URL heuristic for discovery source quality
   evidenceChecker.ts       — deterministic citation_support_rate + generic_why_flag
   judgeCalibration.ts      — human-label agreement + GroUSE-style unit tests
@@ -488,7 +488,7 @@ services/eval/
 | `SCW_SECRET_KEY` | No | — | Enables LLM-as-judge (Layer 2) on Scaleway. Without it, only automatic scoring runs. (Was `ANTHROPIC_API_KEY` in this design, then `MISTRAL_API_KEY`; see ADR 0004.) |
 | `SCW_JUDGE_MODEL` | No | `gemma-4-26b-a4b-it` | Judge model, chosen by calibration (ADR 0004, update 2026-11-23). |
 | `EVAL_DASHBOARD_ENABLED` | No | `false` | Activates `/eval/dashboard` and eval API routes. |
-| `EVAL_DASHBOARD_PASSWORD` | For HTTP access | — | Generated Basic auth password for all live eval routes. Any username works. |
+| `EVAL_DASHBOARD_PASSWORD` | For HTTP access | — | Operator password you generate, required for all `/eval/*` routes. Any username works. |
 
 `LASTFM_API_KEY` is already present in the codebase — no change needed there.
 

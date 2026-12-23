@@ -90,14 +90,14 @@ export function createApp({
   // The API runs behind exactly one reverse proxy (Render). Trusting one hop
   // makes req.ip the client address from X-Forwarded-For instead of the
   // proxy's, so per-IP rate limits throttle the abuser, not every user at once.
-  // Direct connections (local dev, tests) carry no header and are unaffected.
+  // Direct clients can supply that header themselves. Restrict network access.
   app.set("trust proxy", 1);
   app.use(helmet());
-  app.use(
-    cors({
-      origin: runtimeConfig.corsOrigin || "*",
-    }),
-  );
+  // The operator dashboard reads only its own origin. Never approve a foreign
+  // page's preflight for Authorization or forwarded IP headers on eval routes.
+  const allowCrossOrigin = cors({ origin: runtimeConfig.corsOrigin || "*" });
+  app.use((req, res, next) =>
+    /^\/eval(?:\/|$)/i.test(req.path) ? next() : allowCrossOrigin(req, res, next));
   // Saved libraries are larger than the default limit. Their route parses them
   // itself, after authentication, so an anonymous caller cannot make us read
   // megabytes. The pattern matches paths the way Express does.
