@@ -96,6 +96,32 @@ test("the dashboard reuses the initial Basic login for everything the page loads
   });
 });
 
+/** Real scores that would be easy to mistake for counts: 1 is a true 100%, 0 a true 0%. */
+const bandScore = { relevance: 1, obscurityFit: 0.5, evidenceQuality: 0 };
+const scoreTiles = { Relevance: "100.0%", "Obscurity fit": "50.0%", Evidence: "0.0%", Discovery: "—" };
+const noScoreTiles = { Relevance: "—", "Obscurity fit": "—", Evidence: "—", Discovery: "—" };
+
+for (const { stored, bandsPerEvent, tiles } of [
+  { stored: "no event", bandsPerEvent: [], tiles: { Events: "0", "Bands scored": "0", ...noScoreTiles } },
+  { stored: "one event with one band", bandsPerEvent: [["Low"]], tiles: { Events: "1", "Bands scored": "1", ...scoreTiles } },
+  { stored: "one event with two bands", bandsPerEvent: [["Low", "Codeine"]], tiles: { Events: "1", "Bands scored": "2", ...scoreTiles } },
+  { stored: "two events with one band each", bandsPerEvent: [["Low"], ["Codeine"]], tiles: { Events: "2", "Bands scored": "2", ...scoreTiles } },
+]) {
+  test(`with ${stored}, the tiles count in whole numbers and show scores as percentages`, async ({ browser }) => {
+    const evalRepository = createInMemoryEvalRepository();
+    for (const bands of bandsPerEvent) {
+      await evalRepository.logEvent(searchEvent(), bands.map((bandName) => ({ bandName, ...bandScore })));
+    }
+    await withDashboard(browser, evalRepository, async ({ page, origin }) => {
+      await page.goto(`${origin}/eval/dashboard`);
+      for (const [label, value] of Object.entries(tiles)) {
+        const tile = page.locator(".tile").filter({ has: page.getByText(label, { exact: true }) });
+        await expect(tile.locator(".tile-value"), label).toHaveText(value);
+      }
+    });
+  });
+}
+
 test("a stored search containing markup is shown as text and runs nothing", async ({ browser }) => {
   // Runs in an innerHTML sink, where a <script> element would not.
   const attack = (label: string) => "<img src=x onerror=\"fetch('/eval/baseline',{method:'POST',"
