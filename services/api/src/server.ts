@@ -17,8 +17,8 @@ async function start() {
     console.warn(JSON.stringify({ level: "warn", component: "llm_config", message: warning }));
   }
 
-  if (runtimeConfig.evalDashboardWarning) {
-    console.warn(JSON.stringify({ level: "warn", component: "eval_config", message: runtimeConfig.evalDashboardWarning }));
+  for (const warning of runtimeConfig.evalWarnings) {
+    console.warn(JSON.stringify({ level: "warn", component: "eval_config", message: warning }));
   }
 
   const storage = await openStorage(runtimeConfig);

@@ -22,6 +22,10 @@ services:
       # (ADR 0005). Needs JWT_SECRET below, or the server refuses to start.
       - key: AUTH_MODE
         value: enforced
+      # Live evaluation records searches and sends them to the judge. Turning it
+      # on is the owner's decision (#248).
+      - key: EVAL_ENABLED
+        value: false
       - key: EVAL_DASHBOARD_ENABLED
         value: false
       - key: MUSICBRAINZ_EXTRACT_PATH

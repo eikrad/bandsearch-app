@@ -43,6 +43,7 @@ test("validateRuntimeEnv returns defaults for minimal env", () => {
   assert.equal(config.musicBrainzRetries, 1);
   assert.equal(config.corsOrigin, "*");
   assert.equal(config.evalDashboardEnabled, false);
+  assert.equal(config.evalEnabled, false);
   // classic-only fields are gone
   assert.equal("recommendationPipeline" in config, false);
   assert.equal("recommendationTimeoutMs" in config, false);
@@ -77,17 +78,40 @@ test("validateRuntimeEnv enables eval dashboard when EVAL_DASHBOARD_ENABLED=true
   assert.equal(config.evalDashboardEnabled, true);
 });
 
-test("live evaluation warns at startup only when its routes have no usable password", () => {
-  const enabled = { ...REQUIRED, EVAL_DASHBOARD_ENABLED: "true" };
+test("live evaluation is switched on by EVAL_ENABLED alone", () => {
+  for (const [value, expected] of [["true", true], [" true ", true], ["false", false], ["", false], ["  ", false]] as const) {
+    assert.equal(validateRuntimeEnv({ ...REQUIRED, EVAL_ENABLED: value }).evalEnabled, expected, `"${value}"`);
+  }
+  assert.equal(validateRuntimeEnv({ ...REQUIRED, EVAL_DASHBOARD_ENABLED: "true" }).evalEnabled, false);
+});
+
+test("a mistyped EVAL_ENABLED stops startup instead of quietly recording nothing", () => {
+  for (const value of ["True", "1", "yes", "on"]) {
+    assert.throws(() => validateRuntimeEnv({ ...REQUIRED, EVAL_ENABLED: value }), /EVAL_ENABLED must be "true" or "false"/, value);
+  }
+});
+
+test("a dashboard set up before EVAL_ENABLED existed warns that recording has stopped", () => {
+  const dashboard = { ...REQUIRED, EVAL_DASHBOARD_ENABLED: "true", EVAL_DASHBOARD_PASSWORD: "secret" };
+  const [warning, ...others] = validateRuntimeEnv(dashboard).evalWarnings;
+  assert.match(warning, /EVAL_ENABLED.*nothing new is recorded/);
+  assert.deepEqual(others, []);
+  for (const decided of ["true", "false"]) {
+    assert.deepEqual(validateRuntimeEnv({ ...dashboard, EVAL_ENABLED: decided }).evalWarnings, [], "an explicit choice needs no reminder");
+  }
+});
+
+test("the eval dashboard warns at startup only when its routes have no usable password", () => {
+  const enabled = { ...REQUIRED, EVAL_ENABLED: "false", EVAL_DASHBOARD_ENABLED: "true" };
   for (const value of [undefined, "", "   "]) {
     const config = validateRuntimeEnv({ ...enabled, EVAL_DASHBOARD_PASSWORD: value });
     assert.equal(config.evalDashboardEnabled, true);
-    assert.match(config.evalDashboardWarning ?? "", /EVAL_DASHBOARD_PASSWORD.*401/);
+    assert.match(config.evalWarnings.join(), /EVAL_DASHBOARD_PASSWORD.*401/);
   }
-  assert.equal(validateRuntimeEnv(REQUIRED).evalDashboardWarning, undefined);
+  assert.deepEqual(validateRuntimeEnv(REQUIRED).evalWarnings, []);
   const configured = validateRuntimeEnv({ ...enabled, EVAL_DASHBOARD_PASSWORD: " secret " });
   assert.equal(configured.evalDashboardPassword, "secret");
-  assert.equal(configured.evalDashboardWarning, undefined);
+  assert.deepEqual(configured.evalWarnings, []);
 });
 
 test("validateRuntimeEnv pipelineReadyTimeoutMs defaults to 45000", () => {

@@ -28,6 +28,14 @@ function normalizeBoolean(value: string | undefined, fallback = false): boolean 
   return value === "true";
 }
 
+/** Records people's searches and spends money, so a typo must not decide it. Null: not set. */
+function parseEvalEnabled(value: string | undefined): boolean | null {
+  const text = value?.trim();
+  if (!text) return null;
+  if (text === "true" || text === "false") return text === "true";
+  throw new Error(`EVAL_ENABLED must be "true" or "false" (got "${value}")`);
+}
+
 function generateSecret(): string {
   return randomBytes(32).toString("hex");
 }
@@ -91,9 +99,16 @@ export function validateRuntimeEnv(env: NodeJS.ProcessEnv = process.env) {
 
   const evalDashboardEnabled = normalizeBoolean(env.EVAL_DASHBOARD_ENABLED, false);
   const evalDashboardPassword = String(env.EVAL_DASHBOARD_PASSWORD ?? "").trim();
-  const evalDashboardWarning = evalDashboardEnabled && !evalDashboardPassword
-    ? "EVAL_DASHBOARD_PASSWORD is missing. Live evaluation is enabled, but all eval routes return 401."
-    : undefined;
+  const evalChoice = parseEvalEnabled(env.EVAL_ENABLED);
+  const evalEnabled = evalChoice ?? false;
+  const evalWarnings: string[] = [];
+  if (evalDashboardEnabled && !evalDashboardPassword) {
+    evalWarnings.push("EVAL_DASHBOARD_PASSWORD is missing. The eval dashboard is enabled, but all eval routes return 401.");
+  }
+  if (evalDashboardEnabled && evalChoice === null) {
+    evalWarnings.push("EVAL_ENABLED is not set, so nothing new is recorded or scored: EVAL_DASHBOARD_ENABLED only opens "
+      + "the eval routes. Set EVAL_ENABLED=true to evaluate live searches, or false to silence this.");
+  }
 
   const pipelineReadyTimeoutMs = parseNumber(env.RECOMMENDATION_PIPELINE_READY_TIMEOUT_MS, 45000);
 
@@ -129,9 +144,11 @@ export function validateRuntimeEnv(env: NodeJS.ProcessEnv = process.env) {
     tursoAuthToken,
     jwtSecret,
     authMode,
+    evalEnabled,
     evalDashboardEnabled,
     evalDashboardPassword,
-    evalDashboardWarning,
+    /** Eval settings that run but deserve a look, logged at startup. */
+    evalWarnings,
     // GDPR Art. 5(1)(e): telemetry needs a stated period, and "forever" is not one.
     evalRetentionDays: parseEvalRetentionDays(env.EVAL_RETENTION_DAYS),
   };

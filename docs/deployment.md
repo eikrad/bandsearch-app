@@ -38,7 +38,8 @@ Common optional variables:
 | `RESEARCH_TARGET_VERIFIED_CANDIDATES` | `8` | Verified bands wanted before reflection stops |
 | `RESEARCH_MAX_INITIAL_SEARCHES` / `RESEARCH_MAX_REFLECTION_SEARCHES` / `RESEARCH_TOTAL_SEARCH_BUDGET` | `6` / `4` / `10` | Brave search caps for the first pass, for reflection, and in total |
 | `CORS_ORIGIN` | `*` (`.env.example` sets `http://localhost:1420`) | Allowed browser origin for routes outside `/eval/*` |
-| `EVAL_DASHBOARD_ENABLED` | `false` | Records eval telemetry and enables password-protected [live evaluation](#live-evaluation) routes |
+| `EVAL_ENABLED` | `false` | [Live evaluation](#live-evaluation): records searches and has the judge score them. `true` or `false`; the API refuses to start on anything else |
+| `EVAL_DASHBOARD_ENABLED` | `false` | Opens the password-protected `/eval/*` routes, which show what is recorded. Records nothing itself |
 | `EVAL_DASHBOARD_PASSWORD` | — | Operator password you generate, required for all `/eval/*` routes |
 | `EVAL_RETENTION_DAYS` | `90` | How long recommendation events and their scores are kept, also after evaluation is switched off ([retention](#retention-of-quality-records)). A whole number from 1 to 36500 in plain digits; blank means 90, and the API refuses to start on anything else |
 
@@ -57,9 +58,11 @@ than falling back to another store.
 | `turso` | Turso cloud database (`TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`); every statement goes over the network |
 | `turso-sync` | Local replica (`TURSO_SYNC_PATH`) synced with Turso Cloud; reads and writes stay local, so it keeps working offline |
 
-Eval telemetry never lives on Turso: with `EVAL_DASHBOARD_ENABLED=true` it goes
-to the local SQLite file at `DATABASE_PATH` (in memory for a memory install).
-With the dashboard disabled the server records no live quality data, but still
+Eval telemetry does not live on Turso yet: with `EVAL_ENABLED=true` it goes to
+the local SQLite file at `DATABASE_PATH` (in memory for a memory install). On
+Render that file is lost with every deploy. Keeping the records in the account
+database is planned and not built ([#248](https://github.com/eikrad/bandsearch-app/issues/248)).
+With evaluation off the server records no live quality data, but still
 deletes [expired records](#retention-of-quality-records) from that file.
 Recommendation feedback (`POST /recommendations/:eventId/feedback`) is account
 data, works with the dashboard off, takes its owner from the authenticated
@@ -78,7 +81,8 @@ automatic quality checks). Until it has run on Turso, searches made with an acco
 are never checked: a choice the server cannot read counts as no. Run `npm run migrate` for ledger-managed SQLite or
 the Turso command below for both Turso modes. Verify that sync replicas have
 the column before serving traffic. Older versions ignore opt-outs. Keep
-`EVAL_DASHBOARD_ENABLED=false` during mixed-version rollout and rollback,
+`EVAL_ENABLED=false` during mixed-version rollout and rollback (up to 0.5.1 the
+switch was `EVAL_DASHBOARD_ENABLED`, so keep that off too),
 and keep the column when rolling back.
 
 Nothing runs migrations on Render, which deploys as soon as `main` moves, so run
@@ -164,10 +168,26 @@ token and a **recovery code**, the only way to reset a forgotten password.
 
 ### Live evaluation
 
-With `EVAL_DASHBOARD_ENABLED=false` (the default), all eval routes return 404.
+Two switches, both off by default and independent of each other:
+
+- `EVAL_ENABLED=true` records each finished search and has the judge score it,
+  unless the account [opted out](#privacy-and-transparency).
+- `EVAL_DASHBOARD_ENABLED=true` opens the eval routes, which show what is
+  recorded. Off, they return 404. On its own it shows earlier records and adds
+  none.
+
+**Upgrading from 0.5.1 or earlier:** `EVAL_DASHBOARD_ENABLED=true` used to record
+as well. It no longer does. Set `EVAL_ENABLED=true` to keep recording; until you
+set it either way, the API logs a reminder at startup.
+
+A judge call that takes longer than 60 seconds is ended, and a restart loses the
+call it interrupts: the search then stays recorded without judge scores. A failed
+call is logged with a reason (`timeout`, `http_429`, `unreadable_answer`), never
+with the search or the judge's words.
+
 To use the dashboard, generate a unique password in a password manager, set
-`EVAL_DASHBOARD_PASSWORD` as a server secret and enable evaluation. Restart
-the API after changing either setting. Use HTTPS beyond loopback and keep
+`EVAL_DASHBOARD_PASSWORD` as a server secret and enable the dashboard. Restart
+the API after changing any of these settings. Use HTTPS beyond loopback and keep
 Authorization headers out of proxy logs.
 
 Open `/eval/dashboard` and enter `eval` and the password **at the browser
@@ -182,13 +202,13 @@ but the browser may remember the login.
 
 The page shows stored texts, such as searches, as plain text. Its script
 policy allows only the API's own `/eval/dashboard.js` and `/eval/chart.js`, so
-it needs no CDN and markup in a search cannot run (#434). With evaluation
+it needs no CDN and markup in a search cannot run (#434). With the dashboard
 enabled, Node prints one `ExperimentalWarning` about `stripTypeScriptTypes` at
 startup. It is expected: the server turns the page's TypeScript into JavaScript.
 
 A missing or blank password triggers a startup warning and locks all seven
-routes with 401, even locally. **Recording and scoring still run.** Disable
-evaluation to stop collection. Enforced account auth refuses to start without
+routes with 401, even locally. It does not stop recording and scoring; only
+`EVAL_ENABLED=false` does. Enforced account auth refuses to start without
 `JWT_SECRET` because it cannot enforce account access. Here the API can deny
 every eval request and keep unrelated searches running. Neither progressive
 account access nor a valid account token grants dashboard access.
@@ -237,7 +257,7 @@ the rows for a script.
 `render.yaml` configures a [Render](https://render.com) Web Service
 (`bandsearch-api`, Node, Frankfurt, free plan, `npm start`, health check
 `/health`) that deploys from `main`, with `PREFERENCE_STORE=turso`,
-`AUTH_MODE=enforced` and the eval dashboard off. Render takes the Node version
+`AUTH_MODE=enforced` and live evaluation and its dashboard off. Render takes the Node version
 from `.nvmrc`.
 
 1. Create a Turso database and run `npm run migrate:turso` against it (above).
