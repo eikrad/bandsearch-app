@@ -168,7 +168,7 @@ test("GET /eval/events embeds bandScores per event", async () => {
     pipelineDiagnostics: { braveHitCount: 3, extractedCandidateCount: 2, verifiedCount: 1, reflectionTriggered: false, searchBudgetUsed: 2 },
     recommendationCount: 1,
   });
-  await repo.upsertBandEvalScore({ eventId, bandName: "Alcest", listeners: 50000, obscurityTier: "cult" });
+  await repo.upsertBandEvalScores([{ eventId, bandName: "Alcest", listeners: 50000, obscurityTier: "cult" }]);
 
   const app = createApp({
     evalRepository: repo,

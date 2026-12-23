@@ -64,9 +64,14 @@ export type EvalBaseline = {
 };
 
 export type EvalRepository = {
-  logEvent(input: RecommendationEventInput): Promise<string>;
+  /** Stores an event and its automatic scores in one write: both or neither. */
+  logEvent(input: RecommendationEventInput, scores?: Omit<BandEvalScoreInput, "eventId">[]): Promise<string>;
   listEvents(limit?: number): Promise<RecommendationEvent[]>;
-  upsertBandEvalScore(input: BandEvalScoreInput): Promise<void>;
+  /**
+   * Stores scores in one write: all or none. A field left out keeps what is
+   * stored, also when one write names the same band twice.
+   */
+  upsertBandEvalScores(scores: BandEvalScoreInput[]): Promise<void>;
   listBandEvalScores(eventId: string): Promise<BandEvalScore[]>;
   listBandEvalScoresByEventIds(eventIds: string[]): Promise<BandEvalScore[]>;
   createBaseline(label: string, metrics: AggregatedMetrics): Promise<EvalBaseline>;
@@ -92,7 +97,7 @@ export function createNoOpEvalRepository(): EvalRepository {
     async listEvents() {
       return [];
     },
-    async upsertBandEvalScore() {},
+    async upsertBandEvalScores() {},
     async listBandEvalScores() {
       return [];
     },
@@ -117,6 +122,21 @@ export function createInMemoryEvalRepository(): EvalRepository {
   const events: RecommendationEvent[] = [];
   const bandScores: BandEvalScore[] = [];
   const baselines: EvalBaseline[] = [];
+
+  function upsert(input: BandEvalScoreInput) {
+    const existing = bandScores.find((s) => s.eventId === input.eventId && s.bandName === input.bandName);
+    if (!existing) {
+      bandScores.push({ ...input, createdAt: new Date().toISOString() });
+      return;
+    }
+    // Skip undefined values rather than Object.assign-ing them over the top:
+    // callers pass a partial slice, and an absent field means "leave it
+    // alone", matching the COALESCE in the SQLite adapter.
+    for (const [key, value] of Object.entries(input)) {
+      if (value !== undefined) (existing as Record<string, unknown>)[key] = value;
+    }
+  }
+
   return {
     async purgeEventsOlderThan(cutoffIso) {
       const expired = events.filter((e) => e.createdAt < cutoffIso).map((e) => e.id);
@@ -128,10 +148,10 @@ export function createInMemoryEvalRepository(): EvalRepository {
       }
       return expired.length;
     },
-    async logEvent(input) {
+    async logEvent(input, scores = []) {
       const id = input.id ?? randomUUID();
-      const createdAt = new Date().toISOString();
-      events.push({ ...input, id, createdAt });
+      events.push({ ...input, id, createdAt: new Date().toISOString() });
+      for (const score of scores) upsert({ ...score, eventId: id });
       return id;
     },
     async listEvents(limit = 50) {
@@ -139,22 +159,8 @@ export function createInMemoryEvalRepository(): EvalRepository {
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
         .slice(0, limit);
     },
-    async upsertBandEvalScore(input) {
-      const existing = bandScores.find(
-        (s) => s.eventId === input.eventId && s.bandName === input.bandName,
-      );
-      if (existing) {
-        // Skip undefined values rather than Object.assign-ing them over the
-        // top: callers pass a partial slice, and an absent field means "leave
-        // it alone", matching the COALESCE in the SQLite adapter.
-        for (const [key, value] of Object.entries(input)) {
-          if (value !== undefined) {
-            (existing as Record<string, unknown>)[key] = value;
-          }
-        }
-        return;
-      }
-      bandScores.push({ ...input, createdAt: new Date().toISOString() });
+    async upsertBandEvalScores(scores) {
+      scores.forEach(upsert);
     },
     async listBandEvalScores(eventId) {
       return bandScores.filter((s) => s.eventId === eventId);
@@ -312,27 +318,76 @@ export function createSqliteEvalRepository({ db }: { db: Database }): EvalReposi
     );
   `);
 
+  function upsertScore(input: BandEvalScoreInput) {
+    db.prepare(`
+      INSERT INTO band_eval_scores
+        (id, event_id, band_name, listeners, obscurity_tier, source_quality,
+         citation_support_rate, generic_why_flag, relevance, obscurity_fit,
+         evidence_quality, discovery_value, judge_reasoning, judge_prompt_hash,
+         model_id, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      -- COALESCE, not a plain assignment: the automatic scores and the LLM
+      -- judge each write their own slice of the row, and one write may name a
+      -- band twice, so overwriting unconditionally would blank what is there.
+      -- A field the caller did set arrives non-null and still wins.
+      ON CONFLICT(event_id, band_name) DO UPDATE SET
+        listeners            = COALESCE(excluded.listeners, listeners),
+        obscurity_tier       = COALESCE(excluded.obscurity_tier, obscurity_tier),
+        source_quality       = COALESCE(excluded.source_quality, source_quality),
+        citation_support_rate = COALESCE(excluded.citation_support_rate, citation_support_rate),
+        generic_why_flag     = COALESCE(excluded.generic_why_flag, generic_why_flag),
+        relevance            = COALESCE(excluded.relevance, relevance),
+        obscurity_fit        = COALESCE(excluded.obscurity_fit, obscurity_fit),
+        evidence_quality     = COALESCE(excluded.evidence_quality, evidence_quality),
+        discovery_value      = COALESCE(excluded.discovery_value, discovery_value),
+        judge_reasoning      = COALESCE(excluded.judge_reasoning, judge_reasoning),
+        judge_prompt_hash    = COALESCE(excluded.judge_prompt_hash, judge_prompt_hash),
+        model_id             = COALESCE(excluded.model_id, model_id)
+    `).run(
+      randomUUID(), input.eventId, input.bandName,
+      input.listeners ?? null,
+      input.obscurityTier ?? null,
+      input.sourceQuality ?? null,
+      input.citationSupportRate ?? null,
+      input.genericWhyFlag !== undefined ? (input.genericWhyFlag ? 1 : 0) : null,
+      input.relevance ?? null,
+      input.obscurityFit ?? null,
+      input.evidenceQuality ?? null,
+      input.discoveryValue ?? null,
+      input.judgeReasoning ?? null,
+      input.judgePromptHash ?? null,
+      input.modelId ?? null,
+      new Date().toISOString(),
+    );
+  }
+
+  const storeScores = db.transaction((scores: BandEvalScoreInput[]) => scores.forEach(upsertScore));
+
+  const storeEvent = db.transaction((id: string, input: RecommendationEventInput, scores: Omit<BandEvalScoreInput, "eventId">[]) => {
+    const d = input.pipelineDiagnostics;
+    db.prepare(`
+      INSERT INTO recommendation_events
+        (id, session_id, query, mode, obscurity_target, pipeline_version,
+         brave_hit_count, extracted_count, verified_count, reflection_triggered,
+         search_budget_used, recommendation_count, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      id, input.sessionId ?? null, input.query, input.mode,
+      input.obscurityTarget ?? null, input.pipelineVersion,
+      d.braveHitCount, d.extractedCandidateCount, d.verifiedCount,
+      d.reflectionTriggered ? 1 : 0, d.searchBudgetUsed,
+      input.recommendationCount, new Date().toISOString(),
+    );
+    for (const score of scores) upsertScore({ ...score, eventId: id });
+  });
+
   return {
     purgeEventsOlderThan: (cutoffIso) =>
       retryWhileLocked(() => purgeExpiredEvalEvents(db, cutoffIso), () => !db.open),
 
-    async logEvent(input) {
+    async logEvent(input, scores = []) {
       const id = input.id ?? randomUUID();
-      const createdAt = new Date().toISOString();
-      const d = input.pipelineDiagnostics;
-      db.prepare(`
-        INSERT INTO recommendation_events
-          (id, session_id, query, mode, obscurity_target, pipeline_version,
-           brave_hit_count, extracted_count, verified_count, reflection_triggered,
-           search_budget_used, recommendation_count, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `).run(
-        id, input.sessionId ?? null, input.query, input.mode,
-        input.obscurityTarget ?? null, input.pipelineVersion,
-        d.braveHitCount, d.extractedCandidateCount, d.verifiedCount,
-        d.reflectionTriggered ? 1 : 0, d.searchBudgetUsed,
-        input.recommendationCount, createdAt,
-      );
+      storeEvent(id, input, scores);
       return id;
     },
 
@@ -343,50 +398,8 @@ export function createSqliteEvalRepository({ db }: { db: Database }): EvalReposi
       return rows.map(mapEventRow);
     },
 
-    async upsertBandEvalScore(input) {
-      const id = randomUUID();
-      const createdAt = new Date().toISOString();
-
-      db.prepare(`
-        INSERT INTO band_eval_scores
-          (id, event_id, band_name, listeners, obscurity_tier, source_quality,
-           citation_support_rate, generic_why_flag, relevance, obscurity_fit,
-           evidence_quality, discovery_value, judge_reasoning, judge_prompt_hash,
-           model_id, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        -- COALESCE, not a plain assignment: each eval layer upserts only its own
-        -- slice of the row (obscurity, then heuristics, then the LLM judge), so
-        -- overwriting unconditionally would blank whatever the previous layer
-        -- wrote. A field the caller did set arrives non-null and still wins.
-        ON CONFLICT(event_id, band_name) DO UPDATE SET
-          listeners            = COALESCE(excluded.listeners, listeners),
-          obscurity_tier       = COALESCE(excluded.obscurity_tier, obscurity_tier),
-          source_quality       = COALESCE(excluded.source_quality, source_quality),
-          citation_support_rate = COALESCE(excluded.citation_support_rate, citation_support_rate),
-          generic_why_flag     = COALESCE(excluded.generic_why_flag, generic_why_flag),
-          relevance            = COALESCE(excluded.relevance, relevance),
-          obscurity_fit        = COALESCE(excluded.obscurity_fit, obscurity_fit),
-          evidence_quality     = COALESCE(excluded.evidence_quality, evidence_quality),
-          discovery_value      = COALESCE(excluded.discovery_value, discovery_value),
-          judge_reasoning      = COALESCE(excluded.judge_reasoning, judge_reasoning),
-          judge_prompt_hash    = COALESCE(excluded.judge_prompt_hash, judge_prompt_hash),
-          model_id             = COALESCE(excluded.model_id, model_id)
-      `).run(
-        id, input.eventId, input.bandName,
-        input.listeners ?? null,
-        input.obscurityTier ?? null,
-        input.sourceQuality ?? null,
-        input.citationSupportRate ?? null,
-        input.genericWhyFlag !== undefined ? (input.genericWhyFlag ? 1 : 0) : null,
-        input.relevance ?? null,
-        input.obscurityFit ?? null,
-        input.evidenceQuality ?? null,
-        input.discoveryValue ?? null,
-        input.judgeReasoning ?? null,
-        input.judgePromptHash ?? null,
-        input.modelId ?? null,
-        createdAt,
-      );
+    async upsertBandEvalScores(scores) {
+      storeScores(scores);
     },
 
     async listBandEvalScores(eventId) {

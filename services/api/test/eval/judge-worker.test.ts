@@ -193,12 +193,12 @@ test("the judge stores each band's scores with the model that produced them", as
   assert.equal(deafheaven?.obscurityFit, 0.3);
 });
 
-test("the judge upserts once per band", async () => {
+test("the judge stores one score per band", async () => {
   const upsertCalls: BandEvalScoreInput[] = [];
   const worker = createJudgeWorker({
     judgeModel: fakeJudge(judgeReply),
     modelId: "m",
-    evalRepository: { ...createNoOpEvalRepository(), upsertBandEvalScore: async (input) => { upsertCalls.push(input); } },
+    evalRepository: { ...createNoOpEvalRepository(), upsertBandEvalScores: async (scores) => { upsertCalls.push(...scores); } },
   });
 
   await worker.judgeEvent("event-1", sampleBands);
@@ -211,7 +211,7 @@ test("a judge answer wrapped in prose or a reasoning block is still read", async
   const worker = createJudgeWorker({
     judgeModel: fakeJudge(`<think>{"draft": true} weighing both bands</think>Here you go:\n${judgeReply}`),
     modelId: "m",
-    evalRepository: { ...createNoOpEvalRepository(), upsertBandEvalScore: async (input) => { upsertCalls.push(input); } },
+    evalRepository: { ...createNoOpEvalRepository(), upsertBandEvalScores: async (scores) => { upsertCalls.push(...scores); } },
   });
 
   await worker.judgeEvent("event-1", sampleBands);

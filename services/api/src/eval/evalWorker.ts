@@ -49,39 +49,9 @@ export function createEvalWorker({
   evalRepository: EvalRepository;
   judgeWorker?: JudgeWorker;
 }): EvalWorker {
-  async function scoreObscurity(eventId: string, recs: Recommendation[]) {
-    await Promise.allSettled(
-      recs.map(async ({ artist, listenerCount }) => {
-        await evalRepository.upsertBandEvalScore({
-          eventId,
-          bandName: artist,
-          listeners: listenerCount,
-          obscurityTier: classifyObscurityTier(listenerCount),
-        });
-      }),
-    );
-  }
-
-  async function scoreHeuristics(eventId: string, recs: Recommendation[]) {
-    await Promise.allSettled(
-      recs.map(async ({ artist, why, evidenceUrls }) => {
-        const ratio = scoreSearchSources(evidenceUrls);
-        const sourceQuality = ratioToSourceQuality(ratio);
-        const { citationSupportRate, genericWhyFlag } = checkEvidence(why, evidenceUrls);
-        await evalRepository.upsertBandEvalScore({
-          eventId,
-          bandName: artist,
-          sourceQuality,
-          citationSupportRate,
-          genericWhyFlag,
-        });
-      }),
-    );
-  }
-
   return {
     async processEvent(ctx) {
-      const recs = ctx.recommendations;
+      const checked = ctx.recommendations.map((rec) => ({ ...rec, evidence: checkEvidence(rec.why, rec.evidenceUrls) }));
 
       const eventId = await evalRepository.logEvent({
         id: ctx.eventId,
@@ -91,30 +61,26 @@ export function createEvalWorker({
         obscurityTarget: ctx.obscurityTarget ?? null,
         pipelineVersion: ctx.pipelineVersion,
         pipelineDiagnostics: ctx.pipelineDiagnostics,
-        recommendationCount: recs.length,
-      });
+        recommendationCount: ctx.recommendations.length,
+      }, checked.map(({ artist, evidenceUrls, listenerCount, evidence }) => ({
+        bandName: artist,
+        listeners: listenerCount,
+        obscurityTier: classifyObscurityTier(listenerCount),
+        sourceQuality: ratioToSourceQuality(scoreSearchSources(evidenceUrls)),
+        ...evidence,
+      })));
 
-      await scoreObscurity(eventId, recs);
-      await scoreHeuristics(eventId, recs);
-
-      if (judgeWorker && recs.length > 0) {
-        const bandScores = await evalRepository.listBandEvalScores(eventId);
-        const judgeInputs: JudgeInput[] = recs.map((r) => {
-          const dbScore = bandScores.find((s) => s.bandName === r.artist);
-          return {
-            bandName: r.artist,
-            query: ctx.query,
-            obscurityTarget: ctx.obscurityTarget,
-            why: r.why,
-            sourceSignals: r.sourceSignals,
-            evidenceUrls: r.evidenceUrls,
-            listeners: dbScore?.listeners,
-            citationSupportRate: dbScore?.citationSupportRate,
-            genericWhyFlag: dbScore?.genericWhyFlag,
-          };
-        });
-        await judgeWorker.judgeEvent(eventId, judgeInputs);
-      }
+      if (!judgeWorker || checked.length === 0) return;
+      await judgeWorker.judgeEvent(eventId, checked.map((rec): JudgeInput => ({
+        bandName: rec.artist,
+        query: ctx.query,
+        obscurityTarget: ctx.obscurityTarget,
+        why: rec.why,
+        sourceSignals: rec.sourceSignals,
+        evidenceUrls: rec.evidenceUrls,
+        listeners: rec.listenerCount,
+        ...rec.evidence,
+      })));
     },
   };
 }

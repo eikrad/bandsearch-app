@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createEvalWorker, createNoOpEvalWorker } from "../../src/eval/evalWorker.js";
 import { createInMemoryEvalRepository } from "../../src/eval/evalRepository.js";
-import type { JudgeInput, JudgeWorker } from "../../src/eval/judgeWorker.js";
+import { createJudgeWorker, type JudgeInput, type JudgeWorker } from "../../src/eval/judgeWorker.js";
 
 type JudgeEventCall = { eventId: string; bands: JudgeInput[] };
 
@@ -270,4 +270,29 @@ test("createEvalWorker: uses search-time recommendation evidence without refetch
   assert.equal(score?.sourceQuality, "high");
   assert.equal(judgeEventCalls[0]?.bands[0]?.listeners, 4_200);
   assert.deepEqual(judgeEventCalls[0]?.bands[0]?.evidenceUrls, ["https://bandcamp.com/fen"]);
+});
+
+test("createEvalWorker: a band named twice in one answer keeps one complete score", async () => {
+  const repo = createInMemoryEvalRepository();
+  const worker = createEvalWorker({ evalRepository: repo });
+  const [band] = heuristicsCtx.recommendations;
+
+  await worker.processEvent({ ...heuristicsCtx, recommendations: [band, { ...band, listenerCount: null }] });
+
+  const [event] = await repo.listEvents();
+  const scores = await repo.listBandEvalScores(event.id);
+  assert.equal(scores.length, 1);
+  assert.equal(scores[0].sourceQuality, "high");
+});
+
+test("createEvalWorker: scores the judge returned but the store refused are reported", async () => {
+  const repo = createInMemoryEvalRepository();
+  const judgeWorker = createJudgeWorker({
+    evalRepository: { ...repo, async upsertBandEvalScores() { throw new Error("disk full"); } },
+    judgeModel: { async invoke() { return { content: '{"Deafheaven":{"relevance":0.9}}' }; } },
+    modelId: "test",
+  });
+
+  await assert.rejects(createEvalWorker({ evalRepository: repo, judgeWorker }).processEvent(heuristicsCtx), /disk full/);
+  assert.equal((await repo.listEvents()).length, 1, "the event itself stays");
 });

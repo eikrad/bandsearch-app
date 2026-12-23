@@ -188,23 +188,22 @@ export function createJudgeWorker({
         return;
       }
 
-      await Promise.allSettled(
-        bands.map(async ({ bandName }) => {
-          const score = result.scores[bandName];
-          if (!score || typeof score !== "object") return;
-          await evalRepository.upsertBandEvalScore({
-            eventId,
-            bandName,
-            relevance: typeof score.relevance === "number" ? score.relevance : undefined,
-            obscurityFit: typeof score.obscurity_fit === "number" ? score.obscurity_fit : undefined,
-            evidenceQuality: typeof score.evidence_quality === "number" ? score.evidence_quality : undefined,
-            discoveryValue: typeof score.discovery_value === "number" ? score.discovery_value : undefined,
-            judgeReasoning: typeof score.reasoning === "string" ? score.reasoning : undefined,
-            judgePromptHash: result.promptHash,
-            modelId,
-          });
-        }),
-      );
+      const scores = bands.flatMap(({ bandName }) => {
+        const score = result.scores[bandName];
+        if (!score || typeof score !== "object") return [];
+        return [{
+          eventId,
+          bandName,
+          relevance: typeof score.relevance === "number" ? score.relevance : undefined,
+          obscurityFit: typeof score.obscurity_fit === "number" ? score.obscurity_fit : undefined,
+          evidenceQuality: typeof score.evidence_quality === "number" ? score.evidence_quality : undefined,
+          discoveryValue: typeof score.discovery_value === "number" ? score.discovery_value : undefined,
+          judgeReasoning: typeof score.reasoning === "string" ? score.reasoning : undefined,
+          judgePromptHash: result.promptHash,
+          modelId,
+        }];
+      });
+      await evalRepository.upsertBandEvalScores(scores);
     },
   };
 }
