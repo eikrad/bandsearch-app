@@ -326,8 +326,10 @@ per provider are mapped in
 
 The API deletes recommendation events older than `EVAL_RETENTION_DAYS`, with
 their scores, at startup and then daily. This applies whether evaluation is on
-or off, to the SQLite file at `DATABASE_PATH`. With evaluation off it never
-creates that file. Baselines hold only aggregated numbers and are kept.
+or off, to the SQLite file at `DATABASE_PATH`. With evaluation off the purge
+itself creates neither that file nor eval tables. With `PREFERENCE_STORE=sqlite`
+the account data still creates the file. Baselines are kept: they hold aggregate
+metrics and a label the operator types freely, so keep personal data out of it.
 
 - **Before you upgrade:** earlier versions stopped deleting once evaluation was
   switched off. The first start of this version deletes those overdue records,
@@ -340,12 +342,22 @@ creates that file. Baselines hold only aggregated numbers and are kept.
 - **Permissions:** the API must be able to write to the file and its directory.
   A purge that fails is logged with `"component":"eval_retention"` and an error
   code, and tried again the next day. The API keeps running.
+- **Unfamiliar tables:** the purge deletes nothing and logs
+  `EVAL_DATABASE_NOT_RECOGNISED` if the tables or dates in the file are not as
+  the eval store writes them.
+- **Large backlogs:** the deletion runs in one go and can hold up requests while
+  it lasts. If a first start has very many overdue records, plan it for a quiet
+  time.
 - **`turso-sync`:** `DATABASE_PATH` and `TURSO_SYNC_PATH` must lead to different
   files. With evaluation off the purge refuses to open the replica and logs it.
 
 Some copies are out of its reach and need cleaning up by hand: a file at an
 earlier `DATABASE_PATH`, the file left behind when you switch to
 `PREFERENCE_STORE=memory` (a memory install touches no file), backups, and
-recordings in `EVAL_REPLAY_DIR`. Deleted text is overwritten in the database
-file, but may remain in write-ahead log (`-wal`) frames, and in a file written
-by an earlier version a few fragments can remain until SQLite reuses the space.
+recordings in `EVAL_REPLAY_DIR`.
+
+Deletion from the disk can lag behind. `secure_delete` overwrites deleted
+content in the pages SQLite changes. In write-ahead log mode, though, the text
+can stay readable in the main file and in the `-wal` file until a checkpoint
+completes, and an open reader can delay that. A file written by an earlier
+version can also keep a few fragments until SQLite reuses the space.
