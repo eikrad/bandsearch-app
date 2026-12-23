@@ -650,7 +650,7 @@ for (const backend of ["sqlite", "turso", "turso-sync"]) {
 }
 
 // Only the "file:" prefix makes a URI. A question mark is an ordinary character
-// in Unix names, and Windows writes long paths as \\\\?\\C:\\...
+// in Unix names, and Windows writes long paths as \\?\C:\...
 for (const [description, databasePathIn] of process.platform === "win32"
   ? [["an extended-length Windows path", (directory: string) => `\\\\?\\${path.join(directory, "eval.db")}`]] as const
   : [
