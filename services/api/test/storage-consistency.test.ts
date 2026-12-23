@@ -1,7 +1,7 @@
 import { resolveRecommendationFacadeInput } from "../src/recommendations.js";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { withStorageDirectory } from "./helpers/storageDirectory.js";
@@ -558,5 +558,61 @@ for (const backend of ["memory", "sqlite", "turso", "turso-sync"] as const) {
     } finally {
       await storage.close();
     }
+  }));
+}
+
+// better-sqlite3 cannot share the replica's file with the sync engine: merely
+// opening it removes the replica's WAL, and what is written next gets lost.
+for (const [description, linkTo] of [
+  ["the same path", async (_directory: string, replica: string) => replica],
+  ["a linked file", async (directory: string, replica: string) => {
+    const link = path.join(directory, "linked.db");
+    await symlink(replica, link, "file");
+    return link;
+  }],
+  ["a linked directory", async (directory: string, replica: string) => {
+    const link = path.join(directory, "linked");
+    await symlink(path.dirname(replica), link, "junction");
+    return path.join(link, path.basename(replica));
+  }],
+] as const) {
+  test(`the eval purge never opens the turso-sync replica through ${description}`, async (context) => withStorageDirectory(context.name, __filename, async (directory) => {
+    const tursoSyncPath = path.join(directory, "data", "replica.db");
+    await mkdir(path.dirname(tursoSyncPath));
+    const { client } = await createTursoSyncRepositories({ tursoSyncPath });
+    try { await applyMigrations(client); } finally { await client.close(); }
+    let databasePath: string;
+    try {
+      databasePath = await linkTo(directory, tursoSyncPath);
+    } catch (error) {
+      if (error instanceof Error && "code" in error && error.code === "EPERM") return context.skip("this system does not allow symlinks");
+      throw error;
+    }
+    const config = { preferenceStore: "turso-sync", tursoSyncPath, databasePath };
+    const addUser = (storage: StorageRepositories, email: string) =>
+      storage.userRepository.create({ email, displayName: "User", passwordHash: "h", recoveryCodeHash: "h" });
+
+    const errors: Record<string, unknown>[] = [];
+    const storage = await openStorage(config);
+    try {
+      await addUser(storage, "before@example.com");
+      createApp({ storage, runtimeConfig: config, logger: { warn() {}, error: (entry) => { errors.push(entry); } } });
+      await new Promise((resolve) => setImmediate(resolve));
+      await addUser(storage, "after@example.com");
+    } finally {
+      await storage.close();
+    }
+
+    const reopened = await openStorage(config);
+    try {
+      assert.ok(await reopened.userRepository.findByEmail("before@example.com"));
+      assert.ok(await reopened.userRepository.findByEmail("after@example.com"), "written after the purge");
+    } finally {
+      await reopened.close();
+    }
+    const reports = errors.filter((entry) => entry.component === "eval_retention");
+    assert.equal(reports.length, 1);
+    assert.match(String(reports[0].message), /DATABASE_PATH.*TURSO_SYNC_PATH/);
+    assert.equal(JSON.stringify(reports).includes(directory), false, "paths stay out of the log");
   }));
 }

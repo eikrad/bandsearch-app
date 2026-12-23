@@ -159,7 +159,7 @@ place and is now under Deferred; #180's premise changed (see item 3).
      policy is binding in all three languages, so its translations need human
      review before they ship
    - #251 judge as a quality gate — after #257's reflection work
-   - #429 purge old eval records when eval is off
+   - #429 purge old eval records when eval is off ✓ Done
    - #430 require the dashboard password on all live eval routes and limit failed attempts before #248 ✓ Done
    - #434 prevent stored search text from running scripts in the eval dashboard (close before #248)
    - #435 reject negative limits on `GET /eval/events`
@@ -825,8 +825,8 @@ the eval dashboard off. Feedback is now product data in the main database:
 - `npm run feedback:list -- [--days N] [--json]` is how the operator reads it.
 
 Leftovers of #306 that came with it: the storage module now also selects the
-eval store (a no-op with the dashboard off, local SQLite otherwise, never
-Turso), and `scripts/admin.ts` opens its stores through `openAdminStorage()`
+eval store (local SQLite, never Turso; with the dashboard off it records
+nothing and, since #429, still purges expired records from an existing file), and `scripts/admin.ts` opens its stores through `openAdminStorage()`
 instead of its own backend selection.
 
 Tests: one repository contract on memory, SQLite and local libSQL; the module's

@@ -6,6 +6,7 @@ import { rateLimit } from "express-rate-limit";
 import { createNoOpEvalRepository, type EvalRepository } from "./eval/evalRepository.js";
 import { createNoOpEvalWorker, createEvalWorker, withEvalPreference } from "./eval/evalWorker.js";
 import type { EvalWorker } from "./eval/evalWorker.js";
+import { EvalPurgeRefusedError } from "./eval/retiredEvalRepository.js";
 import { createRecommendationFeedback } from "./feedback/recommendationFeedback.js";
 import { createJudgeWorker, createNoOpJudgeWorker, judgeModelFor } from "./eval/judgeWorker.js";
 
@@ -51,7 +52,7 @@ type AppRuntimeConfig = StorageConfig & {
 
 type CreateAppOptions = Partial<StorageRepositories> & {
   /** The opened stores; an eval store is optional for callers that predate it. */
-  storage?: StorageRepositories & { evalRepository?: EvalRepository };
+  storage?: StorageRepositories & { evalRepository?: EvalRepository; closeSignal?: AbortSignal };
   recommendationPipeline?: BandsearchRouteContext["resolvedRecommendationPipeline"] & {
     whenReady?: () => Promise<void>;
     getReadinessSnapshot?: () => Record<string, unknown>;
@@ -247,27 +248,30 @@ export function createApp({
     ? createAuthMiddleware(resolvedAuthService, resolvedUserRepository, { mode: authMode })
     : null;
 
-  // While eval is enabled, enforce its retention period. .unref() prevents the
-  // daily timer from holding the process open in tests and CLIs.
-  if (runtimeConfig.evalDashboardEnabled) {
-    const retentionDays = runtimeConfig.evalRetentionDays ?? EVAL_RETENTION_DAYS_DEFAULT;
-    const logError = logger?.error ?? ((entry) => writeStructuredLog("error", entry));
-    const purgeExpiredEvents = async () => {
-      try {
-        const cutoff = new Date(Date.now() - retentionDays * 24 * 60 * 60 * 1000).toISOString();
-        await resolvedEvalRepository.purgeEventsOlderThan(cutoff);
-      } catch (error) {
-        // A failed purge must never take the API down; the next tick retries.
-        logError({
-          component: "eval_retention",
-          message: "expired eval records could not be deleted; the next daily run tries again",
-          code: describeErrorCode(error),
-        });
-      }
-    };
-    void purgeExpiredEvents();
-    setInterval(() => void purgeExpiredEvents(), 24 * 60 * 60 * 1000).unref();
-  }
+  // Eval records leave after their retention period even when eval has been
+  // switched off since (#429): at startup, then daily until the storage closes.
+  // .unref() keeps the timer from holding the process open in tests and CLIs.
+  const retentionDays = runtimeConfig.evalRetentionDays ?? EVAL_RETENTION_DAYS_DEFAULT;
+  const logError = logger?.error ?? ((entry) => writeStructuredLog("error", entry));
+  const purgeExpiredEvents = async () => {
+    try {
+      const cutoff = new Date(Date.now() - retentionDays * 24 * 60 * 60 * 1000).toISOString();
+      await resolvedEvalRepository.purgeEventsOlderThan(cutoff);
+    } catch (error) {
+      // A failed purge must never take the API down; the next tick retries.
+      logError({
+        component: "eval_retention",
+        message: error instanceof EvalPurgeRefusedError
+          ? error.message
+          : "expired eval records could not be deleted; the next daily run tries again",
+        code: describeErrorCode(error),
+      });
+    }
+  };
+  void purgeExpiredEvents();
+  const evalPurgeTimer = setInterval(() => void purgeExpiredEvents(), 24 * 60 * 60 * 1000);
+  evalPurgeTimer.unref();
+  resolvedStorage.closeSignal?.addEventListener("abort", () => clearInterval(evalPurgeTimer), { once: true });
 
   const judgeModel = runtimeConfig.llm ? judgeModelFor(runtimeConfig.llm) : null;
   const resolvedJudgeWorker =

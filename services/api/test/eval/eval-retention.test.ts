@@ -1,7 +1,13 @@
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
+import { readdirSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import Database from "better-sqlite3";
 import { createApp } from "../../src/app.js";
+import { aggregateMetrics } from "../../src/eval/evalAggregator.js";
 import { createInMemoryEvalRepository } from "../../src/eval/evalRepository.js";
+import { openStorage, type StorageConfig } from "../../src/storage/createStorage.js";
+import { withStorageDirectory } from "../helpers/storageDirectory.js";
 
 type LogEntry = Record<string, unknown>;
 
@@ -52,3 +58,264 @@ test("a retention period that yields no valid date is reported and does not stop
 
   assert.deepEqual(entries.map((entry) => entry.component), ["eval_retention"]);
 });
+
+// ---------------------------------------------------------------------------
+// Eval was on, then switched off (#429)
+// ---------------------------------------------------------------------------
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const NOW = Date.parse("2026-12-23T12:00:00.000Z");
+
+const configFor = (preferenceStore: string, directory: string): StorageConfig => ({
+  preferenceStore,
+  databasePath: path.join(directory, "local.db"),
+  tursoDatabaseUrl: preferenceStore === "turso" ? `file:${path.join(directory, "turso.db")}` : undefined,
+  tursoSyncPath: path.join(directory, "replica.db"),
+});
+
+/** Freezes the clock. Records are written oldest first, so it only moves forward. */
+function freezeClock(t: TestContext) {
+  t.mock.timers.enable({ apis: ["Date", "setInterval"], now: NOW - 400 * DAY_MS });
+}
+
+/** Runs the server's store with eval on and records one event per age, oldest first. */
+async function recordWithEvalOn(t: TestContext, config: StorageConfig, ages: Record<string, number>) {
+  const storage = await openStorage({ ...config, evalDashboardEnabled: true });
+  try {
+    for (const [id, ageMs] of Object.entries(ages)) {
+      t.mock.timers.setTime(NOW - ageMs);
+      await storage.evalRepository.logEvent({
+        id, query: "slowcore for a sad week", mode: "fresh", pipelineVersion: "test", recommendationCount: 1,
+        pipelineDiagnostics: { braveHitCount: 1, extractedCandidateCount: 1, verifiedCount: 1, reflectionTriggered: false, searchBudgetUsed: 1 },
+      });
+    }
+    t.mock.timers.setTime(NOW);
+    // The judge can answer late: its scores are younger than their event.
+    for (const id of Object.keys(ages)) await storage.evalRepository.upsertBandEvalScore({ eventId: id, bandName: "Bedhead", relevance: 1 });
+    await storage.evalRepository.createBaseline("before", aggregateMetrics([], []));
+  } finally {
+    await storage.close();
+  }
+}
+
+/** Reads one column over a connection of its own, past the code under test. */
+function stored(databasePath: string | undefined, table: string, column = "id"): unknown[] {
+  const db = new Database(databasePath, { readonly: true });
+  try {
+    return db.prepare(`SELECT ${column} FROM ${table} ORDER BY ${column}`).pluck().all();
+  } finally {
+    db.close();
+  }
+}
+
+for (const backend of ["sqlite", "turso", "turso-sync"]) {
+  test(`${backend}: records past their retention go at startup and daily after eval is switched off`, async (t) => withStorageDirectory(t.name, __filename, async (directory) => {
+    freezeClock(t);
+    const config = configFor(backend, directory);
+    await recordWithEvalOn(t, config, { expired: 90 * DAY_MS + 1, "at-the-limit": 90 * DAY_MS, recent: DAY_MS });
+
+    const { entries, logger } = captureErrors();
+    const storage = await openStorage(config);
+    try {
+      createApp({ storage, logger, runtimeConfig: config });
+      await settle();
+      assert.deepEqual(stored(config.databasePath, "recommendation_events"), ["at-the-limit", "recent"]);
+      assert.deepEqual(stored(config.databasePath, "band_eval_scores", "event_id"), ["at-the-limit", "recent"]);
+
+      t.mock.timers.tick(DAY_MS);
+      await settle();
+      assert.deepEqual(stored(config.databasePath, "recommendation_events"), ["recent"]);
+      assert.deepEqual(stored(config.databasePath, "eval_baselines", "label"), ["before"]);
+      assert.deepEqual(entries, []);
+    } finally {
+      await storage.close();
+    }
+  }));
+}
+
+test("switching eval off keeps the account data that shares the file", async (t) => withStorageDirectory(t.name, __filename, async (directory) => {
+  freezeClock(t);
+  const config = configFor("sqlite", directory);
+  await recordWithEvalOn(t, config, { expired: 91 * DAY_MS });
+
+  const storage = await openStorage(config);
+  try {
+    await storage.preferenceRepository.addSavedBand({ musicbrainzArtistId: "mb-1", name: "Codeine", rating: 5, categories: [], note: "" });
+    await storage.recommendationFeedbackRepository.upsert({
+      id: "verdict", eventId: "expired", userId: null, feedbackType: "good", query: "slowcore", mode: "fresh",
+      obscurityTarget: null, bandNames: ["Bedhead"], createdAt: new Date().toISOString(),
+    });
+    createApp({ storage, runtimeConfig: config });
+    await settle();
+  } finally {
+    await storage.close();
+  }
+
+  assert.deepEqual(stored(config.databasePath, "recommendation_events"), []);
+  assert.deepEqual(stored(config.databasePath, "saved_bands", "name"), ["Codeine"]);
+  assert.deepEqual(stored(config.databasePath, "recommendation_feedback"), ["verdict"]);
+}));
+
+test("the operator's own retention period also applies after eval is switched off", async (t) => withStorageDirectory(t.name, __filename, async (directory) => {
+  freezeClock(t);
+  const config = configFor("turso", directory);
+  await recordWithEvalOn(t, config, { "eleven-days": 11 * DAY_MS, "nine-days": 9 * DAY_MS });
+
+  const storage = await openStorage(config);
+  try {
+    createApp({ storage, runtimeConfig: { ...config, evalRetentionDays: 10 } });
+    await settle();
+  } finally {
+    await storage.close();
+  }
+  assert.deepEqual(stored(config.databasePath, "recommendation_events"), ["nine-days"]);
+}));
+
+test("without an eval database nothing is created and nothing is reported", async (t) => withStorageDirectory(t.name, __filename, async (directory) => {
+  for (const databasePath of [path.join(directory, "none.db"), path.join(directory, "no-directory", "none.db")]) {
+    const config = { ...configFor("turso", directory), databasePath };
+    const { entries, logger } = captureErrors();
+    const storage = await openStorage(config);
+    try {
+      createApp({ storage, logger, runtimeConfig: config });
+      await settle();
+    } finally {
+      await storage.close();
+    }
+    assert.deepEqual(readdirSync(directory).filter((name) => name.startsWith("no")), []);
+    assert.deepEqual(entries, []);
+  }
+}));
+
+test("an account database that never recorded eval data gains no eval tables", async (t) => withStorageDirectory(t.name, __filename, async (directory) => {
+  const config = configFor("sqlite", directory);
+  const { entries, logger } = captureErrors();
+  const storage = await openStorage(config);
+  try {
+    createApp({ storage, logger, runtimeConfig: config });
+    await settle();
+  } finally {
+    await storage.close();
+  }
+  const tables = stored(config.databasePath, "sqlite_master", "name");
+  assert.ok(tables.includes("saved_bands"));
+  assert.equal(tables.includes("recommendation_events"), false);
+  assert.deepEqual(entries, []);
+}));
+
+test("a memory install leaves the database file of an earlier setup alone", async (t) => withStorageDirectory(t.name, __filename, async (directory) => {
+  freezeClock(t);
+  const config = configFor("sqlite", directory);
+  await recordWithEvalOn(t, config, { expired: 91 * DAY_MS });
+
+  const memory = { ...config, preferenceStore: "memory" };
+  const storage = await openStorage(memory);
+  createApp({ storage, runtimeConfig: memory });
+  await settle();
+  await storage.close();
+
+  assert.deepEqual(stored(config.databasePath, "recommendation_events"), ["expired"]);
+}));
+
+test("an unreadable eval database is reported, and the API runs and purges once it is repaired", async (t) => withStorageDirectory(t.name, __filename, async (directory) => {
+  freezeClock(t);
+  const config = configFor("turso", directory);
+  assert.ok(config.databasePath);
+  writeFileSync(config.databasePath, "this is not a database ".repeat(100));
+
+  const { entries, logger } = captureErrors();
+  const storage = await openStorage(config);
+  try {
+    const server = createApp({ storage, logger, runtimeConfig: config }).listen(0);
+    try {
+      await new Promise<void>((resolve) => server.once("listening", resolve));
+      const address = server.address();
+      assert.ok(address && typeof address !== "string");
+      assert.equal((await fetch(`http://127.0.0.1:${address.port}/health`)).status, 200);
+      assert.deepEqual(entries.map((entry) => entry.code), ["SQLITE_NOTADB"]);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+
+    writeFileSync(config.databasePath, "");
+    t.mock.timers.setTime(NOW - 100 * DAY_MS);
+    await recordWithEvalOn(t, config, { expired: 91 * DAY_MS });
+    t.mock.timers.tick(DAY_MS);
+    await settle();
+    assert.deepEqual(stored(config.databasePath, "recommendation_events"), []);
+    assert.equal(entries.length, 1, "the repaired run reports nothing");
+  } finally {
+    await storage.close();
+  }
+}));
+
+async function waitFor(condition: () => boolean, what: string) {
+  for (const deadline = performance.now() + 5000; !condition();) {
+    assert.ok(performance.now() < deadline, `timed out waiting until ${what}`);
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+}
+
+test("a purge that meets a short lock on the file still completes at startup", async (t) => withStorageDirectory(t.name, __filename, async (directory) => {
+  freezeClock(t);
+  const config = configFor("turso", directory);
+  await recordWithEvalOn(t, config, { expired: 91 * DAY_MS });
+  const { entries, logger } = captureErrors();
+  const storage = await openStorage(config);
+  const other = new Database(config.databasePath);
+  try {
+    other.exec("BEGIN IMMEDIATE");
+    createApp({ storage, logger, runtimeConfig: config });
+    other.exec("COMMIT");
+    await waitFor(() => stored(config.databasePath, "recommendation_events").length === 0, "the expired record is gone");
+    assert.deepEqual(entries, []);
+  } finally {
+    other.close();
+    await storage.close();
+  }
+}));
+
+test("a file that stays locked is reported once and purged on the next daily run", async (t) => withStorageDirectory(t.name, __filename, async (directory) => {
+  freezeClock(t);
+  const config = configFor("turso", directory);
+  await recordWithEvalOn(t, config, { expired: 91 * DAY_MS });
+  const { entries, logger } = captureErrors();
+  const storage = await openStorage(config);
+  const other = new Database(config.databasePath);
+  try {
+    other.exec("BEGIN IMMEDIATE");
+    const started = performance.now();
+    createApp({ storage, logger, runtimeConfig: config });
+    assert.ok(performance.now() - started < 3000, "startup does not wait for the lock for long");
+    await waitFor(() => entries.length > 0, "the failure is reported");
+    assert.deepEqual(entries.map((entry) => entry.code), ["SQLITE_BUSY"]);
+    assert.deepEqual(stored(config.databasePath, "recommendation_events"), ["expired"]);
+
+    other.exec("COMMIT");
+    t.mock.timers.tick(DAY_MS);
+    await settle();
+    assert.deepEqual(stored(config.databasePath, "recommendation_events"), []);
+    assert.equal(entries.length, 1);
+  } finally {
+    other.close();
+    await storage.close();
+  }
+}));
+
+for (const evalDashboardEnabled of [false, true]) {
+  test(`closing the storage ends the daily purge with eval ${evalDashboardEnabled ? "on" : "off"}`, async (t) => withStorageDirectory(t.name, __filename, async (directory) => {
+    freezeClock(t);
+    const config = { ...configFor("sqlite", directory), evalDashboardEnabled };
+    await recordWithEvalOn(t, config, { "expires-tomorrow": 90 * DAY_MS - 1000 });
+    const { entries, logger } = captureErrors();
+    const storage = await openStorage(config);
+    createApp({ storage, logger, runtimeConfig: config });
+    await settle();
+    await storage.close();
+
+    t.mock.timers.tick(DAY_MS);
+    await settle();
+    assert.deepEqual(stored(config.databasePath, "recommendation_events"), ["expires-tomorrow"]);
+    assert.deepEqual(entries, []);
+  }));
+}

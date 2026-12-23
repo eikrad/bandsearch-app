@@ -40,7 +40,7 @@ Common optional variables:
 | `CORS_ORIGIN` | `*` (`.env.example` sets `http://localhost:1420`) | Allowed browser origin for routes outside `/eval/*` |
 | `EVAL_DASHBOARD_ENABLED` | `false` | Records eval telemetry and enables password-protected [live evaluation](#live-evaluation) routes |
 | `EVAL_DASHBOARD_PASSWORD` | — | Operator password you generate, required for all `/eval/*` routes |
-| `EVAL_RETENTION_DAYS` | `90` | How long recommendation events are kept |
+| `EVAL_RETENTION_DAYS` | `90` | How long recommendation events and their scores are kept, also after evaluation is switched off ([retention](#retention-of-quality-records)). Above 0 and at most 36500; the API refuses to start on any other value |
 
 ## Storage
 
@@ -59,7 +59,8 @@ than falling back to another store.
 
 Eval telemetry never lives on Turso: with `EVAL_DASHBOARD_ENABLED=true` it goes
 to the local SQLite file at `DATABASE_PATH` (in memory for a memory install).
-With the dashboard disabled the server records no live quality data.
+With the dashboard disabled the server records no live quality data, but still
+deletes [expired records](#retention-of-quality-records) from that file.
 Recommendation feedback (`POST /recommendations/:eventId/feedback`) is account
 data, works with the dashboard off, takes its owner from the authenticated
 identity and is kept for 90 days.
@@ -297,8 +298,8 @@ The server reads the account once when a search finishes. A check already
 started can finish. A second server sharing the Turso database may see an
 older choice until replicas sync. A memory deployment loses the choice along
 with the account on restart. Earlier events and scores remain outside account
-export and deletion until the purge (90 days by default, at startup and daily
-while evaluation is enabled). A chat ID or batch ID may link them to an account.
+export and deletion until the [purge](#retention-of-quality-records) (90 days by
+default). A chat ID or batch ID may link them to an account.
 
 Leave `EVAL_REPLAY_DIR` unset on servers with users. It can record requests
 before the account check. Restrict [live evaluation](#live-evaluation) to
@@ -320,3 +321,31 @@ checks that every table with a `user_id` column is on that list. Data flows
 per provider are mapped in
 [architecture/2026-08-30-data-flow-and-eu-residency.md](architecture/2026-08-30-data-flow-and-eu-residency.md)
 (a dated snapshot).
+
+### Retention of quality records
+
+The API deletes recommendation events older than `EVAL_RETENTION_DAYS`, with
+their scores, at startup and then daily. This applies whether evaluation is on
+or off, to the SQLite file at `DATABASE_PATH`. With evaluation off it never
+creates that file. Baselines hold only aggregated numbers and are kept.
+
+- **Before you upgrade:** earlier versions stopped deleting once evaluation was
+  switched off. The first start of this version deletes those overdue records,
+  and that cannot be undone. Keeping them longer needs a documented purpose and
+  a disclosure to your users, not just a higher number.
+- **A period other than 90 days:** the privacy policy in the app states the
+  default. If yours differs materially, tell your users the actual period.
+- **Several processes on one file** need the same `EVAL_RETENTION_DAYS`. The
+  shortest period that any of them applies wins.
+- **Permissions:** the API must be able to write to the file and its directory.
+  A purge that fails is logged with `"component":"eval_retention"` and an error
+  code, and tried again the next day. The API keeps running.
+- **`turso-sync`:** `DATABASE_PATH` and `TURSO_SYNC_PATH` must lead to different
+  files. With evaluation off the purge refuses to open the replica and logs it.
+
+Some copies are out of its reach and need cleaning up by hand: a file at an
+earlier `DATABASE_PATH`, the file left behind when you switch to
+`PREFERENCE_STORE=memory` (a memory install touches no file), backups, and
+recordings in `EVAL_REPLAY_DIR`. Deleted text is overwritten in the database
+file, but may remain in write-ahead log (`-wal`) frames, and in a file written
+by an earlier version a few fragments can remain until SQLite reuses the space.

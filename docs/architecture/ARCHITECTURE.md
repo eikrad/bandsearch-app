@@ -373,7 +373,7 @@ flowchart LR
 | **1 — Automatic metrics** | Runs immediately | Eligible batches | Obscurity score (Last.fm listener count), funnel counts (hits / extracted / verified), search source quality |
 | **1.5 — Deterministic checks** | Runs immediately | Eligible batches | Citation support rate (evidence URLs per recommendation), generic-why detection |
 | **2 — LLM-as-Judge** | Async, fire-and-forget | Eligible batches with a configured judge | The Scaleway judge (`SCW_JUDGE_MODEL`) scores each band on `relevance`, `obscurity_fit`, `evidence_quality`, `discovery_value` |
-Eval data is stored in `recommendation_events`, `band_eval_scores` and `eval_baselines`, in local SQLite (in memory for memory installs) and only while `EVAL_DASHBOARD_ENABLED=true`; otherwise the eval store is a no-op.
+Eval data is stored in `recommendation_events`, `band_eval_scores` and `eval_baselines`, in local SQLite (in memory for memory installs) and only while `EVAL_DASHBOARD_ENABLED=true`. Otherwise the eval store records and returns nothing. Events past `EVAL_RETENTION_DAYS` go with their scores at startup and daily, whether eval is on or off (`eval/retiredEvalRepository.ts` purges an existing file, #429).
 
 The dashboard and all four JSON endpoints share one HTTP Basic challenge
 (`eval` realm), independent of account auth. Without a nonblank
@@ -395,9 +395,9 @@ The `services/eval` workspace holds the golden dataset (`golden-set.json`), judg
 
 `storage/createStorage.ts` assembles preferences, users, invites, chat sessions,
 recommendation feedback and account export/erasure as one `StorageRepositories`
-set, and selects the eval store beside it (a no-op with the dashboard off,
-otherwise a local SQLite file on its own connection, memory on a memory
-install, never Turso). `server.ts` awaits
+set, and selects the eval store beside it (a local SQLite file on its own
+connection, memory on a memory install, never Turso; with the dashboard off it
+records nothing and only purges expired records from an existing file). `server.ts` awaits
 `openStorage()` and passes that complete set to `createApp()` and its preference
 repository to the recommendation pipeline. Consumers still receive only the
 repository interfaces they use. The admin CLI (`scripts/admin.ts`) opens the

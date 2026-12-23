@@ -269,8 +269,20 @@ function hasLegacyFeedback(db: Database): boolean {
   return references.some((reference) => reference.table === "recommendation_events");
 }
 
+/**
+ * Overwrites deleted search texts, which otherwise stay readable in the file.
+ * Set it before writing, not just before deleting: SQLite also leaves copies
+ * behind when it moves rows between pages.
+ */
+function eraseDeletedContent(db: Database) {
+  db.pragma("secure_delete = ON");
+}
+
 /** Deletes events created before `cutoffIso` with everything that refers to them. */
-function purgeExpiredEvents(db: Database, cutoffIso: string): number {
+export function purgeExpiredEvalEvents(db: Database, cutoffIso: string): number {
+  // An account database that never recorded eval data has no eval tables.
+  if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'recommendation_events'").get()) return 0;
+  eraseDeletedContent(db);
   // Children first: better-sqlite3 enforces foreign keys by default and the
   // references do not cascade, so one leftover child row would undo the purge.
   return db.transaction(() => {
@@ -282,15 +294,6 @@ function purgeExpiredEvents(db: Database, cutoffIso: string): number {
     }
     return db.prepare("DELETE FROM recommendation_events WHERE created_at < ?").run(cutoffIso).changes;
   }).immediate();
-}
-
-/**
- * Overwrites deleted search texts, which otherwise stay readable in the file.
- * Set it before writing, not just before deleting: SQLite also leaves copies
- * behind when it moves rows between pages.
- */
-function eraseDeletedContent(db: Database) {
-  db.pragma("secure_delete = ON");
 }
 
 export function createSqliteEvalRepository({ db }: { db: Database }): EvalRepository {
@@ -341,7 +344,7 @@ export function createSqliteEvalRepository({ db }: { db: Database }): EvalReposi
 
   return {
     async purgeEventsOlderThan(cutoffIso) {
-      return purgeExpiredEvents(db, cutoffIso);
+      return purgeExpiredEvalEvents(db, cutoffIso);
     },
 
     async logEvent(input) {
