@@ -1,11 +1,18 @@
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
+import Database from "better-sqlite3";
 import { createApp } from "../../src/app.js";
-import { createInMemoryEvalRepository, type EvalRepository } from "../../src/eval/evalRepository.js";
+import { createInMemoryEvalRepository, createSqliteEvalRepository, type EvalRepository } from "../../src/eval/evalRepository.js";
 import { assertArray, assertRecord } from "../helpers/typeAssertions.js";
 
 const password = "dashboard-secret";
 const privateQuery = "private search for midnight shoegaze 430";
+const storedSearch = {
+  query: privateQuery, mode: "fresh", pipelineVersion: "test", recommendationCount: 1,
+  pipelineDiagnostics: {
+    braveHitCount: 3, extractedCandidateCount: 2, verifiedCount: 1, reflectionTriggered: false, searchBudgetUsed: 1,
+  },
+};
 
 function basic(secret: string, username = "eval") {
   return `Basic ${Buffer.from(`${username}:${secret}`).toString("base64")}`;
@@ -67,12 +74,7 @@ test("disabled eval returns 404 without a challenge even with the correct passwo
 
 test("all live eval routes challenge missing and wrong credentials before reading or writing", async (t) => {
   const repo = createInMemoryEvalRepository();
-  await repo.logEvent({
-    query: privateQuery, mode: "fresh", pipelineVersion: "test", recommendationCount: 1,
-    pipelineDiagnostics: {
-      braveHitCount: 3, extractedCandidateCount: 2, verifiedCount: 1, reflectionTriggered: false, searchBudgetUsed: 1,
-    },
-  });
+  await repo.logEvent(storedSearch);
   const baseUrl = await startDashboard(t, { evalDashboardPassword: password, evalRepository: repo });
   for (const route of routes) {
     await expectChallenge(await request(baseUrl, route));
@@ -234,4 +236,45 @@ test("browser challenges and authenticated data requests do not spend the failed
     assert.equal((await request(baseUrl, "metrics", basic(password))).status, 200);
   }
   await expectChallenge(await request(baseUrl, "events", basic("wrong")));
+});
+
+/** On SQLite, because only its LIMIT reads a negative number as "no limit". */
+async function startWithStoredEvents(t: TestContext, count: number) {
+  const db = new Database(":memory:");
+  t.after(() => { db.close(); });
+  const evalRepository = createSqliteEvalRepository({ db });
+  for (let i = 0; i < count; i++) await evalRepository.logEvent(storedSearch);
+  return startDashboard(t, { evalRepository, evalDashboardPassword: password });
+}
+
+test("the events route refuses a limit that is not a whole number of at least one", async (t) => {
+  const baseUrl = await startWithStoredEvents(t, 201);
+  const refused = [
+    "limit=-1", "limit=0", "limit=1.5", "limit=abc", "limit=", "limit=%20", "limit=NaN", "limit=Infinity",
+    "limit=-Infinity", "limit=1e2", "limit=0x10", "limit=%2B5", "limit=1&limit=2",
+  ];
+  for (const query of refused) {
+    const response = await request(baseUrl, `events?${query}`, basic(password));
+    assert.equal(response.status, 400, query);
+    assert.deepEqual(await response.json(), {
+      error: { code: "validation_error", message: "limit must be a whole number of at least 1" },
+    }, query);
+  }
+  await expectChallenge(await request(baseUrl, "events?limit=-1"));
+});
+
+test("the events route returns 50 events unless asked and never more than 200", async (t) => {
+  const baseUrl = await startWithStoredEvents(t, 201);
+  const expected: [query: string, events: number][] = [
+    ["", 50], ["limit=1", 1], ["limit=007", 7], ["limit=200", 200], ["limit=201", 200],
+    ["limit=99999999999999999999", 200], ["limit[]=5", 50], ["limit[a]=5", 50],
+  ];
+  for (const [query, count] of expected) {
+    const response = await request(baseUrl, `events?${query}`, basic(password));
+    assert.equal(response.status, 200, query);
+    const body: unknown = await response.json();
+    assertRecord(body);
+    assertArray(body.events);
+    assert.equal(body.events.length, count, query);
+  }
 });
