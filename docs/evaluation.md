@@ -61,6 +61,11 @@ than one account. The [live dashboard](deployment.md#live-evaluation) at
 return 404 unless `EVAL_DASHBOARD_ENABLED=true`. All require HTTP Basic auth
 with `EVAL_DASHBOARD_PASSWORD`. Without a configured password they return 401.
 
+Live evaluation cannot tell a golden query from a user's search. Leave
+`EVAL_ENABLED` off on the API you run golden queries against, or run them with an
+account that turned off automatic quality checks in Settings. Otherwise they are
+recorded and judged as live traffic.
+
 ## How follow-ups are routed
 
 `npm run routing -w services/eval -- --repeat 3` asks the production turn router

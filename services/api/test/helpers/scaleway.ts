@@ -32,6 +32,7 @@ export async function startScaleway(t: TestContext, respond: (response: ServerRe
   t.after(() => { server.closeAllConnections(); server.close(); });
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("no port");
-  const llm: LlmConfig = resolveLlmConfig({ SCW_SECRET_KEY: "scw", SCW_BASE_URL: `http://127.0.0.1:${address.port}/v1` });
-  return { llm, requests };
+  const baseUrl = `http://127.0.0.1:${address.port}/v1`;
+  const llm: LlmConfig = resolveLlmConfig({ SCW_SECRET_KEY: "scw", SCW_BASE_URL: baseUrl });
+  return { baseUrl, llm, requests };
 }

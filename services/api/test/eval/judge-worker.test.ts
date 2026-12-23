@@ -334,9 +334,9 @@ test("closing the storage ends a running judge call without storing or reporting
 
 test("closing the API's storage ends the judge call it is running", { timeout: 10_000 }, async (t) => {
   const { llm, requests } = await startScaleway(t, () => {});
-  const storage = createStorage({ preferenceStore: "memory", evalDashboardEnabled: true });
+  const storage = createStorage({ preferenceStore: "memory", evalEnabled: true });
   const app = createApp({
-    storage, runtimeConfig: { llm, evalDashboardEnabled: true },
+    storage, runtimeConfig: { llm, evalEnabled: true },
     recommendationPipeline: { recommend: async () => ({
       recommendations: [{ artist: "Fen", why: "Bleak.", sourceSignals: [], evidenceUrls: [], listenerCount: null }],
     }) },

@@ -229,7 +229,7 @@ test("the evaluation choice requires an existing account and exactly one boolean
 const recommendations = [{ artist: "Alcest", why: "dreamy", listenerCount: null, sourceSignals: [], evidenceUrls: [] }];
 
 test("only allowed searches reach event storage, scores and the judge, while feedback stays available", async (t) => {
-  const storage = createStorage({ evalDashboardEnabled: true });
+  const storage = createStorage({ evalEnabled: true });
   t.after(() => storage.close());
   const { evalRepository } = storage;
   const prompts: string[] = [];
@@ -268,10 +268,10 @@ test("only allowed searches reach event storage, scores and the judge, while fee
 });
 
 test("the server's own evaluation worker honors the opt-out", async (t) => {
-  const storage = createStorage({ evalDashboardEnabled: true });
+  const storage = createStorage({ evalEnabled: true });
   t.after(() => storage.close());
   const app = createApp({
-    storage, runtimeConfig: { jwtSecret: JWT_SECRET, evalDashboardEnabled: true },
+    storage, runtimeConfig: { jwtSecret: JWT_SECRET, evalEnabled: true },
     recommendationPipeline: { recommend: async () => ({ recommendations }) },
   });
   const first = await registerUser(app, "one@example.com");
@@ -358,7 +358,7 @@ test("opting out during a search stops automatic checks at completion", { timeou
 test("a progressive token that outlives its account cannot start evaluation", async () => {
   const recorded: string[] = [];
   const app = createApp({
-    runtimeConfig: { jwtSecret: JWT_SECRET, evalDashboardEnabled: true },
+    runtimeConfig: { jwtSecret: JWT_SECRET, evalEnabled: true },
     recommendationPipeline: { recommend: async () => ({ recommendations }) },
     evalWorker: { async processEvent(ctx) { recorded.push(ctx.query); } },
   });

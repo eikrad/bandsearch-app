@@ -25,6 +25,9 @@ export type StorageConfig = {
   tursoDatabaseUrl?: string;
   tursoAuthToken?: string;
   tursoSyncPath?: string;
+  /** Live evaluation records and scores searches. */
+  evalEnabled?: boolean;
+  /** The dashboard reads the records, also those from before evaluation was switched off. */
   evalDashboardEnabled?: boolean;
 };
 
@@ -33,8 +36,9 @@ export type StorageOverrides = Partial<StorageRepositories> & { evalRepository?:
 /**
  * Every store the API uses. Account repositories share one backend. Eval
  * telemetry is operator data and never lives on Turso: a local SQLite file
- * (or memory on a memory install) while the dashboard is enabled. Otherwise it
- * records nothing and only purges what an earlier run left in that file.
+ * (or memory on a memory install) while live evaluation or the dashboard is
+ * enabled. Otherwise it records nothing and only purges what an earlier run
+ * left in that file. Whether searches are recorded is createApp's decision.
  */
 export type Storage = StorageRepositories & {
   evalRepository: EvalRepository;
@@ -107,7 +111,7 @@ export function createStorage(
   }
   const selectEvalRepository = (): EvalRepository => {
     if (overrides.evalRepository) return overrides.evalRepository;
-    if (!config.evalDashboardEnabled) {
+    if (!config.evalEnabled && !config.evalDashboardEnabled) {
       // A memory install touches no file, not even one an earlier setup left.
       return databasePath === ":memory:"
         ? createNoOpEvalRepository()
@@ -207,6 +211,7 @@ export function openAdminStorage(config: StorageConfig = {}): Storage {
   return createStorage({
     ...config,
     preferenceStore: config.preferenceStore === "turso-sync" ? "turso" : config.preferenceStore,
+    evalEnabled: false,
     evalDashboardEnabled: false,
   });
 }

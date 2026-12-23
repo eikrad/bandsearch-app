@@ -46,7 +46,6 @@ type AppRuntimeConfig = StorageConfig & {
   jwtSecret?: string;
   /** "progressive" (default) or "enforced" — see ADR 0005. */
   authMode?: "progressive" | "enforced";
-  evalDashboardEnabled?: boolean;
   evalRetentionDays?: number;
 };
 
@@ -271,7 +270,7 @@ export function createApp({
         })
       : createNoOpJudgeWorker();
 
-  const liveWorker = evalWorker ?? (runtimeConfig.evalDashboardEnabled
+  const liveWorker = evalWorker ?? (runtimeConfig.evalEnabled
     ? createEvalWorker({ evalRepository: resolvedEvalRepository, judgeWorker: resolvedJudgeWorker })
     : null);
 
