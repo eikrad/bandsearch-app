@@ -6,7 +6,7 @@ import { rateLimit } from "express-rate-limit";
 import { createNoOpEvalRepository, type EvalRepository } from "./eval/evalRepository.js";
 import { createNoOpEvalWorker, createEvalWorker, withEvalPreference } from "./eval/evalWorker.js";
 import type { EvalWorker } from "./eval/evalWorker.js";
-import { EvalPurgeRefusedError } from "./eval/evalPurge.js";
+import { reportEvalPurgeFailure } from "./eval/evalPurgeReport.js";
 import { createRecommendationFeedback } from "./feedback/recommendationFeedback.js";
 import { createJudgeWorker, createNoOpJudgeWorker, judgeModelFor } from "./eval/judgeWorker.js";
 
@@ -69,12 +69,6 @@ type CreateAppOptions = Partial<StorageRepositories> & {
   /** Clock, timer and limits of the search job store (ADR 0006); tests inject a clock. */
   searchJobs?: BandsearchRouteContext["searchJobOptions"];
 };
-
-/** The code or type of an error. Its message may quote stored data or paths. */
-function describeErrorCode(error: unknown): string {
-  if (!(error instanceof Error)) return "unknown";
-  return "code" in error && typeof error.code === "string" ? error.code : error.name;
-}
 
 export function createApp({
   storage,
@@ -252,20 +246,13 @@ export function createApp({
   // switched off since (#429): at startup, then daily until the storage closes.
   // .unref() keeps the timer from holding the process open in tests and CLIs.
   const retentionDays = runtimeConfig.evalRetentionDays ?? EVAL_RETENTION_DAYS_DEFAULT;
-  const logError = logger?.error ?? ((entry) => writeStructuredLog("error", entry));
   const purgeExpiredEvents = async () => {
     try {
       const cutoff = new Date(Date.now() - retentionDays * 24 * 60 * 60 * 1000).toISOString();
       await resolvedEvalRepository.purgeEventsOlderThan(cutoff);
     } catch (error) {
       // A failed purge must never take the API down; the next tick retries.
-      logError({
-        component: "eval_retention",
-        message: error instanceof EvalPurgeRefusedError
-          ? error.message
-          : "expired eval records could not be deleted; the next daily run tries again",
-        code: describeErrorCode(error),
-      });
+      await reportEvalPurgeFailure(error, logger);
     }
   };
   void purgeExpiredEvents();
