@@ -171,6 +171,21 @@ test("the operator's own retention period also applies after eval is switched of
   assert.deepEqual(stored(config.databasePath, "recommendation_events"), ["nine-days"]);
 }));
 
+test("a space around DATABASE_PATH does not hide the eval database from the purge", async (t) => withStorageDirectory(t.name, __filename, async (directory) => {
+  freezeClock(t);
+  const config = { ...configFor("turso", directory), databasePath: `${path.join(directory, "eval.db")} ` };
+  await recordWithEvalOn(t, config, { expired: 91 * DAY_MS, recent: DAY_MS });
+
+  const storage = await openStorage(config);
+  try {
+    createApp({ storage, runtimeConfig: config });
+    await settle();
+  } finally {
+    await storage.close();
+  }
+  assert.deepEqual(stored(path.join(directory, "eval.db"), "recommendation_events"), ["recent"]);
+}));
+
 test("without an eval database nothing is created and nothing is reported", async (t) => withStorageDirectory(t.name, __filename, async (directory) => {
   for (const databasePath of [path.join(directory, "none.db"), path.join(directory, "no-directory", "none.db")]) {
     const config = { ...configFor("turso", directory), databasePath };

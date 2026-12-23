@@ -61,11 +61,15 @@ export function createStorage(
     throw new Error(`unsupported PREFERENCE_STORE=${store}`);
   }
 
+  // better-sqlite3 trims file names before it opens them. Trim once here, so
+  // that every check looks at the file that is then opened. The Turso driver
+  // takes tursoSyncPath literally, so that one stays as it is.
+  const databasePath = config.databasePath?.trim() || ":memory:";
   let database: Database.Database | undefined;
   let client: ReturnType<typeof createClient> | undefined;
   const sqlite = () => {
     if (!database) {
-      database = new Database(config.databasePath || ":memory:");
+      database = new Database(databasePath);
       database.pragma("foreign_keys = ON");
     }
     return database;
@@ -93,16 +97,16 @@ export function createStorage(
     if (overrides.evalRepository) return overrides.evalRepository;
     if (!config.evalDashboardEnabled) {
       // A memory install touches no file, not even one an earlier setup left.
-      return store === "memory" || !config.databasePath
+      return store === "memory" || databasePath === ":memory:"
         ? createNoOpEvalRepository()
         : createRetiredEvalRepository({
-            databasePath: config.databasePath,
+            databasePath,
             replicaPath: store === "turso-sync" ? config.tursoSyncPath ?? DEFAULT_TURSO_SYNC_PATH : undefined,
             closeSignal: closing.signal,
           });
     }
     if (store === "memory") return createInMemoryEvalRepository();
-    evalDatabase = new Database(config.databasePath || ":memory:");
+    evalDatabase = new Database(databasePath);
     return createSqliteEvalRepository({ db: evalDatabase });
   };
 

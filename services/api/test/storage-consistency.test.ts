@@ -1,7 +1,7 @@
 import { resolveRecommendationFacadeInput } from "../src/recommendations.js";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readdir, readFile, rm, symlink } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { withStorageDirectory } from "./helpers/storageDirectory.js";
@@ -574,6 +574,12 @@ for (const [description, linkTo] of [
     const link = path.join(directory, "linked");
     await symlink(path.dirname(replica), link, "junction");
     return path.join(link, path.basename(replica));
+  }],
+  // better-sqlite3 trims file names. Checking the untrimmed name would examine
+  // this empty decoy and then open the replica. (Windows drops the space itself.)
+  ["a name with a trailing space", async (_directory: string, replica: string) => {
+    if (process.platform !== "win32") await writeFile(`${replica} `, "");
+    return `${replica} `;
   }],
 ] as const) {
   test(`the eval purge never opens the turso-sync replica through ${description}`, async (context) => withStorageDirectory(context.name, __filename, async (directory) => {
