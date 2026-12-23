@@ -6,7 +6,7 @@ import { rateLimit } from "express-rate-limit";
 import { createNoOpEvalRepository, type EvalRepository } from "./eval/evalRepository.js";
 import { createNoOpEvalWorker, createEvalWorker, withEvalPreference } from "./eval/evalWorker.js";
 import type { EvalWorker } from "./eval/evalWorker.js";
-import { EvalPurgeRefusedError } from "./eval/retiredEvalRepository.js";
+import { EvalPurgeRefusedError } from "./eval/evalPurge.js";
 import { createRecommendationFeedback } from "./feedback/recommendationFeedback.js";
 import { createJudgeWorker, createNoOpJudgeWorker, judgeModelFor } from "./eval/judgeWorker.js";
 
