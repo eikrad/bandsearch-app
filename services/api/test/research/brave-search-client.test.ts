@@ -148,20 +148,29 @@ test("search returns empty results when 429 persists after retries", async () =>
   assert.equal(attempt, 3, "initial attempt plus 2 retries");
 });
 
-test("clients of one process share the rate limit: two rounds, or two users, do not collide", async () => {
-  const startedAt: number[] = [];
+test("clients of one process share the rate limit: two rounds, or two users, do not collide", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 1_000_000 });
+  let started = 0;
   const fetchImpl = async () => {
-    startedAt.push(Date.now());
+    started += 1;
     return jsonResponse({ web: { results: [] } });
   };
   const gate = createRateGate();
   const clients = ["a", "b", "c"].map(() => createBraveSearchClient({ fetchImpl, apiKey: "k", retries: 0, minIntervalMs: 40, gate }));
 
-  await Promise.all(clients.map((client, i) => client.search(`query ${i}`)));
+  const searches = Promise.all(clients.map((client, i) => client.search(`query ${i}`)));
 
-  assert.equal(startedAt.length, 3);
-  assert.ok(startedAt[1]! - startedAt[0]! >= 35);
-  assert.ok(startedAt[2]! - startedAt[1]! >= 35);
+  await flushMicrotasks();
+  assert.equal(started, 1, "the first request starts at once");
+  for (const expected of [2, 3]) {
+    t.mock.timers.tick(39);
+    await flushMicrotasks();
+    assert.equal(started, expected - 1, "the next request waits for the full interval");
+    t.mock.timers.tick(1);
+    await flushMicrotasks();
+    assert.equal(started, expected);
+  }
+  await searches;
 });
 
 async function flushMicrotasks() {
