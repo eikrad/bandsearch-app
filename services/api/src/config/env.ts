@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { POSTGRES_REMOVED_MESSAGE } from "../preferences/preferenceRepository.js";
 import { resolveLlmConfig } from "./models.js";
-import { EVAL_RETENTION_DAYS_DEFAULT } from "../../../../shared/schemas/src/contracts.js";
+import { EVAL_RETENTION_DAYS_DEFAULT, EVAL_RETENTION_DAYS_MAX } from "../../../../shared/schemas/src/contracts.js";
 
 function parseNumber(value: string | undefined, fallback: number): number {
   const parsed = Number(value);
@@ -9,6 +9,15 @@ function parseNumber(value: string | undefined, fallback: number): number {
     return parsed;
   }
   return fallback;
+}
+
+/** Never falls back on a value it cannot use: the default could then delete
+ * records the operator meant to keep, and the purge cannot be undone. */
+function parseEvalRetentionDays(value: string | undefined): number {
+  if (!value?.trim()) return EVAL_RETENTION_DAYS_DEFAULT;
+  const days = Number(value);
+  if (days > 0 && days <= EVAL_RETENTION_DAYS_MAX) return days;
+  throw new Error(`EVAL_RETENTION_DAYS must be a number of days above 0 and at most ${EVAL_RETENTION_DAYS_MAX} (got "${value}")`);
 }
 
 function normalizeBoolean(value: string | undefined, fallback = false): boolean {
@@ -123,6 +132,6 @@ export function validateRuntimeEnv(env: NodeJS.ProcessEnv = process.env) {
     evalDashboardPassword,
     evalDashboardWarning,
     // GDPR Art. 5(1)(e): telemetry needs a stated period, and "forever" is not one.
-    evalRetentionDays: parseNumber(env.EVAL_RETENTION_DAYS, EVAL_RETENTION_DAYS_DEFAULT),
+    evalRetentionDays: parseEvalRetentionDays(env.EVAL_RETENTION_DAYS),
   };
 }

@@ -69,6 +69,12 @@ type CreateAppOptions = Partial<StorageRepositories> & {
   searchJobs?: BandsearchRouteContext["searchJobOptions"];
 };
 
+/** The code or type of an error. Its message may quote stored data or paths. */
+function describeErrorCode(error: unknown): string {
+  if (!(error instanceof Error)) return "unknown";
+  return "code" in error && typeof error.code === "string" ? error.code : error.name;
+}
+
 export function createApp({
   storage,
   recommendationPipeline,
@@ -245,14 +251,22 @@ export function createApp({
   // daily timer from holding the process open in tests and CLIs.
   if (runtimeConfig.evalDashboardEnabled) {
     const retentionDays = runtimeConfig.evalRetentionDays ?? EVAL_RETENTION_DAYS_DEFAULT;
-    const purgeExpiredEvents = () => {
-      const cutoff = new Date(Date.now() - retentionDays * 24 * 60 * 60 * 1000).toISOString();
-      void resolvedEvalRepository.purgeEventsOlderThan(cutoff).catch(() => {
+    const logError = logger?.error ?? ((entry) => writeStructuredLog("error", entry));
+    const purgeExpiredEvents = async () => {
+      try {
+        const cutoff = new Date(Date.now() - retentionDays * 24 * 60 * 60 * 1000).toISOString();
+        await resolvedEvalRepository.purgeEventsOlderThan(cutoff);
+      } catch (error) {
         // A failed purge must never take the API down; the next tick retries.
-      });
+        logError({
+          component: "eval_retention",
+          message: "expired eval records could not be deleted; the next daily run tries again",
+          code: describeErrorCode(error),
+        });
+      }
     };
-    purgeExpiredEvents();
-    setInterval(purgeExpiredEvents, 24 * 60 * 60 * 1000).unref();
+    void purgeExpiredEvents();
+    setInterval(() => void purgeExpiredEvents(), 24 * 60 * 60 * 1000).unref();
   }
 
   const judgeModel = runtimeConfig.llm ? judgeModelFor(runtimeConfig.llm) : null;

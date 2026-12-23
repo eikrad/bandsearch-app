@@ -56,6 +56,9 @@ export const FEEDBACK_RETENTION_DAYS = 90;
  */
 export const EVAL_RETENTION_DAYS_DEFAULT = 90;
 
+/** The longest period EVAL_RETENTION_DAYS accepts: 100 years. */
+export const EVAL_RETENTION_DAYS_MAX = 36_500;
+
 /**
  * Body of `POST /recommendations/:eventId/feedback` (#307): the verdict
  * plus the batch it judges, as the user asked for it. Nothing else records the
