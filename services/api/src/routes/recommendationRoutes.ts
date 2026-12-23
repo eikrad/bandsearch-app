@@ -137,7 +137,7 @@ export function registerRecommendationRoutes(app: Express, deps: RecommendationR
       // A pipeline may resolve even after cancellation or the job deadline.
       signal.throwIfAborted();
 
-      const response = completeRecommendationTurn(pipelineResult, {
+      const { reply: response, startEvaluation } = completeRecommendationTurn(pipelineResult, {
         query: validation.query,
         mode: validation.mode,
         sessionId,
@@ -153,6 +153,7 @@ export function registerRecommendationRoutes(app: Express, deps: RecommendationR
         if (!saved) throw Object.assign(new Error("chat unavailable"), { code: "chat_unavailable" });
         if (saved !== true) return saved;
       }
+      startEvaluation();
       return response;
     };
     try {

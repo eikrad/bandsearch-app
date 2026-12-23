@@ -13,7 +13,11 @@ export type RecommendationPipelineResult = {
 
 type CompletionContext = Pick<EvalEventContext, "query" | "mode" | "sessionId" | "userId" | "obscurityTarget" | "pipelineVersion">;
 
-/** Finish a conversation turn once, before the search job publishes its replayable answer. */
+/**
+ * Finish a conversation turn once, before the search job publishes its
+ * replayable answer. The caller starts the evaluation itself, once the answer
+ * is saved: a search whose chat is gone must leave no quality record (#248).
+ */
 export function completeRecommendationTurn(
   result: RecommendationPipelineResult,
   context: CompletionContext,
@@ -25,8 +29,15 @@ export function completeRecommendationTurn(
   const { pipelineDiagnostics, ...publicMeta } = result.meta ?? {};
   const eventId = publicMeta.turn === "answer" ? undefined : randomUUID();
 
-  if (eventId && evalWorker) {
-    void evalWorker.processEvent({
+  /**
+   * Waits for the next turn of the event loop, so the answer is on its way
+   * first: a local eval store is synchronous, and while another process holds
+   * its lock it blocks everything here, other requests included (#248). Never
+   * waited for; a failure only reaches the log.
+   */
+  function startEvaluation() {
+    if (!eventId || !evalWorker) return;
+    const event = {
       ...context,
       obscurityTarget: context.obscurityTarget ?? null,
       eventId,
@@ -38,12 +49,15 @@ export function completeRecommendationTurn(
         reflectionTriggered: false,
         searchBudgetUsed: 0,
       },
-    }).catch(() => {
-      logError({ component: "recommendations", event: "recommendation_eval_failed", eventId });
+    };
+    setImmediate(() => {
+      void evalWorker.processEvent(event).catch(() => {
+        logError({ component: "recommendations", event: "recommendation_eval_failed", eventId });
+      });
     });
   }
 
-  return {
+  const reply = {
     recommendations: result.recommendations,
     assistantReply: result.assistantReply ?? "",
     meta: {
@@ -54,4 +68,5 @@ export function completeRecommendationTurn(
       ...(eventId ? { eventId } : {}),
     },
   };
+  return { reply, startEvaluation };
 }
