@@ -343,21 +343,38 @@ metrics and a label the operator types freely, so keep personal data out of it.
   A purge that fails is logged with `"component":"eval_retention"` and an error
   code, and tried again the next day. The API keeps running.
 - **`EVAL_DATABASE_NOT_RECOGNISED`:** the purge deletes nothing unless the eval
-  tables have exactly the columns, keys and references that the eval store
-  creates, with no triggers and no other table referring to them. Check that
-  `DATABASE_PATH` is the right file. Otherwise undo the change to the tables, or
-  delete the expired records by hand.
-- **`EVAL_DATES_INVALID`:** the purge deletes nothing while any event has a date
-  that is not written like `2026-12-23T08:30:00.000Z`. The query below lists
-  such events. Correct their `created_at`, or delete them after their rows in
-  `band_eval_scores` and, in old files, `recommendation_feedback`. Stop the API
-  and back up the file first, and delete the backup afterwards. The dates of
-  scores do not matter: scores go with their event.
+  tables have the columns, declared types, `NOT NULL` settings, primary keys and
+  foreign keys of a known eval version. It also refuses triggers on them and any
+  other table that refers to them. Indexes, unique constraints and default values
+  are not compared. Check that `DATABASE_PATH` is the right file. Otherwise undo
+  the change to the tables, or delete the expired records by hand.
+- **`EVAL_DATES_INVALID`:** the purge deletes nothing while an event has a date
+  that is not written like `2026-12-23T08:30:00.000Z`. This lists such events:
 
   ```sql
   SELECT id, created_at FROM recommendation_events
   WHERE created_at IS NOT strftime('%Y-%m-%dT%H:%M:%fZ', created_at);
   ```
+
+  Correct their `created_at`, or delete them after their rows in
+  `band_eval_scores` and, in old files, `recommendation_feedback`. Stop the API
+  and back up the file first, and delete the backup afterwards. The dates of
+  scores do not matter: scores go with their event.
+- **Feedback in old eval files:** until #307, `recommendation_feedback` was an
+  eval table with five columns (`id`, `event_id`, `user_id`, `feedback_type`,
+  `created_at`). Those rows go with their event. If an earlier version already
+  deleted the event, they go by their own `created_at`. An unreadable date on
+  such a row also causes `EVAL_DATES_INVALID`, and this lists them to correct or
+  delete:
+
+  ```sql
+  SELECT id, created_at FROM recommendation_feedback
+  WHERE event_id NOT IN (SELECT id FROM recommendation_events WHERE id IS NOT NULL)
+    AND created_at IS NOT strftime('%Y-%m-%dT%H:%M:%fZ', created_at);
+  ```
+
+  Today's feedback table is account data with a retention of its own. This
+  purge leaves it alone.
 - **Large backlogs:** the deletion runs in one go and can hold up requests while
   it lasts. If a first start has very many overdue records, plan it for a quiet
   time.

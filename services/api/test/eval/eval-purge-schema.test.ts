@@ -82,8 +82,24 @@ for (const [description, schema, legacyFeedback] of [
 // CREATE TABLE IF NOT EXISTS never added it to an existing table.
 const LEGACY_FEEDBACK_COLUMNS = `id TEXT PRIMARY KEY, event_id TEXT NOT NULL, user_id TEXT NOT NULL DEFAULT 'anonymous',
   feedback_type TEXT NOT NULL, created_at TEXT NOT NULL`;
-const insertLegacyFeedback = (eventId: string) =>
-  `INSERT INTO recommendation_feedback (id, event_id, feedback_type, created_at) VALUES ('verdict-${eventId}', '${eventId}', 'good', '2020-01-01T00:00:00.000Z');`;
+const insertLegacyFeedback = (eventId: string, createdAt = "2020-01-01T00:00:00.000Z") =>
+  `INSERT INTO recommendation_feedback (id, event_id, user_id, feedback_type, created_at) VALUES ('verdict-${eventId}', '${eventId}', 'user-1', 'good', '${createdAt}');`;
+// What the purge ran between #307 and #429. It left such feedback behind.
+const PURGE_BEFORE_429 = `
+  DELETE FROM band_eval_scores WHERE event_id IN (SELECT id FROM recommendation_events WHERE created_at < '2021-01-01T00:00:00.000Z');
+  DELETE FROM recommendation_events WHERE created_at < '2021-01-01T00:00:00.000Z';`;
+
+test("expired feedback goes even if an earlier version already deleted its event", async () => inDirectory(async (directory) => {
+  const { databasePath, entries } = await startOnDatabase(directory, `
+    ${EVENTS_TABLE}${SCORES_TABLE}CREATE TABLE recommendation_feedback (${LEGACY_FEEDBACK_COLUMNS});
+    ${insertEvent("expired", "2020-01-01T00:00:00.000Z")}${insertScore("expired")}${insertLegacyFeedback("expired")}
+    ${insertEvent("expired-too", "2020-01-01T00:00:00.000Z")}${insertLegacyFeedback("expired-too", new Date().toISOString())}
+    ${PURGE_BEFORE_429}
+    ${insertEvent("recent", new Date().toISOString())}${insertLegacyFeedback("recent")}`);
+  assert.deepEqual(entries, []);
+  // Kept: young feedback without an event, and any feedback of an event that is kept.
+  assert.deepEqual(stored(databasePath, "recommendation_feedback", "event_id"), ["expired-too", "recent"]);
+}));
 
 test("feedback from the first eval store goes with its expired event, although nothing links the tables", () => inDirectory(async (directory) => {
   const { databasePath, entries } = await startOnDatabase(directory, `
@@ -162,6 +178,9 @@ for (const [description, code, sql] of [
     INSERT INTO recommendation_events (id, query, mode, pipeline_version) VALUES ('undated', 'slowcore', 'fresh', 'test');`],
   ["one event dated in another format", BAD_DATES, `
     ${EVENTS_TABLE}${SCORES_TABLE}${OLD_EVENT_AND_SCORE}${insertEvent("other", "2020-01-01 00:00:00")}`],
+  ["feedback without an event, dated in another format", BAD_DATES, `
+    ${EVENTS_TABLE}${SCORES_TABLE}CREATE TABLE recommendation_feedback (${LEGACY_FEEDBACK_COLUMNS});
+    ${OLD_EVENT_AND_SCORE}${insertLegacyFeedback("gone", "2020-01-01 00:00:00")}`],
 ] as const) {
   test(`a database with ${description} is reported and left alone`, () => inDirectory(async (directory) => {
     const contents = (databasePath: string | undefined) => stored(databasePath, "sqlite_master", "name")
