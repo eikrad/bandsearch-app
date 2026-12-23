@@ -31,7 +31,7 @@ async function startDashboard(t: TestContext, { evalRepository, ...config }: {
   return `http://127.0.0.1:${address.port}`;
 }
 
-const routes = ["events?limit=50", "metrics", "baselines", "baseline", "dashboard"];
+const routes = ["events?limit=50", "metrics", "baselines", "baseline", "dashboard", "chart.js"];
 
 function request(baseUrl: string, route: string, authorization?: string) {
   const write = route === "baseline";
@@ -106,6 +106,17 @@ test("the dashboard serves protected HTML with its script policy intact", async 
   const html = await response.text();
   assert.match(html, /<!DOCTYPE html>/i);
   assert.ok(!html.includes(password));
+});
+
+test("the dashboard's chart library comes from the API as uncached JavaScript", async (t) => {
+  const baseUrl = await startDashboard(t, { evalDashboardPassword: password });
+  const response = await request(baseUrl, "chart.js", basic(password));
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("content-type") ?? "", /^text\/javascript/);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.match(await response.text(), /Chart\.js v4\./);
+  const page = await request(baseUrl, "dashboard", basic(password));
+  assert.doesNotMatch(page.headers.get("content-security-policy") ?? "", /https?:/);
 });
 
 test("Basic requires a valid user-password pair and preserves colons in the password", async (t) => {
