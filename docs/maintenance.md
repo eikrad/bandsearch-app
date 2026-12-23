@@ -4,6 +4,43 @@ Weekly dependency and health checks for the Bandsearch application.
 
 ---
 
+## 2026-12-23
+
+**Summary:** nothing broken on `staging`. Two new denial-of-service advisories in `ws` are fixed. One API test that could fail on a busy machine is now deterministic.
+
+### Checks performed
+- Branch `claude/eloquent-volta-w6c6u3` started from `origin/staging`. CI of this week's pull requests is green; the Weekly Security Audit on `main` (Dec 21) passed. The only open PR is the owner's #445; its files are not touched here.
+- Node 26.15.0 from nodejs.org (SHA-256 checked), Python 3.13 with the CI lint tools, cargo-audit 0.23.0.
+- Baseline before changes: lint, typecheck and all tests green, except one timing failure (next section).
+- Versions published on the day of the run (Dec 23) were left out.
+
+### Fixed
+- **Security: `ws` 8.23.2 -> 8.23.4** (transitive, via the Turso client, `openai` and `langsmith`; lockfile only). 8.23.4 fixes GHSA-8862-65x6-997w (decompression continues past the payload limit) and GHSA-25qv-j4h4-x525 (quadratic time on many small chunks), both remote denial of service. This project uses `ws` only as a client, so the risk is a malicious or compromised peer. `npm audit` does not list them; they are in the `ws` release notes.
+- **Test that depended on machine speed** (`brave-search-client.test.ts`, "clients of one process share the rate limit"): it measured real 40 ms gaps and failed once in the baseline while the machine was busy. It now uses the mocked clock, like its neighbours, and checks that no request starts before the full interval. It still fails when the clients do not share a gate. The rate limiter itself was correct and is unchanged.
+
+### Updates (`package-lock.json` only)
+- `@langchain/core` 1.5.7, `@langchain/openai` 1.9.1, `@langchain/langgraph` 1.8.2, `openai` 7.81.0, `langsmith` 0.14.6 -> 0.16.2 (pre-1.0; transitive, inside the range `@langchain/core` declares; optional tracing only). `@langchain/openai` 1.9.0 makes an explicit `useResponsesApi: false` always win; `scalewayChat.ts` sets exactly that and wants Chat Completions.
+- `typescript` 7.0.2 -> 7.1.2 (no new errors), `oxlint` 1.99.0, `@playwright/test` 1.66.1, `i18next` 27.2.16, `jwa` 2.0.2, `ip-address`, `js-base64`, `@cfworker/json-schema`, `@types/express-serve-static-core`.
+
+### Security results
+| Ecosystem | Result |
+|---|---|
+| npm | 0 before and after (all, and `--omit=dev`); the two `ws` advisories above were not listed |
+| Rust | `cargo audit`: 0 vulnerabilities; 6 warnings, unchanged (unmaintained `chrono`, `proc-macro-error`, `zbus_names`, `zvariant`, `zvariant_derive`; unsound `glib` 0.18) |
+| Python | no dependencies |
+
+### Not applied
+| Package | Now -> available | Why |
+|---|---|---|
+| `helmet` | 8.3.1 -> 9.0.0 | **Major**, owner decision. Probably drop-in: the API uses the defaults |
+| Tauri (`tauri`, `@tauri-apps/cli`, `@tauri-apps/api`) | 2.12 -> 2.13 | Needs a test build on all three platforms first (see 2026-12-02 and 2026-12-16) |
+| Node | 26.15.0 -> 26.15.1 | Not a security release; `.nvmrc` left alone |
+
+### Verification
+After the changes: lint, typecheck, tests (api 1265, desktop 689, eval 121, schemas 67) and all 48 Playwright tests green. Not verified: Windows (CI runs it), native desktop builds, live model calls. The Rust app was not rebuilt, as nothing in it changed.
+
+---
+
 ## 2026-12-16
 
 ### Checks performed
