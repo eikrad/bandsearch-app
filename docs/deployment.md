@@ -200,6 +200,10 @@ supply Basic auth on every request. To enter the password interactively,
 run `curl --user eval https://host/eval/metrics`. Responses use `no-store`,
 but the browser may remember the login.
 
+`GET /eval/events` returns the 50 newest searches. Pass `?limit=` with a whole
+number in plain digits for more or fewer; above 200 you get 200. Zero, negative,
+fractional, empty, exponent (`1e2`), hexadecimal and repeated values answer 400.
+
 The page shows stored texts, such as searches, as plain text. Its script
 policy allows only the API's own `/eval/dashboard.js` and `/eval/chart.js`, so
 it needs no CDN and markup in a search cannot run (#434). With the dashboard

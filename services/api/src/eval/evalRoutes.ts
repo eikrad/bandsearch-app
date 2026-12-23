@@ -44,6 +44,15 @@ function matchesPassword(header: string | undefined, expected: Buffer): boolean 
   return separator >= 0 && timingSafeEqual(passwordDigest(pair.subarray(separator + 1)), expected);
 }
 
+/** How many events to send: 50 unless asked, at most 200. Null unless the request is a whole number of at least 1. */
+function eventLimit(raw: unknown): number | null {
+  if (raw === undefined) return 50;
+  // Digits only: SQLite reads a negative LIMIT as "no limit" and fails on fractions (#435).
+  if (typeof raw !== "string" || !/^\d+$/.test(raw)) return null;
+  const limit = Number(raw);
+  return limit >= 1 ? Math.min(limit, 200) : null;
+}
+
 export function registerEvalRoutes(app: Express, ctx: EvalRouteContext) {
   if (!ctx.evalDashboardEnabled) {
     app.use("/eval", (_req, res) => sendError(res, 404, "not_found", "route not found"));
@@ -78,8 +87,9 @@ export function registerEvalRoutes(app: Express, ctx: EvalRouteContext) {
   }
 
   route("get", "events", async (req, res) => {
-    const limit = Math.min(Number(req.query.limit ?? 50), 200);
-    const events = await evalRepository.listEvents(isNaN(limit) ? 50 : limit);
+    const limit = eventLimit(req.query.limit);
+    if (limit === null) return sendError(res, 400, "validation_error", "limit must be a whole number of at least 1");
+    const events = await evalRepository.listEvents(limit);
     const allScores = await evalRepository.listBandEvalScoresByEventIds(events.map((e) => e.id));
     const scoresByEventId = new Map<string, typeof allScores>();
     for (const score of allScores) {
