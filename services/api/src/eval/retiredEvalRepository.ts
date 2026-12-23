@@ -2,23 +2,14 @@ import { realpathSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import Database from "better-sqlite3";
-import {
-  createNoOpEvalRepository,
-  purgeExpiredEvalEvents,
-  type EvalRepository,
-} from "./evalRepository.js";
+import { EvalPurgeRefusedError, purgeExpiredEvalEvents } from "./evalPurge.js";
+import { createNoOpEvalRepository, type EvalRepository } from "./evalRepository.js";
 
 // better-sqlite3 blocks the event loop while it waits for a lock, so each wait
 // is short and requests get their turn between the attempts.
 const LOCK_WAIT_MS = 1000;
 const LOCK_ATTEMPTS = 3;
 const LOCK_PAUSE_MS = 250;
-
-/** A purge that must not happen. The message is safe to log. */
-export class EvalPurgeRefusedError extends Error {
-  override name = "EvalPurgeRefusedError";
-  readonly code = "EVAL_DATABASE_IS_REPLICA";
-}
 
 export type RetiredEvalRepositoryOptions = {
   /** Exactly as better-sqlite3 opens it: without surrounding spaces. */
@@ -41,9 +32,7 @@ export function createRetiredEvalRepository(
     // Unlike existsSync, this throws when the file cannot be examined.
     if (!statSync(databasePath, { throwIfNoEntry: false })) return 0;
     if (replicaPath && isSameFile(databasePath, replicaPath)) {
-      throw new EvalPurgeRefusedError(
-        "expired eval records were not deleted: DATABASE_PATH and TURSO_SYNC_PATH lead to the same file; give each its own",
-      );
+      throw new EvalPurgeRefusedError("EVAL_DATABASE_IS_REPLICA");
     }
     const db = new Database(databasePath, { fileMustExist: true, timeout: LOCK_WAIT_MS });
     try {
