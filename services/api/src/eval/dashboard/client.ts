@@ -9,7 +9,7 @@ import type { BandEvalScore, ScoredRecommendationEvent } from "../evalRepository
 /** Set by /eval/chart.js, which the page loads first. */
 declare const Chart: typeof ChartClass;
 
-type Tile = { label: string; value: number | null; delta: number | null };
+type Tile = { label: string; value: string | Node; delta: number | null };
 
 // Stored searches are anyone's text. Every value enters the page as a text
 // node through this helper, never as HTML (#434).
@@ -34,6 +34,11 @@ function fmt(val: number | null) {
   return val === null ? noValue() : val.toFixed(2);
 }
 
+/** For scores and rates from 0 to 1. A count looks the same as a number, so only the caller can tell (#440). */
+function fmtPercent(val: number | null) {
+  return val === null ? noValue() : `${(val * 100).toFixed(1)}%`;
+}
+
 function fmtDelta(val: number) {
   const sign = val > 0 ? "+" : "";
   const cls = val > 0.005 ? "delta-up" : val < -0.005 ? "delta-down" : "delta-neutral";
@@ -41,25 +46,22 @@ function fmtDelta(val: number) {
 }
 
 function makeTile({ label, value, delta }: Tile) {
-  const displayVal = value === null
-    ? noValue()
-    : (value < 2 ? (value * 100).toFixed(1) + "%" : String(value));
-  const tile = el("div", "tile", el("div", "tile-label", label), el("div", "tile-value", displayVal));
+  const tile = el("div", "tile", el("div", "tile-label", label), el("div", "tile-value", value));
   if (delta !== null) tile.append(el("div", "tile-delta", fmtDelta(delta)));
   return tile;
 }
 
 function renderTiles(current: AggregatedMetrics, d: MetricsDelta | null) {
   const tiles: Tile[] = [
-    { label: "Events", value: current.eventCount, delta: null },
-    { label: "Bands scored", value: current.bandCount, delta: null },
-    { label: "Relevance", value: current.meanRelevance, delta: d?.meanRelevance ?? null },
-    { label: "Obscurity fit", value: current.meanObscurityFit, delta: d?.meanObscurityFit ?? null },
-    { label: "In target range", value: current.obscurityInRangeRate, delta: d?.obscurityInRangeRate ?? null },
-    { label: "Evidence", value: current.meanEvidenceQuality, delta: d?.meanEvidenceQuality ?? null },
-    { label: "Discovery", value: current.meanDiscoveryValue, delta: d?.meanDiscoveryValue ?? null },
-    { label: "Citation rate", value: current.meanCitationSupportRate, delta: d?.meanCitationSupportRate ?? null },
-    { label: "Generic-why %", value: current.genericWhyRate, delta: d?.genericWhyRate ?? null },
+    { label: "Events", value: String(current.eventCount), delta: null },
+    { label: "Bands scored", value: String(current.bandCount), delta: null },
+    { label: "Relevance", value: fmtPercent(current.meanRelevance), delta: d?.meanRelevance ?? null },
+    { label: "Obscurity fit", value: fmtPercent(current.meanObscurityFit), delta: d?.meanObscurityFit ?? null },
+    { label: "In target range", value: fmtPercent(current.obscurityInRangeRate), delta: d?.obscurityInRangeRate ?? null },
+    { label: "Evidence", value: fmtPercent(current.meanEvidenceQuality), delta: d?.meanEvidenceQuality ?? null },
+    { label: "Discovery", value: fmtPercent(current.meanDiscoveryValue), delta: d?.meanDiscoveryValue ?? null },
+    { label: "Citation rate", value: fmtPercent(current.meanCitationSupportRate), delta: d?.meanCitationSupportRate ?? null },
+    { label: "Generic-why %", value: fmtPercent(current.genericWhyRate), delta: d?.genericWhyRate ?? null },
   ];
   byId("tiles").replaceChildren(...tiles.map(makeTile));
 }
