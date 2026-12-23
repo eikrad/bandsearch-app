@@ -1,11 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import Database from "better-sqlite3";
 import {
   createInMemoryEvalRepository,
   createNoOpEvalRepository,
   createSqliteEvalRepository,
 } from "../../src/eval/evalRepository.js";
+import { createSqliteFeedbackRepository } from "../../src/feedback/feedbackRepository.js";
 
 const sampleDiagnostics = {
   braveHitCount: 10,
@@ -160,4 +164,76 @@ test("purging an event removes its scores", async () => {
 
   const scores = await repo.listBandEvalScores("ev-old");
   assert.deepEqual(scores, [], "child scores go with the purged event");
+});
+
+/** Runs against a database file, closed before the directory goes (Windows). */
+async function withDatabaseFile(run: (db: InstanceType<typeof Database>, file: string) => Promise<void>) {
+  const directory = mkdtempSync(path.join(tmpdir(), "eval-repository-"));
+  const file = path.join(directory, "eval.db");
+  const db = new Database(file);
+  try {
+    await run(db, file);
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+}
+
+const idsIn = (db: InstanceType<typeof Database>, table: string) =>
+  (db.prepare(`SELECT id FROM ${table} ORDER BY id`).all() as { id: string }[]).map((row) => row.id);
+
+test("an expired event goes together with the feedback that eval stores kept before #307", async () => {
+  await withDatabaseFile(async (db) => {
+    const repo = createSqliteEvalRepository({ db });
+    // The table as the eval store created it until 2026-11-18.
+    db.exec(`CREATE TABLE recommendation_feedback (
+      id            TEXT PRIMARY KEY,
+      event_id      TEXT NOT NULL REFERENCES recommendation_events(id),
+      user_id       TEXT NOT NULL DEFAULT 'anonymous',
+      feedback_type TEXT NOT NULL,
+      created_at    TEXT NOT NULL
+    )`);
+    const insertFeedback = db.prepare("INSERT INTO recommendation_feedback VALUES (?, ?, 'user-1', 'good', ?)");
+    for (const [id, createdAt] of [["old", "2026-01-01T00:00:00.000Z"], ["recent", "2026-06-01T00:00:00.000Z"]]) {
+      seedEvent(db, id, createdAt);
+      insertFeedback.run(id, id, createdAt);
+    }
+
+    assert.equal(await repo.purgeEventsOlderThan("2026-03-01T00:00:00.000Z"), 1);
+
+    assert.deepEqual(idsIn(db, "recommendation_events"), ["recent"]);
+    assert.deepEqual(idsIn(db, "recommendation_feedback"), ["recent"]);
+  });
+});
+
+test("purging events leaves today's recommendation feedback and the baselines alone", async () => {
+  await withDatabaseFile(async (db) => {
+    const repo = createSqliteEvalRepository({ db });
+    const feedback = createSqliteFeedbackRepository({ db });
+    seedEvent(db, "old", "2026-01-01T00:00:00.000Z");
+    await feedback.upsert({
+      id: "verdict", eventId: "old", userId: "user-1", feedbackType: "good", query: "slowcore", mode: "fresh",
+      obscurityTarget: null, bandNames: ["Bedhead"], createdAt: "2026-01-01T00:00:00.000Z",
+    });
+    db.prepare("INSERT INTO eval_baselines VALUES ('baseline', 'before', '{}', '2026-01-01T00:00:00.000Z')").run();
+
+    await repo.purgeEventsOlderThan("2026-03-01T00:00:00.000Z");
+
+    assert.deepEqual(idsIn(db, "recommendation_events"), []);
+    assert.deepEqual(idsIn(db, "recommendation_feedback"), ["verdict"]);
+    assert.deepEqual(idsIn(db, "eval_baselines"), ["baseline"]);
+  });
+});
+
+test("the search text of a purged event cannot be read back from the database file", async () => {
+  await withDatabaseFile(async (db, file) => {
+    const repo = createSqliteEvalRepository({ db });
+    const query = "very private search text";
+    for (let i = 0; i < 500; i += 1) await repo.logEvent({ ...sampleEvent, id: `event-${i}`, query });
+    assert.equal(readFileSync(file).includes(query), true, "the text is in the file before the purge");
+
+    await repo.purgeEventsOlderThan("2999-01-01T00:00:00.000Z");
+
+    assert.equal(readFileSync(file).includes(query), false);
+  });
 });

@@ -63,7 +63,8 @@ export function createStorage(
     return database;
   };
   // Eval keeps its own connection even when it shares the file with the
-  // account repositories: it was never written for foreign_keys = ON.
+  // account repositories: it is operator data with its own settings. Foreign
+  // keys are enforced here too, which is better-sqlite3's default.
   let evalDatabase: Database.Database | undefined;
   let tursoRepositories: StorageRepositories | undefined;
   const turso = () => {
