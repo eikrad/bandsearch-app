@@ -21,6 +21,7 @@ export class EvalPurgeRefusedError extends Error {
 }
 
 export type RetiredEvalRepositoryOptions = {
+  /** Exactly as better-sqlite3 opens it: without surrounding spaces. */
   databasePath: string;
   /** The turso-sync replica. Opening it with better-sqlite3 loses its data. */
   replicaPath?: string;
