@@ -21,6 +21,21 @@ function searchEvent(overrides: Partial<RecommendationEventInput> = {}): Recomme
   };
 }
 
+type Violation = { directive: string; blocked: string };
+
+/** Collects script-policy violations of the page and of every frame inside it. */
+async function watchViolations(page: Page) {
+  const violations: Violation[] = [];
+  await page.exposeFunction("reportViolation", (violation: Violation) => { violations.push(violation); });
+  await page.addInitScript(() => {
+    const { reportViolation } = window as unknown as { reportViolation(violation: Violation): void };
+    document.addEventListener("securitypolicyviolation", (event) => {
+      reportViolation({ directive: event.effectiveDirective, blocked: event.blockedURI });
+    });
+  });
+  return violations;
+}
+
 /** Runs the real API and gives `visit` a page whose browser knows the operator login. */
 async function withDashboard(
   browser: Browser,
@@ -71,8 +86,9 @@ test("the dashboard reuses the initial Basic login for everything the page loads
       { path: "/eval/dashboard", authorized: false, status: 401 },
       { path: "/eval/dashboard", authorized: true, status: 200 },
     ]);
-    expect(attempts.slice(2)).toHaveLength(3);
+    expect(attempts.slice(2)).toHaveLength(4);
     expect(attempts.slice(2)).toEqual(expect.arrayContaining([
+      { path: "/eval/dashboard.js", authorized: true, status: 200 },
       { path: "/eval/chart.js", authorized: true, status: 200 },
       { path: "/eval/metrics", authorized: true, status: 200 },
       { path: "/eval/events?limit=50", authorized: true, status: 200 },
@@ -144,10 +160,11 @@ test("recent searches stay readable when the charts cannot be drawn", async ({ b
   });
 });
 
-test("the dashboard draws its four charts without contacting another origin", async ({ browser }) => {
+test("the dashboard draws its four charts within its policy and from its own origin", async ({ browser }) => {
   const evalRepository = createInMemoryEvalRepository();
   await evalRepository.logEvent(searchEvent());
   await withDashboard(browser, evalRepository, async ({ page, origin }) => {
+    const violations = await watchViolations(page);
     const foreign: string[] = [];
     page.on("request", (request) => {
       if (new URL(request.url()).origin !== origin) foreign.push(request.url());
@@ -162,5 +179,37 @@ test("the dashboard draws its four charts without contacting another origin", as
       "chart-trends": "line", "chart-obscurity": "doughnut", "chart-funnel": "bar", "chart-target-fit": "bar",
     });
     expect(foreign).toEqual([]);
+    expect(violations).toEqual([]);
+  });
+});
+
+test("markup that reached the page anyway could not run a script", async ({ browser }) => {
+  await withDashboard(browser, createInMemoryEvalRepository(), async ({ page, origin }) => {
+    const violations = await watchViolations(page);
+    const ran: string[] = [];
+    await page.exposeFunction("reportRun", (script: string) => { ran.push(script); });
+    const cdnScript = "https://cdn.jsdelivr.net/gh/attacker/script.js";
+    await page.route(cdnScript, (route) => route.fulfill({
+      contentType: "application/javascript", body: "top.reportRun('framed')",
+    }));
+    // The real response headers, with the markup already inside the document.
+    await page.route("**/eval/dashboard", async (route) => {
+      const response = await route.fetch();
+      const markup = `<script>reportRun('inline')</script><img src="missing" onerror="reportRun('handler')">`
+        + `<iframe srcdoc="<script src='${cdnScript}'></script>"></iframe>`;
+      await route.fulfill({ response, body: (await response.text()).replace("</body>", `${markup}</body>`) });
+    });
+    await page.goto(`${origin}/eval/dashboard`);
+
+    // Each attempt must be seen, blocked or run, before "nothing ran" means anything.
+    const outcome = (script: string, directive: string, blocked: string) =>
+      ran.includes(script) ? "ran"
+        : violations.some((v) => v.directive === directive && v.blocked === blocked) ? "blocked" : "not tried";
+    await expect.poll(() => ({
+      inline: outcome("inline", "script-src-elem", "inline"),
+      handler: outcome("handler", "script-src-attr", "inline"),
+      framed: outcome("framed", "script-src-elem", cdnScript),
+    })).toEqual({ inline: "blocked", handler: "blocked", framed: "blocked" });
+    expect(ran).toEqual([]);
   });
 });

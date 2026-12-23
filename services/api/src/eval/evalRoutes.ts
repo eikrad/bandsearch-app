@@ -1,9 +1,10 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { stripTypeScriptTypes } from "node:module";
 import { dirname, join } from "node:path";
 import type { Express, RequestHandler } from "express";
 import { sendError } from "../http/errors.js";
-import type { EvalRepository } from "./evalRepository.js";
+import type { EvalRepository, ScoredRecommendationEvent } from "./evalRepository.js";
 import { aggregateMetrics, computeDelta } from "./evalAggregator.js";
 import type { AggregatedMetrics, StoredMetrics } from "./evalAggregator.js";
 
@@ -13,6 +14,21 @@ export type EvalRouteContext = {
   evalDashboardEnabled: boolean;
   evalDashboardPassword?: string;
 };
+
+// The page shows texts that any user can store. It builds them as text nodes;
+// this policy is the second layer. No inline script, no foreign host, and
+// Trusted Types makes the browser refuse HTML strings such as innerHTML (#434).
+const DASHBOARD_POLICY = [
+  "default-src 'none'",
+  "script-src 'self'",
+  "style-src 'unsafe-inline'",
+  "connect-src 'self'",
+  "base-uri 'none'",
+  "form-action 'none'",
+  "frame-ancestors 'none'",
+  "require-trusted-types-for 'script'",
+  "trusted-types 'none'",
+].join("; ");
 
 function passwordDigest(password: string | Buffer) {
   return createHash("sha256").update(password).digest();
@@ -36,6 +52,7 @@ export function registerEvalRoutes(app: Express, ctx: EvalRouteContext) {
 
   const { evalRepository } = ctx;
   const dashboardHtml = readFileSync(join(__dirname, "dashboard", "index.html"), "utf8");
+  const dashboardScript = stripTypeScriptTypes(readFileSync(join(__dirname, "dashboard", "client.ts"), "utf8"));
   // Chart.js builds this file for script tags but does not export it by name.
   const chartScript = readFileSync(join(dirname(require.resolve("chart.js")), "chart.umd.min.js"), "utf8");
   const password = ctx.evalDashboardPassword?.trim();
@@ -70,7 +87,8 @@ export function registerEvalRoutes(app: Express, ctx: EvalRouteContext) {
       arr.push(score);
       scoresByEventId.set(score.eventId, arr);
     }
-    const eventsWithScores = events.map((event) => ({ ...event, bandScores: scoresByEventId.get(event.id) ?? [] }));
+    const eventsWithScores: ScoredRecommendationEvent[] =
+      events.map((event) => ({ ...event, bandScores: scoresByEventId.get(event.id) ?? [] }));
     return res.status(200).json({ events: eventsWithScores });
   });
 
@@ -117,16 +135,15 @@ export function registerEvalRoutes(app: Express, ctx: EvalRouteContext) {
   });
 
   route("get", "dashboard", (_req, res) => {
-    res.setHeader(
-      "Content-Security-Policy",
-      "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'",
-    );
+    res.setHeader("Content-Security-Policy", DASHBOARD_POLICY);
     res.setHeader("Content-Type", "text/html; charset=utf-8");
     return res.status(200).send(dashboardHtml);
   });
 
-  route("get", "chart.js", (_req, res) => {
-    res.setHeader("Content-Type", "text/javascript; charset=utf-8");
-    return res.status(200).send(chartScript);
-  });
+  for (const [path, script] of [["dashboard.js", dashboardScript], ["chart.js", chartScript]]) {
+    route("get", path, (_req, res) => {
+      res.setHeader("Content-Type", "text/javascript; charset=utf-8");
+      return res.status(200).send(script);
+    });
+  }
 }
