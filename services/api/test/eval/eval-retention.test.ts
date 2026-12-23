@@ -5,6 +5,7 @@ import path from "node:path";
 import Database from "better-sqlite3";
 import { createApp } from "../../src/app.js";
 import { aggregateMetrics } from "../../src/eval/evalAggregator.js";
+import { EvalPurgeRefusedError } from "../../src/eval/evalPurge.js";
 import { createInMemoryEvalRepository } from "../../src/eval/evalRepository.js";
 import { openStorage, type StorageConfig } from "../../src/storage/createStorage.js";
 import { captureErrors, configFor, settle, stored, type LogEntry } from "../helpers/evalRetention.js";
@@ -57,6 +58,9 @@ test("a purge report never repeats what an error claims about itself", async () 
     Object.assign(new Error("broken"), { code: secret }),
     Object.assign(new Error("broken"), { code: `SQLITE_BUSY_${secret}` }),
     Object.assign(new Error("broken"), { code: "SQLITE_SLOWCORE" }),
+    Object.assign(new EvalPurgeRefusedError("EVAL_DATABASE_IS_REPLICA"), { code: secret }),
+    Object.assign(new EvalPurgeRefusedError("EVAL_DATABASE_IS_REPLICA"), { message: secret }),
+    Object.assign(new Error("broken"), { code: [secret] }),
     named, throwing, secret, undefined,
   ]) {
     const { entries, logger } = captureErrors();
@@ -66,7 +70,25 @@ test("a purge report never repeats what an error claims about itself", async () 
   }
 });
 
+test("a refused purge says what the operator has to change", async () => {
+  const { entries, logger } = captureErrors();
+  await startWithFailingPurge(new EvalPurgeRefusedError("EVAL_DATABASE_IS_REPLICA"), logger);
+  assert.equal(entries[0].code, "EVAL_DATABASE_IS_REPLICA");
+  assert.match(String(entries[0].message), /DATABASE_PATH and TURSO_SYNC_PATH/);
+});
+
+test("a purge report survives a server log that cannot be written", async (t) => {
+  t.mock.method(console, "error", () => { throw new Error("broken pipe"); });
+  // An unhandled rejection would fail this test.
+  await startWithFailingPurge(new Error("broken"));
+  await settle();
+});
+
 for (const [description, error] of [
+  ["alters the entry and throws", (entry: LogEntry) => {
+    Object.assign(entry, { size: 1n, code: "slowcore" });
+    throw new Error("cannot write");
+  }],
   ["throws", () => { throw new Error("slowcore for a sad week"); }],
   ["rejects", () => Promise.reject(new Error("slowcore for a sad week"))],
 ] as const) {
