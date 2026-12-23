@@ -170,8 +170,8 @@ the API after changing either setting. Use HTTPS beyond loopback and keep
 Authorization headers out of proxy logs.
 
 Open `/eval/dashboard` and enter `eval` and the password **at the browser
-prompt**. Any username works. The browser reuses the login for the page's
-metrics and events requests. A URL such as
+prompt**. Any username works. The browser reuses the login for the page's two
+scripts and its metrics and events requests. A URL such as
 `https://eval:password@host/eval/dashboard` can load the page but both
 fetches fail with “Request cannot be constructed from a URL that includes
 credentials”. URLs also expose secrets in history and logs. For scripts,
@@ -179,7 +179,13 @@ supply Basic auth on every request. To enter the password interactively,
 run `curl --user eval https://host/eval/metrics`. Responses use `no-store`,
 but the browser may remember the login.
 
-A missing or blank password triggers a startup warning and locks all five
+The page shows stored texts, such as searches, as plain text. Its script
+policy allows only the API's own `/eval/dashboard.js` and `/eval/chart.js`, so
+it needs no CDN and markup in a search cannot run (#434). With evaluation
+enabled, Node prints one `ExperimentalWarning` about `stripTypeScriptTypes` at
+startup. It is expected: the server turns the page's TypeScript into JavaScript.
+
+A missing or blank password triggers a startup warning and locks all seven
 routes with 401, even locally. **Recording and scoring still run.** Disable
 evaluation to stop collection. Enforced account auth refuses to start without
 `JWT_SECRET` because it cannot enforce account access. Here the API can deny
@@ -191,11 +197,13 @@ another origin cannot read the responses or send password guesses with an
 Authorization header. Baseline creation requires JSON, so a simple browser
 form cannot create a snapshot.
 
-All five routes share a limit of 20 failed credential attempts per IP per
+All seven routes share a limit of 20 failed credential attempts per IP per
 15 minutes, separate from account login. Requests without credentials and
 completed requests with valid credentials do not count. An aborted attempt
-counts even with the right password. Once the allowance runs out, everyone
-sharing that IP gets 429 on further attempts until reset.
+counts even with the right password, and a valid request counts while it is
+still running: more than 20 at once from one IP get 429. One page load sends
+five. Once the allowance runs out, everyone sharing that IP gets 429 on further
+attempts until reset.
 
 Counters are local to one API process and reset on restart. The server trusts
 one proxy hop, as on Render. Non-browser clients reaching the API directly
@@ -304,9 +312,7 @@ default). A chat ID or batch ID may link them to an account.
 Leave `EVAL_REPLAY_DIR` unset on servers with users. It can record requests
 before the account check. Restrict [live evaluation](#live-evaluation) to
 trusted operators. The same password protects the page, search texts and
-scores, metrics, baseline list and baseline creation. Keep production scoring
-off until the demonstrated stored-script exploit in the dashboard (#434) is
-fixed. A stored search can run script with the operator's access.
+scores, metrics, baseline list and baseline creation.
 
 The written records behind the policy are in `docs/privacy/`: the
 [AI literacy note](privacy/ai-literacy.md) (AI Act Art. 4; read it before you
