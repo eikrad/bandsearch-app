@@ -14,10 +14,11 @@ function parseNumber(value: string | undefined, fallback: number): number {
 /** Never falls back on a value it cannot use: the default could then delete
  * records the operator meant to keep, and the purge cannot be undone. */
 function parseEvalRetentionDays(value: string | undefined): number {
-  if (!value?.trim()) return EVAL_RETENTION_DAYS_DEFAULT;
-  const days = Number(value);
-  if (days > 0 && days <= EVAL_RETENTION_DAYS_MAX) return days;
-  throw new Error(`EVAL_RETENTION_DAYS must be a number of days above 0 and at most ${EVAL_RETENTION_DAYS_MAX} (got "${value}")`);
+  const text = value?.trim();
+  if (!text) return EVAL_RETENTION_DAYS_DEFAULT;
+  const days = /^\d+$/.test(text) ? Number(text) : 0;
+  if (days >= 1 && days <= EVAL_RETENTION_DAYS_MAX) return days;
+  throw new Error(`EVAL_RETENTION_DAYS must be a whole number of days from 1 to ${EVAL_RETENTION_DAYS_MAX} (got "${value}")`);
 }
 
 function normalizeBoolean(value: string | undefined, fallback = false): boolean {
