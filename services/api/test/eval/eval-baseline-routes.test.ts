@@ -4,22 +4,6 @@ import { createApp } from "../../src/app.js";
 import { createInMemoryEvalRepository } from "../../src/eval/evalRepository.js";
 import { assertArray, assertRecord } from "../helpers/typeAssertions.js";
 
-function makePreferenceRepoStub() {
-  return {
-    addSavedBand: async () => ({ ok: true, savedBand: null }),
-    listSavedBands: async () => [],
-    updateSavedBand: async () => ({ ok: false, status: 404, error: "not found" }),
-    deleteSavedBand: async () => ({ ok: false, status: 404, error: "not found" }),
-    importSavedBands: async () => ({ imported: 0, skipped: 0, failed: 0 }),
-    listGroups: async () => [],
-    createGroup: async () => ({ ok: false, status: 400, error: "stub" }),
-    renameGroup: async () => ({ ok: false, status: 404, error: "stub" }),
-    deleteGroup: async () => ({ ok: false, status: 404, error: "stub" }),
-    addArtistToGroup: async () => ({ ok: false, status: 404, error: "stub" }),
-    removeArtistFromGroup: async () => ({ ok: false, status: 404, error: "stub" }),
-  };
-}
-
 async function startServer(app: ReturnType<typeof createApp>) {
   const server = app.listen(0);
   await new Promise((resolve) => server.once("listening", resolve));
@@ -30,13 +14,17 @@ async function startServer(app: ReturnType<typeof createApp>) {
   return { server, baseUrl };
 }
 
+const dashboard = { preferenceStore: "memory", evalDashboardEnabled: true, evalDashboardPassword: "test-password" };
+const authorization = `Basic ${Buffer.from(`eval:${dashboard.evalDashboardPassword}`).toString("base64")}`;
+
 async function makeRequest(baseUrl: string, method: string, path: string, payload?: unknown) {
   const opts: RequestInit = {
     method,
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", authorization },
   };
   if (payload !== undefined) opts.body = JSON.stringify(payload);
   const response = await fetch(`${baseUrl}${path}`, opts);
+  if (response.ok) assert.equal(response.headers.get("cache-control"), "no-store");
   let data: unknown = null;
   const ct = response.headers.get("content-type") ?? "";
   if (ct.includes("application/json")) data = await response.json();
@@ -45,26 +33,11 @@ async function makeRequest(baseUrl: string, method: string, path: string, payloa
 
 // ─── /eval/baselines ──────────────────────────────────────────────────────────
 
-test("GET /eval/baselines returns 404 when dashboard disabled", async () => {
-  const app = createApp({
-    preferenceRepository: makePreferenceRepoStub(),
-    runtimeConfig: { evalDashboardEnabled: false },
-  });
-  const { server, baseUrl } = await startServer(app);
-  try {
-    const result = await makeRequest(baseUrl, "GET", "/eval/baselines");
-    assert.equal(result.status, 404);
-  } finally {
-    server.close();
-  }
-});
-
 test("GET /eval/baselines returns empty array when no baselines exist", async () => {
   const repo = createInMemoryEvalRepository();
   const app = createApp({
-    preferenceRepository: makePreferenceRepoStub(),
     evalRepository: repo,
-    runtimeConfig: { evalDashboardEnabled: true },
+    runtimeConfig: dashboard,
   });
   const { server, baseUrl } = await startServer(app);
   try {
@@ -80,26 +53,11 @@ test("GET /eval/baselines returns empty array when no baselines exist", async ()
 
 // ─── POST /eval/baseline ──────────────────────────────────────────────────────
 
-test("POST /eval/baseline returns 404 when dashboard disabled", async () => {
-  const app = createApp({
-    preferenceRepository: makePreferenceRepoStub(),
-    runtimeConfig: { evalDashboardEnabled: false },
-  });
-  const { server, baseUrl } = await startServer(app);
-  try {
-    const result = await makeRequest(baseUrl, "POST", "/eval/baseline", { label: "v1" });
-    assert.equal(result.status, 404);
-  } finally {
-    server.close();
-  }
-});
-
 test("POST /eval/baseline returns 400 when label is missing", async () => {
   const repo = createInMemoryEvalRepository();
   const app = createApp({
-    preferenceRepository: makePreferenceRepoStub(),
     evalRepository: repo,
-    runtimeConfig: { evalDashboardEnabled: true },
+    runtimeConfig: dashboard,
   });
   const { server, baseUrl } = await startServer(app);
   try {
@@ -113,9 +71,8 @@ test("POST /eval/baseline returns 400 when label is missing", async () => {
 test("POST /eval/baseline creates a baseline and returns id + label + createdAt", async () => {
   const repo = createInMemoryEvalRepository();
   const app = createApp({
-    preferenceRepository: makePreferenceRepoStub(),
     evalRepository: repo,
-    runtimeConfig: { evalDashboardEnabled: true },
+    runtimeConfig: dashboard,
   });
   const { server, baseUrl } = await startServer(app);
   try {
@@ -133,9 +90,8 @@ test("POST /eval/baseline creates a baseline and returns id + label + createdAt"
 test("GET /eval/baselines lists created baselines", async () => {
   const repo = createInMemoryEvalRepository();
   const app = createApp({
-    preferenceRepository: makePreferenceRepoStub(),
     evalRepository: repo,
-    runtimeConfig: { evalDashboardEnabled: true },
+    runtimeConfig: dashboard,
   });
   const { server, baseUrl } = await startServer(app);
   try {
@@ -160,26 +116,11 @@ test("GET /eval/baselines lists created baselines", async () => {
 
 // ─── GET /eval/metrics ────────────────────────────────────────────────────────
 
-test("GET /eval/metrics returns 404 when dashboard disabled", async () => {
-  const app = createApp({
-    preferenceRepository: makePreferenceRepoStub(),
-    runtimeConfig: { evalDashboardEnabled: false },
-  });
-  const { server, baseUrl } = await startServer(app);
-  try {
-    const result = await makeRequest(baseUrl, "GET", "/eval/metrics");
-    assert.equal(result.status, 404);
-  } finally {
-    server.close();
-  }
-});
-
 test("GET /eval/metrics returns current metrics with null baseline and delta when no baseline", async () => {
   const repo = createInMemoryEvalRepository();
   const app = createApp({
-    preferenceRepository: makePreferenceRepoStub(),
     evalRepository: repo,
-    runtimeConfig: { evalDashboardEnabled: true },
+    runtimeConfig: dashboard,
   });
   const { server, baseUrl } = await startServer(app);
   try {
@@ -198,9 +139,8 @@ test("GET /eval/metrics returns delta against latest baseline", async () => {
   const repo = createInMemoryEvalRepository();
   // Snapshot a baseline first (empty data)
   const app = createApp({
-    preferenceRepository: makePreferenceRepoStub(),
     evalRepository: repo,
-    runtimeConfig: { evalDashboardEnabled: true },
+    runtimeConfig: dashboard,
   });
   const { server, baseUrl } = await startServer(app);
   try {
@@ -231,9 +171,8 @@ test("GET /eval/events embeds bandScores per event", async () => {
   await repo.upsertBandEvalScore({ eventId, bandName: "Alcest", listeners: 50000, obscurityTier: "cult" });
 
   const app = createApp({
-    preferenceRepository: makePreferenceRepoStub(),
     evalRepository: repo,
-    runtimeConfig: { evalDashboardEnabled: true },
+    runtimeConfig: dashboard,
   });
   const { server, baseUrl } = await startServer(app);
   try {

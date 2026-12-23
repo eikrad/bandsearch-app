@@ -99,6 +99,7 @@ Configure a self-hosted API with environment variables. [`.env.example`](.env.ex
 - `LASTFM_API_KEY` — Last.fm similar artists, listener counts and biographies (better obscurity targeting)
 - `PREFERENCE_STORE` — `sqlite` (default), `memory`, `turso` or `turso-sync`
 - `AUTH_MODE` — `progressive` (default, personal use) or `enforced` (closed, invite-only deployment)
+- [Live evaluation](docs/deployment.md#live-evaluation) is off by default. When enabled, every dashboard and JSON route requires `EVAL_DASHBOARD_PASSWORD` via HTTP Basic auth.
 - `MUSICBRAINZ_EXTRACT_PATH` — the local MusicBrainz artist extract, so verification no longer waits for the web service ([docs/deployment.md](docs/deployment.md#musicbrainz-artist-extract))
 
 The full table, storage backends, authentication modes and hosting on Render are in [docs/deployment.md](docs/deployment.md).

@@ -1,6 +1,9 @@
 # Phase 8 — Eval & Quality Observability
 ## feature-workflow execution plan
 
+> The authentication instructions and curl example below are historical.
+> Since #430 all live eval routes require [operator credentials](../deployment.md#live-evaluation).
+
 ### Context
 
 Next uncompleted roadmap phase: **Phase 8 — Eval & Quality Observability**

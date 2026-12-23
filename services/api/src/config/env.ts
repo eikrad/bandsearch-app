@@ -78,6 +78,12 @@ export function validateRuntimeEnv(env: NodeJS.ProcessEnv = process.env) {
   }
   const jwtSecret = configuredJwtSecret || generateSecret();
 
+  const evalDashboardEnabled = normalizeBoolean(env.EVAL_DASHBOARD_ENABLED, false);
+  const evalDashboardPassword = String(env.EVAL_DASHBOARD_PASSWORD ?? "").trim();
+  const evalDashboardWarning = evalDashboardEnabled && !evalDashboardPassword
+    ? "EVAL_DASHBOARD_PASSWORD is missing. Live evaluation is enabled, but all eval routes return 401."
+    : undefined;
+
   const pipelineReadyTimeoutMs = parseNumber(env.RECOMMENDATION_PIPELINE_READY_TIMEOUT_MS, 45000);
 
   const researchMaxInitialSearches = parseNumber(env.RESEARCH_MAX_INITIAL_SEARCHES, 6);
@@ -90,7 +96,6 @@ export function validateRuntimeEnv(env: NodeJS.ProcessEnv = process.env) {
   return {
     llm,
     lastFmApiKey: String(env.LASTFM_API_KEY ?? "").trim(),
-    evalDashboardPassword: String(env.EVAL_DASHBOARD_PASSWORD ?? "").trim(),
     braveApiKey,
     // Eval only: record and replay Brave/MusicBrainz/Last.fm answers (#250).
     evalReplayDir: String(env.EVAL_REPLAY_DIR ?? "").trim(),
@@ -113,7 +118,9 @@ export function validateRuntimeEnv(env: NodeJS.ProcessEnv = process.env) {
     tursoAuthToken,
     jwtSecret,
     authMode,
-    evalDashboardEnabled: normalizeBoolean(env.EVAL_DASHBOARD_ENABLED, false),
+    evalDashboardEnabled,
+    evalDashboardPassword,
+    evalDashboardWarning,
     // GDPR Art. 5(1)(e): telemetry needs a stated period, and "forever" is not one.
     evalRetentionDays: parseNumber(env.EVAL_RETENTION_DAYS, 90),
   };

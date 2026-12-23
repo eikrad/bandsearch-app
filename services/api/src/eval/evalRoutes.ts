@@ -1,6 +1,7 @@
+import { createHash, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Express, Request, Response, NextFunction } from "express";
+import type { Express, RequestHandler } from "express";
 import { sendError } from "../http/errors.js";
 import type { EvalRepository } from "./evalRepository.js";
 import { aggregateMetrics, computeDelta } from "./evalAggregator.js";
@@ -12,20 +13,44 @@ export type EvalRouteContext = {
   evalDashboardPassword?: string;
 };
 
+function passwordDigest(password: string | Buffer) {
+  return createHash("sha256").update(password).digest();
+}
+
+function matchesPassword(header: string | undefined, expected: Buffer): boolean {
+  const match = /^Basic +([A-Za-z0-9+/]+={0,2})$/i.exec(header ?? "");
+  if (!match) return false;
+  const pair = Buffer.from(match[1], "base64");
+  // Buffer's decoder tolerates malformed input. Require canonical Basic credentials.
+  if (pair.toString("base64") !== match[1]) return false;
+  const separator = pair.indexOf(":");
+  return separator >= 0 && timingSafeEqual(passwordDigest(pair.subarray(separator + 1)), expected);
+}
+
 export function registerEvalRoutes(app: Express, ctx: EvalRouteContext) {
-  const { evalRepository, evalDashboardEnabled, evalDashboardPassword } = ctx;
+  if (!ctx.evalDashboardEnabled) {
+    app.use("/eval", (_req, res) => sendError(res, 404, "not_found", "route not found"));
+    return;
+  }
 
-  const dashboardHtml = evalDashboardEnabled
-    ? readFileSync(join(__dirname, "dashboard", "index.html"), "utf8")
-    : null;
+  const { evalRepository } = ctx;
+  const dashboardHtml = readFileSync(join(__dirname, "dashboard", "index.html"), "utf8");
+  const password = ctx.evalDashboardPassword?.trim();
+  const expected = password ? passwordDigest(password) : null;
 
-  // Gate all /eval/* routes — returns 404 when the dashboard is disabled.
-  app.use("/eval", (_req: Request, res: Response, next: NextFunction) => {
-    if (!evalDashboardEnabled) return sendError(res, 404, "not_found", "route not found");
-    next();
-  });
+  const authenticate: RequestHandler = (req, res, next) => {
+    res.setHeader("Cache-Control", "no-store");
+    if (expected && matchesPassword(req.headers.authorization, expected)) return next();
+    res.setHeader("WWW-Authenticate", 'Basic realm="eval"');
+    return sendError(res, 401, "unauthorized", "authentication required");
+  };
 
-  app.get("/eval/events", async (req, res) => {
+  // Only live routes challenge. Removed routes such as /eval/feedback stay 404.
+  function route(method: "get" | "post", path: string, handler: RequestHandler) {
+    app[method](`/eval/${path}`, authenticate, handler);
+  }
+
+  route("get", "events", async (req, res) => {
     const limit = Math.min(Number(req.query.limit ?? 50), 200);
     const events = await evalRepository.listEvents(isNaN(limit) ? 50 : limit);
     const allScores = await evalRepository.listBandEvalScoresByEventIds(events.map((e) => e.id));
@@ -39,7 +64,7 @@ export function registerEvalRoutes(app: Express, ctx: EvalRouteContext) {
     return res.status(200).json({ events: eventsWithScores });
   });
 
-  app.get("/eval/metrics", async (_req, res) => {
+  route("get", "metrics", async (_req, res) => {
     const [events, latestBaseline] = await Promise.all([
       evalRepository.listEvents(200),
       evalRepository.getLatestBaseline(),
@@ -62,7 +87,7 @@ export function registerEvalRoutes(app: Express, ctx: EvalRouteContext) {
     });
   });
 
-  app.post("/eval/baseline", async (req, res) => {
+  route("post", "baseline", async (req, res) => {
     const { label } = req.body ?? {};
     if (!label || typeof label !== "string" || label.trim().length === 0) {
       return sendError(res, 400, "validation_error", "label is required");
@@ -74,27 +99,14 @@ export function registerEvalRoutes(app: Express, ctx: EvalRouteContext) {
     return res.status(201).json({ id: baseline.id, label: baseline.label, createdAt: baseline.createdAt });
   });
 
-  app.get("/eval/baselines", async (_req, res) => {
+  route("get", "baselines", async (_req, res) => {
     const baselines = await evalRepository.listBaselines();
     return res.status(200).json({
       baselines: baselines.map((b) => ({ id: b.id, label: b.label, createdAt: b.createdAt })),
     });
   });
 
-  app.get("/eval/dashboard", (req, res) => {
-    if (evalDashboardPassword) {
-      const reject401 = () => {
-        res.setHeader("WWW-Authenticate", 'Basic realm="eval"');
-        return res.status(401).send("Unauthorized");
-      };
-      const authHeader = (req.headers["authorization"] as string | undefined) ?? "";
-      if (!authHeader.startsWith("Basic ")) return reject401();
-      const credentials = Buffer.from(authHeader.slice(6), "base64").toString("utf8");
-      const colonIdx = credentials.indexOf(":");
-      const suppliedPassword = colonIdx >= 0 ? credentials.slice(colonIdx + 1) : credentials;
-      if (suppliedPassword !== evalDashboardPassword) return reject401();
-    }
-
+  route("get", "dashboard", (_req, res) => {
     res.setHeader(
       "Content-Security-Policy",
       "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; connect-src 'self'",
