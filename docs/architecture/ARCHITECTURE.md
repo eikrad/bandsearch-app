@@ -342,9 +342,16 @@ empty discovery result.
 
 An async, non-blocking quality-scoring system that runs once a search job has its answer, off the path to the user, and only with `EVAL_DASHBOARD_ENABLED=true`. Full design in [2026-05-29-eval-architecture.md](2026-05-29-eval-architecture.md).
 
-At completion, `withEvalPreference` checks the account identified at search
-start. A missing user, a failed lookup or a non-null `users.eval_opted_out_at`
-skips the entire worker, including the judge. No user ID means the server
+Evaluation starts once the chat has saved the answer, or at completion for a
+search without a chat. A chat deleted meanwhile, or a turn that already has an
+answer, starts none. It begins only after the answer has been handed over. A
+local SQLite store is synchronous, though: while another process holds its lock,
+storing a record blocks this process, other requests included, for up to five
+seconds.
+
+`withEvalPreference` checks the account identified at search start. A missing
+user, a failed lookup or a non-null `users.eval_opted_out_at` skips the entire
+worker, including the judge. No user ID means the server
 setting applies. The wrapper also covers injected workers and must cover any
 new live scoring path (#248). Re-enabling checks never replays old batches.
 The user ID stays out of the event, but its chat and batch IDs can link it to

@@ -487,6 +487,112 @@ test("the compatibility route evaluates its finished batch exactly once", async 
   });
 });
 
+/** A held chat search on a memory install, with every evaluation it starts recorded. */
+function evaluatedChat() {
+  const held = heldPipeline(false);
+  const storage = createStorage({ preferenceStore: "memory" });
+  const processed: EvalEventContext[] = [];
+  const app = createApp({
+    storage, recommendationPipeline: held.pipeline, logger: quiet,
+    evalWorker: { processEvent: async (event) => { processed.push(event); } },
+  });
+  return { held, storage, processed, app };
+}
+
+test("a chat deleted while its answer is being saved is not evaluated", async () => {
+  const { held, storage, processed, app } = evaluatedChat();
+  const { writeTurn } = storage.chatSessionRepository;
+  storage.chatSessionRepository.writeTurn = async (question, answer) => {
+    // The deletion lands between the finished search and the save.
+    if (answer) await storage.chatSessionRepository.deleteSession(question.chatId, question.userId);
+    return writeTurn(question, answer);
+  };
+  await withServer(app, async (base) => {
+    const api = client(base);
+    const id = await api.start({ query: "blackgaze", chatId: "gone", turnId: "t1" });
+    await tick();
+    held.answer();
+    await tick();
+    assert.equal((await api.send("GET", `/recommendations/jobs/${id}`)).data.status, "failed");
+    assert.deepEqual(processed, []);
+  });
+});
+
+test("a repeated chat turn answers from the saved chat and is evaluated once", async () => {
+  const { held, processed, app } = evaluatedChat();
+  await withServer(app, async (base) => {
+    const api = client(base);
+    const turn = { query: "blackgaze", chatId: "c1", turnId: "t1" };
+    await api.start(turn);
+    await tick();
+    held.answer("First answer");
+    await tick();
+    const repeated = await api.start(turn);
+    await tick();
+    const { data } = await api.send("GET", `/recommendations/jobs/${repeated}`);
+    assert.equal(data.status, "done");
+    assert.equal(held.calls.length, 1);
+    assert.equal(processed.length, 1);
+  });
+});
+
+test("of two searches answering the same chat turn, only the saved answer is evaluated", async () => {
+  const { held, storage, processed, app } = evaluatedChat();
+  const { writeTurn } = storage.chatSessionRepository;
+  await withServer(app, async (base) => {
+    const api = client(base);
+    const id = await api.start({ query: "blackgaze", chatId: "c1", turnId: "t1" });
+    await tick();
+    // Another process saved its answer to this turn first.
+    await writeTurn({ chatId: "c1", turnId: "t1", query: "blackgaze" }, {
+      content: "Saved elsewhere", batch: { recommendations: [], mode: "fresh" },
+    });
+    held.answer("Too late");
+    await tick();
+    const { data } = await api.send("GET", `/recommendations/jobs/${id}`);
+    assertRecord(data.response);
+    assert.equal(data.response.assistantReply, "Saved elsewhere");
+    assert.deepEqual(processed, []);
+  });
+});
+
+test("the answer has left before its evaluation starts", async () => {
+  // Storing a record blocks the process for as long as SQLite waits for a lock.
+  let response: { writableEnded: boolean } | undefined;
+  let answeredFirst: boolean | undefined;
+  const app = createApp({
+    recommendationPipeline: { recommend: async () => ({ recommendations: [], assistantReply: "Try Fen.", meta: { turn: "search" } }) },
+    evalWorker: { processEvent: async () => { answeredFirst = response?.writableEnded; } },
+  });
+  const server = app.listen(0);
+  try {
+    await new Promise((resolve) => server.once("listening", resolve));
+    server.on("request", (_request, outgoing) => { response = outgoing; });
+    const address = server.address();
+    assert.ok(address && typeof address !== "string");
+    const sent = await client(`http://127.0.0.1:${address.port}`).send("POST", "/recommendations", { query: "blackgaze" });
+    assert.equal(sent.status, 200);
+    await tick();
+    assert.equal(answeredFirst, true);
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+});
+
+test("an evaluation that never ends does not hold up the answer", async () => {
+  const held = heldPipeline();
+  const app = createApp({ recommendationPipeline: held.pipeline, evalWorker: { processEvent: () => new Promise(() => {}) } });
+  await withServer(app, async (base) => {
+    const api = client(base);
+    const id = await api.start({ query: "blackgaze", chatId: "c1", turnId: "t1" });
+    await tick();
+    held.answer();
+    await tick();
+    assert.equal((await api.send("GET", `/recommendations/jobs/${id}`)).data.status, "done");
+  });
+});
+
 test("DELETE before consuming the start response is idempotent, including after completion", async () => {
   const held = heldPipeline(false);
   await withServer(createApp({ recommendationPipeline: held.pipeline }), async (base) => {
