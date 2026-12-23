@@ -12,7 +12,8 @@ export type User = {
   createdAt: string;
   /** ISO time an operator switched the account off; null while it is active. */
   disabledAt: string | null;
-  evalOptedOutAt: string | null;
+  /** null: automatic quality checks are allowed. undefined: the database lacks migration 010, so unknown. */
+  evalOptedOutAt: string | null | undefined;
 };
 
 export type PublicUser = Pick<User, "id" | "email" | "displayName" | "createdAt">;

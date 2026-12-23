@@ -20,7 +20,8 @@ export function rowToUser(row: Record<string, unknown>): User {
     passwordHash: row.password_hash as string,
     recoveryCodeHash: row.recovery_code_hash as string,
     createdAt: row.created_at as string,
-    evalOptedOutAt: (row.eval_opted_out_at as string | null | undefined) ?? null,
+    // Not "?? null": null means "allowed", and a missing column says nothing.
+    evalOptedOutAt: row.eval_opted_out_at as string | null | undefined,
     disabledAt: (row.disabled_at as string | null | undefined) ?? null,
   };
 }

@@ -29,6 +29,7 @@ export function createNoOpEvalWorker(): EvalWorker {
 }
 
 /** Check the account at turn completion, before recording or judging anything.
+ * Only a readable "allowed" (null) passes: no account or no stored choice skips.
  * A failed lookup rejects into the completion handler's sanitized error log. */
 export function withEvalPreference(worker: EvalWorker, users: Pick<UserRepository, "findById">): EvalWorker {
   return {
