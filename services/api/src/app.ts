@@ -267,6 +267,7 @@ export function createApp({
           judgeModel,
           modelId: runtimeConfig.llm.judge.model,
           evalRepository: resolvedEvalRepository,
+          closeSignal: resolvedStorage.closeSignal,
         })
       : createNoOpJudgeWorker();
 

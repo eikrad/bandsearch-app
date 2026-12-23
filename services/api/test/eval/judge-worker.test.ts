@@ -5,6 +5,10 @@ import { resolveLlmConfig } from "../../src/config/models.js";
 import { buildJudgePrompt, createJudgeWorker, judgeModelFor } from "../../src/eval/judgeWorker.js";
 import { createInMemoryEvalRepository, createNoOpEvalRepository } from "../../src/eval/evalRepository.js";
 import type { BandEvalScoreInput } from "../../src/eval/evalRepository.js";
+import { createApp } from "../../src/app.js";
+import { createStorage } from "../../src/storage/createStorage.js";
+import { eventually } from "../helpers/eventually.js";
+import { answer, startScaleway } from "../helpers/scaleway.js";
 import { assertArray, assertRecord } from "../helpers/typeAssertions.js";
 
 type Prompt = Array<{ role: string; content: string }>;
@@ -283,3 +287,104 @@ test("the configured judge asks Scaleway for JSON at temperature 0", async () =>
 test("a config without a judge gives no judge model", () => {
   assert.equal(judgeModelFor({ ...resolveLlmConfig({ SCW_SECRET_KEY: "scw" }), judge: null }), null);
 });
+
+function captureWarnings(t: test.TestContext) {
+  const lines: string[] = [];
+  t.mock.method(console, "warn", (line: unknown) => { lines.push(String(line)); });
+  return lines;
+}
+
+test("a judge that takes too long is hung up on, and not asked again", { timeout: 10_000 }, async (t) => {
+  const warnings = captureWarnings(t);
+  const { llm, requests } = await startScaleway(t, () => {});
+  const model = judgeModelFor(llm)!;
+  let call: Promise<unknown> | undefined;
+  const judgeModel: ChatModelClient = { invoke: (prompt, options) => (call = model.invoke(prompt, options)) as Promise<{ content: unknown }> };
+  const worker = createJudgeWorker({ judgeModel, modelId: "m", evalRepository: createInMemoryEvalRepository(), timeoutMs: 200 });
+
+  await worker.judgeEvent("event-1", sampleBands);
+  await requests[0]!.hungUp;
+  // Once the client itself has given up, no retry can follow.
+  await assert.rejects(call!);
+
+  assert.equal(requests.length, 1);
+  assert.equal((JSON.parse(warnings[0]!) as Record<string, unknown>).reason, "timeout");
+});
+
+test("closing the storage ends a running judge call without storing or reporting anything", { timeout: 10_000 }, async (t) => {
+  const warnings = captureWarnings(t);
+  const { llm, requests } = await startScaleway(t, () => {});
+  const closing = new AbortController();
+  const stored: BandEvalScoreInput[] = [];
+  const worker = createJudgeWorker({
+    judgeModel: judgeModelFor(llm)!, modelId: "m", closeSignal: closing.signal,
+    evalRepository: { ...createNoOpEvalRepository(), upsertBandEvalScores: async (scores) => { stored.push(...scores); } },
+  });
+
+  const judging = worker.judgeEvent("event-1", sampleBands);
+  await eventually(() => requests.length === 1);
+  closing.abort();
+  await judging;
+  await requests[0]!.hungUp;
+  await worker.judgeEvent("event-2", sampleBands);
+
+  assert.equal(requests.length, 1, "nothing is judged after closing");
+  assert.deepEqual([stored, warnings], [[], []]);
+});
+
+test("closing the API's storage ends the judge call it is running", { timeout: 10_000 }, async (t) => {
+  const { llm, requests } = await startScaleway(t, () => {});
+  const storage = createStorage({ preferenceStore: "memory", evalDashboardEnabled: true });
+  const app = createApp({
+    storage, runtimeConfig: { llm, evalDashboardEnabled: true },
+    recommendationPipeline: { recommend: async () => ({
+      recommendations: [{ artist: "Fen", why: "Bleak.", sourceSignals: [], evidenceUrls: [], listenerCount: null }],
+    }) },
+  });
+  const server = app.listen(0);
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  await new Promise((resolve) => server.once("listening", resolve));
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  await fetch(`http://127.0.0.1:${address.port}/recommendations`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ query: "blackgaze" }),
+  });
+  await eventually(() => requests.length === 1);
+
+  await storage.close();
+  await requests[0]!.hungUp;
+});
+
+test("a judge client that throws at once is reported like any failed call", { timeout: 10_000 }, async (t) => {
+  const warnings = captureWarnings(t);
+  const worker = createJudgeWorker({
+    judgeModel: { invoke() { throw new Error("no connection"); } }, modelId: "m",
+    evalRepository: createInMemoryEvalRepository(), timeoutMs: 20,
+  });
+
+  await worker.judgeEvent("event-1", sampleBands);
+  // An abort listener left behind would reject unhandled here, which fails the test.
+  await new Promise((resolve) => setTimeout(resolve, 60));
+
+  assert.equal((JSON.parse(warnings[0]!) as Record<string, unknown>).reason, "request_failed");
+});
+
+for (const [what, reason, respond] of [
+  ["prose", "unreadable_answer", (r: Parameters<typeof answer>[0]) => answer(r, "[SECRET-ANSWER about atmospheric black metal]")],
+  ["a refusal by the provider", "http_400", (r: Parameters<typeof answer>[0]) => {
+    r.statusCode = 400;
+    r.end(JSON.stringify({ error: { message: "SECRET-ANSWER atmospheric black metal" } }));
+  }],
+] as const) {
+  test(`a judge that answers with ${what} is reported without its words or the search`, async (t) => {
+    const warnings = captureWarnings(t);
+    const { llm } = await startScaleway(t, respond);
+    const worker = createJudgeWorker({ judgeModel: judgeModelFor(llm)!, modelId: "m", evalRepository: createInMemoryEvalRepository() });
+
+    await worker.judgeEvent("event-1", sampleBands);
+
+    assert.equal(warnings.length, 1);
+    assert.equal((JSON.parse(warnings[0]!) as Record<string, unknown>).reason, reason);
+    assert.doesNotMatch(warnings[0]!, /SECRET-ANSWER|atmospheric/);
+  });
+}

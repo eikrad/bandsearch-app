@@ -3,7 +3,7 @@ import type { EvalRepository } from "./evalRepository.js";
 import { OBSCURITY_TARGET_RANGES, fitObscurityTarget, type ObscurityTargetFit } from "../obscurityTargets.js";
 import { REPLY_LANGUAGE_JUDGE_RULE, capEvidenceForReplyLanguage } from "../replyLanguage.js";
 import { writeStructuredLog } from "../http/structuredLog.js";
-import { errorMessage, parseModelJsonResponse, withTimeout, type ChatModelClient } from "../agent/modelUtils.js";
+import { parseModelJsonResponse, type ChatModelClient } from "../agent/modelUtils.js";
 import type { LlmConfig } from "../config/models.js";
 import { createChatModelFactory } from "../llm/chatModel.js";
 
@@ -120,31 +120,59 @@ export function judgeModelFor(llm: LlmConfig, fetchImpl?: typeof fetch): ChatMod
   return createChatModelFactory(llm.judge, { ...llm, fetchImpl })({ temperature: 0, json: true });
 }
 
+/** The parser's own message quotes the answer, so it stays in `cause`. */
+class UnreadableJudgeAnswerError extends Error {
+  override name = "UnreadableJudgeAnswerError";
+}
+
+function readScores(content: unknown): Record<string, JudgeScoreObject> {
+  let parsed: unknown;
+  try {
+    parsed = parseModelJsonResponse(typeof content === "string" ? content : "");
+  } catch (cause) {
+    throw new UnreadableJudgeAnswerError("judge answer is not JSON", { cause });
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    throw new UnreadableJudgeAnswerError("judge answer is not a JSON object");
+  }
+  return parsed as Record<string, JudgeScoreObject>;
+}
+
+/** Ends the HTTP request itself, retries included: an abandoned call would still be billed. */
+async function askJudge(judgeModel: ChatModelClient, prompt: { system: string; user: string }, signal: AbortSignal) {
+  signal.throwIfAborted();
+  try {
+    // Called first: a client that throws at once must leave no `aborted` behind
+    // that nobody handles.
+    const answer = judgeModel.invoke([
+      { role: "system", content: prompt.system },
+      { role: "user", content: prompt.user },
+    ], { signal });
+    const aborted = new Promise<never>((_resolve, reject) => {
+      signal.addEventListener("abort", () => reject(signal.reason as Error), { once: true });
+    });
+    return await Promise.race([answer, aborted]);
+  } catch (error) {
+    // The client words an abort in its own way. The signal knows why it ended.
+    throw signal.aborted ? signal.reason : error;
+  }
+}
+
 /**
- * Scores every band in one call. Throws on a failed call or an unreadable
- * answer; the worker swallows that, calibration wants to see it.
+ * Scores every band in one call. Throws on a failed call, a timeout or an
+ * unreadable answer; the worker only logs that, calibration wants to see it.
  */
 export async function judgeBands(
   judgeModel: ChatModelClient,
   bands: JudgeInput[],
   timeoutMs = DEFAULT_JUDGE_TIMEOUT_MS,
+  closeSignal?: AbortSignal,
 ): Promise<{ scores: Record<string, JudgeScoreObject>; promptHash: string }> {
-  const { system, user } = buildJudgePrompt(bands);
-  const promptHash = createHash("sha256").update(system + user).digest("hex");
-  const response = await withTimeout(
-    judgeModel.invoke([
-      { role: "system", content: system },
-      { role: "user", content: user },
-    ]),
-    timeoutMs,
-    "judge timeout",
-  );
-  const text = typeof response.content === "string" ? response.content : "";
-  const parsed = parseModelJsonResponse(text);
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    throw new Error("judge answer is not a JSON object");
-  }
-  const scores = parsed as Record<string, JudgeScoreObject>;
+  const prompt = buildJudgePrompt(bands);
+  const promptHash = createHash("sha256").update(prompt.system + prompt.user).digest("hex");
+  const timeout = AbortSignal.timeout(timeoutMs);
+  const response = await askJudge(judgeModel, prompt, closeSignal ? AbortSignal.any([timeout, closeSignal]) : timeout);
+  const scores = readScores(response.content);
   for (const score of Object.values(scores)) {
     if (score && typeof score === "object") {
       score.evidence_quality = capEvidenceForReplyLanguage(score.evidence_quality, score.why_in_query_language);
@@ -159,31 +187,46 @@ export async function judgeBands(
  */
 const DEFAULT_JUDGE_TIMEOUT_MS = 60_000;
 
+/**
+ * Why a judge call failed, in words from this file only. A provider's or
+ * parser's message can quote the judge's answer or the search.
+ */
+function failureReason(error: unknown): string {
+  if (error instanceof UnreadableJudgeAnswerError) return "unreadable_answer";
+  if (error instanceof Error && error.name === "TimeoutError") return "timeout";
+  const status = error instanceof Error && "status" in error ? error.status : undefined;
+  return typeof status === "number" ? `http_${status}` : "request_failed";
+}
+
 export function createJudgeWorker({
   judgeModel,
   modelId,
   evalRepository,
   timeoutMs = DEFAULT_JUDGE_TIMEOUT_MS,
+  closeSignal,
 }: {
   judgeModel: ChatModelClient;
   /** Recorded on every score row, so scores stay attributable when the judge changes. */
   modelId: string;
   evalRepository: EvalRepository;
   timeoutMs?: number;
+  /** Aborted when the storage closes: a running call ends and nothing is stored after it. */
+  closeSignal?: AbortSignal;
 }): JudgeWorker {
   return {
     async judgeEvent(eventId, bands) {
-      if (bands.length === 0) return;
+      if (bands.length === 0 || closeSignal?.aborted) return;
       let result: Awaited<ReturnType<typeof judgeBands>>;
       try {
-        result = await judgeBands(judgeModel, bands, timeoutMs);
+        result = await judgeBands(judgeModel, bands, timeoutMs, closeSignal);
       } catch (error) {
+        if (closeSignal?.aborted) return;
         writeStructuredLog("warn", {
           component: "judge_worker",
           message: "Judge request failed",
           eventId,
           modelId,
-          error: errorMessage(error),
+          reason: failureReason(error),
         });
         return;
       }
