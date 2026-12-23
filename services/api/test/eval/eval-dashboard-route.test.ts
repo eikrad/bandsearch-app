@@ -31,7 +31,7 @@ async function startDashboard(t: TestContext, { evalRepository, ...config }: {
   return `http://127.0.0.1:${address.port}`;
 }
 
-const routes = ["events?limit=50", "metrics", "baselines", "baseline", "dashboard", "chart.js"];
+const routes = ["events?limit=50", "metrics", "baselines", "baseline", "dashboard", "dashboard.js", "chart.js"];
 
 function request(baseUrl: string, route: string, authorization?: string) {
   const write = route === "baseline";
@@ -96,27 +96,40 @@ test("without a configured password even empty Basic credentials cannot open liv
   await expectChallenge(await request(blank, "dashboard", basic("   ")));
 });
 
-test("the dashboard serves protected HTML with its script policy intact", async (t) => {
+test("the dashboard page allows scripts from its own origin only and contains none itself", async (t) => {
   const baseUrl = await startDashboard(t, { evalDashboardPassword: password });
   const response = await request(baseUrl, "dashboard", basic(password));
   assert.equal(response.status, 200);
   assert.match(response.headers.get("content-type") ?? "", /text\/html/);
-  assert.match(response.headers.get("content-security-policy") ?? "", /connect-src 'self'/);
   assert.equal(response.headers.get("cache-control"), "no-store");
+  const policy = (response.headers.get("content-security-policy") ?? "").split(";").map((d) => d.trim());
+  assert.deepEqual(policy, [
+    "default-src 'none'",
+    "script-src 'self'",
+    "style-src 'unsafe-inline'",
+    "connect-src 'self'",
+    "base-uri 'none'",
+    "form-action 'none'",
+    "frame-ancestors 'none'",
+    "require-trusted-types-for 'script'",
+    "trusted-types 'none'",
+  ]);
   const html = await response.text();
   assert.match(html, /<!DOCTYPE html>/i);
   assert.ok(!html.includes(password));
+  assert.doesNotMatch(html, /<script(?![^>]*\ssrc=)/i);
+  assert.doesNotMatch(html, /\son\w+\s*=/i);
 });
 
-test("the dashboard's chart library comes from the API as uncached JavaScript", async (t) => {
+test("the dashboard's scripts come from the API as uncached JavaScript", async (t) => {
   const baseUrl = await startDashboard(t, { evalDashboardPassword: password });
-  const response = await request(baseUrl, "chart.js", basic(password));
-  assert.equal(response.status, 200);
-  assert.match(response.headers.get("content-type") ?? "", /^text\/javascript/);
-  assert.equal(response.headers.get("cache-control"), "no-store");
-  assert.match(await response.text(), /Chart\.js v4\./);
-  const page = await request(baseUrl, "dashboard", basic(password));
-  assert.doesNotMatch(page.headers.get("content-security-policy") ?? "", /https?:/);
+  for (const [path, content] of [["dashboard.js", /\/eval\/metrics/], ["chart.js", /Chart\.js v4\./]] as const) {
+    const response = await request(baseUrl, path, basic(password));
+    assert.equal(response.status, 200, path);
+    assert.match(response.headers.get("content-type") ?? "", /^text\/javascript/);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.match(await response.text(), content);
+  }
 });
 
 test("Basic requires a valid user-password pair and preserves colons in the password", async (t) => {

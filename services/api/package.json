@@ -6,7 +6,7 @@
   "scripts": {
     "start": "tsx src/server.ts",
     "lint": "oxlint src test scripts --deny-warnings",
-    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p src/eval/dashboard/tsconfig.json",
     "test": "tsx --test",
     "migrate": "tsx scripts/migrate.ts",
     "migrate:turso": "tsx scripts/migrate.ts --turso",

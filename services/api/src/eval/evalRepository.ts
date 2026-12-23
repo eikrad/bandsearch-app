@@ -53,6 +53,9 @@ export type BandEvalScore = BandEvalScoreInput & {
   createdAt: string;
 };
 
+/** An event with its band scores, as `GET /eval/events` sends it to the dashboard. */
+export type ScoredRecommendationEvent = RecommendationEvent & { bandScores: BandEvalScore[] };
+
 export type EvalBaseline = {
   id: string;
   label: string;

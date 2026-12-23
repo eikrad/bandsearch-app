@@ -1,0 +1,14 @@
+{
+  // Browser code: needs the DOM, and is loaded as an ES module.
+  // No erasableSyntaxOnly or verbatimModuleSyntax: the type imports pull in
+  // server files that fail both. The eval route tests and the browser spec
+  // check instead that client.ts can be stripped and loaded.
+  "extends": "../../../tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler"
+  },
+  "include": ["client.ts"],
+  "exclude": []
+}
