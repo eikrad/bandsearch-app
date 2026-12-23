@@ -25,9 +25,11 @@ export class EvalPurgeRefusedError extends Error {
   }
 }
 
-// Every table shape that eval stores and migrations have created, column by
-// column. The purge deletes for good, so it takes these and nothing similar:
-// whoever changes a table here must add its new shape, or the purge refuses.
+// Every table shape that eval stores and migrations have created: names,
+// declared types, NOT NULL and primary keys. Foreign keys, other tables that
+// refer to these and triggers are checked below. Indexes, unique constraints and
+// defaults are not. Anything else is refused, because the purge deletes for
+// good: whoever changes one of these tables must add its new shape here.
 const EVENTS = [
   "id TEXT PRIMARY KEY", "session_id TEXT", "query TEXT NOT NULL", "mode TEXT NOT NULL", "obscurity_target TEXT",
   "pipeline_version TEXT NOT NULL", "brave_hit_count INTEGER NOT NULL", "extracted_count INTEGER NOT NULL",

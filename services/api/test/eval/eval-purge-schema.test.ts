@@ -1,9 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import Database from "better-sqlite3";
+import { applyMigrations, listMigrations } from "../../scripts/migrationFiles.js";
 import { createApp } from "../../src/app.js";
 import { openStorage } from "../../src/storage/createStorage.js";
 import { captureErrors, configFor, settle, stored } from "../helpers/evalRetention.js";
@@ -21,9 +22,8 @@ const SCORES_COLUMNS = `id TEXT PRIMARY KEY, band_name TEXT NOT NULL, listeners 
   discovery_value REAL, judge_reasoning TEXT, judge_prompt_hash TEXT, model_id TEXT, created_at TEXT NOT NULL`;
 const SCORES_TABLE = `CREATE TABLE band_eval_scores (${SCORES_COLUMNS}, event_id TEXT NOT NULL REFERENCES recommendation_events(id), UNIQUE(event_id, band_name));`;
 
-const migrationsDirectory = path.join(__dirname, "..", "..", "migrations");
-const migrationSql = (upTo: string) => readdirSync(migrationsDirectory).sort().filter((name) => name <= upTo)
-  .map((name) => readFileSync(path.join(migrationsDirectory, name), "utf8")).join("\n");
+const migrationSql = (upTo: string) =>
+  listMigrations().filter(({ filename }) => filename <= upTo).map(({ sql }) => sql).join("\n");
 
 const insertEvent = (id: string, createdAt: string) =>
   `INSERT INTO recommendation_events (id, query, mode, pipeline_version, created_at) VALUES ('${id}', 'slowcore', 'fresh', 'test', '${createdAt}');`;
@@ -36,6 +36,17 @@ async function inDirectory(run: (directory: string) => Promise<void>) {
     await run(directory);
   } finally {
     rmSync(directory, { recursive: true, force: true });
+  }
+}
+
+/** Every row of every table, in stable order. */
+function contents(databasePath: string | undefined) {
+  const db = new Database(databasePath, { readonly: true });
+  try {
+    const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").pluck().all();
+    return tables.map((table) => ({ table, rows: db.prepare(`SELECT * FROM ${String(table)} ORDER BY rowid`).all() }));
+  } finally {
+    db.close();
   }
 }
 
@@ -75,6 +86,34 @@ for (const [description, schema, legacyFeedback] of [
     assert.deepEqual(stored(databasePath, "recommendation_events"), ["recent"]);
     assert.deepEqual(stored(databasePath, "band_eval_scores", "event_id"), ["recent"]);
     if (legacyFeedback) assert.deepEqual(stored(databasePath, "recommendation_feedback"), []);
+  }));
+}
+
+// If this fails after a change to an eval or feedback table, add the new shape
+// to evalPurge.ts. Until then the purge refuses every production database.
+for (const migrated of [true, false]) {
+  test(`the purge accepts the database this version creates ${migrated ? "after all migrations" : "from nothing"}`, async () => inDirectory(async (directory) => {
+    const config = configFor("sqlite", directory);
+    if (migrated) {
+      const db = new Database(config.databasePath);
+      try { applyMigrations(db); } finally { db.close(); }
+    }
+    const recording = await openStorage({ ...config, evalDashboardEnabled: true });
+    await recording.close();
+    const db = new Database(config.databasePath);
+    try { db.exec(insertEvent("expired", "2020-01-01T00:00:00.000Z") + insertScore("expired")); } finally { db.close(); }
+
+    const { entries, logger } = captureErrors();
+    const storage = await openStorage(config);
+    try {
+      createApp({ storage, logger, runtimeConfig: config });
+      await settle();
+    } finally {
+      await storage.close();
+    }
+    assert.deepEqual(entries, []);
+    assert.deepEqual(stored(config.databasePath, "recommendation_events"), []);
+    assert.deepEqual(stored(config.databasePath, "band_eval_scores"), []);
   }));
 }
 
@@ -183,10 +222,6 @@ for (const [description, code, sql] of [
     ${OLD_EVENT_AND_SCORE}${insertLegacyFeedback("gone", "2020-01-01 00:00:00")}`],
 ] as const) {
   test(`a database with ${description} is reported and left alone`, () => inDirectory(async (directory) => {
-    const contents = (databasePath: string | undefined) => stored(databasePath, "sqlite_master", "name")
-      .filter((name): name is string => typeof name === "string" && !name.startsWith("sqlite_") && !["by_session", "clean"].includes(name))
-      .map((table) => [table, stored(databasePath, table, "rowid").length]);
-
     const original = path.join(directory, "original.db");
     const db = new Database(original);
     try { db.exec(sql); } finally { db.close(); }
