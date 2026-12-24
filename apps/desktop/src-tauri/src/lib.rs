@@ -10,6 +10,11 @@ mod app_commands;
 mod config;
 #[cfg(desktop)]
 mod desktop;
+#[cfg(any(target_os = "android", test))]
+mod panic_report;
+#[cfg(all(target_os = "android", feature = "panic-probe"))]
+#[allow(non_upper_case_globals)]
+mod panic_probe;
 
 #[cfg(desktop)]
 use desktop::*;
@@ -144,6 +149,12 @@ fn config_store(app: &tauri::AppHandle) -> ConfigStore {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // First, so that it also reports a panic while the app starts.
+    #[cfg(target_os = "android")]
+    panic_report::install(panic_report::write_to_system_log);
+    #[cfg(all(target_os = "android", feature = "panic-probe"))]
+    panic_probe::start();
+
     let builder = tauri::Builder::default().plugin(tauri_plugin_opener::init());
     #[cfg(mobile)]
     let builder = builder.invoke_handler(shared_commands!(generate_handler));

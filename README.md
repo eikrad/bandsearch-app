@@ -123,7 +123,7 @@ docs/             architecture, decisions, guides and roadmap
 | Read this | For |
 |-----------|-----|
 | [docs/README.md](docs/README.md) | Index of all documentation |
-| [docs/development.md](docs/development.md) | Local setup, desktop app, tests, translations |
+| [docs/development.md](docs/development.md) | Local setup, desktop app, Android build, tests, translations |
 | [docs/deployment.md](docs/deployment.md) | Configuration, storage, auth, hosting, privacy |
 | [docs/architecture/ARCHITECTURE.md](docs/architecture/ARCHITECTURE.md) | How the system works |
 | [docs/evaluation.md](docs/evaluation.md) | Measuring recommendation quality |
