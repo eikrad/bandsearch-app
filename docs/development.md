@@ -142,6 +142,72 @@ has two commands, and a test lists them by name: adding one is a decision, not a
 side effect. `gen/schemas/` is written by every build for its own platform and is
 not tracked.
 
+## Android app
+
+Android runs the same Tauri app without the local API: no Node sidecar, no
+updater, no menu, and only the two commands of `shared_commands!`. It talks to
+the hosted API or to an address set in Settings. The app is built but not
+released yet; the open work is in the [roadmap](ROADMAP.md#phase-11--android).
+
+### Tools
+
+| Tool | Version | Pinned in |
+|---|---|---|
+| JDK | 21 (Gradle 9.6.1 cannot run on 27) | `JAVA_HOME` |
+| Android SDK platform | 37 (runs on 29, Android 10, and later) | `gen/android/app/build.gradle.kts`, `tauri.android.conf.json` |
+| Android Gradle Plugin | 9.5.2 | both `build.gradle.kts` of `gen/android` |
+| Gradle | 9.6.1, checked by SHA-256 | `gen/android/gradle/wrapper/gradle-wrapper.properties` |
+| NDK | r30, 30.0.16248370 | `NDK_HOME` only |
+
+```bash
+rustup target add aarch64-linux-android
+export JAVA_HOME=/usr/lib/jvm/java-21-openjdk
+export ANDROID_HOME="$HOME/Android/Sdk"
+export NDK_HOME="$ANDROID_HOME/ndk/30.0.16248370"
+```
+
+### Building an APK
+
+```bash
+npm run tauri --workspace @bandsearch/desktop -- android build --apk --target aarch64 --ci
+# apps/desktop/src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk
+```
+
+The file name says "universal", but it contains only the ABI of `--target`. A
+phone installs only signed APKs. For your own phone, the debug key that Android
+tools create is enough:
+
+```bash
+zipalign -P 16 -f 4 app-universal-release-unsigned.apk bandsearch.apk
+apksigner sign --ks ~/.android/debug.keystore --ks-pass pass:android bandsearch.apk
+```
+
+Never give an APK signed this way to anyone else: every debug key has the same
+public password, and the release key cannot update the app later. Uninstalling
+deletes the app's settings and login.
+
+### The project in `gen/android`
+
+`tauri android init` generated it once, and it is tracked because we edit it.
+**Do not run `init` again over it**: it would undo the edits without a word.
+`apps/desktop/test/android-project.test.ts` checks them:
+
+- Android Gradle Plugin 9.5.2 instead of the template's 9.3.1.
+- `distributionSha256Sum`, so Gradle is checked before it runs. The wrapper jar
+  has the checksum that [Gradle publishes](https://gradle.org/release-checksums/).
+- `android:allowBackup="false"`: the login token stays off Google's backup. The
+  other manifest and network rules follow in
+  [#391](https://github.com/eikrad/bandsearch-app/issues/391).
+- Bandsearch launcher icons. The adaptive foreground is the app icon without its
+  background tile, fitted into the 66 of 108 dp that every launcher shape shows.
+
+`useHttpsScheme` in `tauri.android.conf.json` gives the page the origin
+`https://tauri.localhost`. The login is stored per origin, so changing the
+setting signs everyone out.
+
+**After a Tauri upgrade**, generate a project in a throwaway checkout, compare it
+with `gen/android`, and take over what changed, keeping the edits above.
+
 ## Checks
 
 ```bash
