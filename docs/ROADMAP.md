@@ -505,11 +505,14 @@ no callbacks fire — [Chromium 487255](https://issues.chromium.org/issues/40417
 and "responsive layout review" understated the work — only `ChatAppView` has any
 mobile handling, the other seven views have none.
 
-**v1 build order** (#314 handoff, 2026-11-30; all `ready-for-agent`, none built;
+**v1 build order** (#314 handoff, 2026-11-30; all `ready-for-agent`;
 details in the spec's [Build order](superpowers/plans/2026-08-30-android.md#build-order)).
 Hosted API prerequisite (#144) ✓ Done.
 
 - [ ] #390 — Android Tauri shell (crate split, `cfg(desktop)` module, panic logger).
+      Built; open are the checks on the phone: start, login and a saved address
+      that survive an update, and the panic line in the system log. How to build:
+      [development guide](development.md#android-app).
 - [ ] #159 — hosted API by default (production URL compiled in, Settings
       override kept), Connecting screen at once instead of an ~80 s blank page.
 - [ ] #391 — manifest, network and backup rules, portrait lock.

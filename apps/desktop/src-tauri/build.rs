@@ -13,6 +13,8 @@ const SHARED_COMMANDS: &[&str] = shared_commands!(command_names);
 const DESKTOP_COMMANDS: &[&str] = desktop_commands!(command_names);
 
 fn main() {
+    refuse_unrequested_panic_probe();
+
     let triple = env("TARGET");
     println!("cargo:rustc-env=TARGET={triple}");
     println!("cargo:rerun-if-changed=src/app_commands.rs");
@@ -32,6 +34,19 @@ fn main() {
     .expect("tauri-build failed");
 
     assert_exact_grants(Path::new(&out_dir), target, commands);
+}
+
+/// The feature `panic-probe` makes the app crash on purpose. `--all-features` or a
+/// stray flag must not be enough to build that.
+fn refuse_unrequested_panic_probe() {
+    println!("cargo:rerun-if-env-changed=BANDSEARCH_PANIC_PROBE");
+    let enabled = std::env::var_os("CARGO_FEATURE_PANIC_PROBE").is_some();
+    let requested = std::env::var("BANDSEARCH_PANIC_PROBE").is_ok_and(|value| value == "1");
+    assert!(
+        !enabled || requested,
+        "the feature panic-probe builds an app that crashes on purpose; \
+         set BANDSEARCH_PANIC_PROBE=1 if that is what you want"
+    );
 }
 
 fn env(name: &str) -> String {

@@ -205,7 +205,43 @@ deletes the app's settings and login.
 `https://tauri.localhost`. The login is stored per origin, so changing the
 setting signs everyone out.
 
-**After a Tauri upgrade**, generate a project in a throwaway checkout, compare it
+### Panics on Android
+
+A Rust panic ends the app. `src/panic_report.rs` first writes one line to the
+system log, tag `Bandsearch`, with the version and the place in the source:
+
+```
+rust-panic app=0.5.1 at src/config.rs:120:9
+```
+
+It never contains the panic's text, which may hold a login token or a question.
+To read it from a phone:
+
+```bash
+adb logcat -d -s Bandsearch
+```
+
+Whether the line arrives can only be seen on a phone. The feature `panic-probe`
+builds an app that panics by itself about five seconds after its start; its line
+ends in `bandsearch-panic-probe`. `build.rs` refuses the feature without the
+variable:
+
+```bash
+BANDSEARCH_PANIC_PROBE=1 npm run tauri --workspace @bandsearch/desktop -- android build --apk --target aarch64 --ci --features panic-probe
+```
+
+Both builds have the same file name and app ID. Before you install or pass on an
+APK, check which one it is (needs `unzip`):
+
+```bash
+cd apps/desktop
+npx tsx scripts/verify-android-apk.ts <apk>          # fails for a probe build
+npx tsx scripts/verify-android-apk.ts <apk> --probe  # fails for a normal build
+```
+
+### Upgrading Tauri
+
+After an upgrade, generate a project in a throwaway checkout, compare it
 with `gen/android`, and take over what changed, keeping the edits above.
 
 ## Checks

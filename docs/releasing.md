@@ -37,6 +37,9 @@ The release will use the same workflow run and tag as desktop.
 - The Android build job produces an unsigned APK. A separate signing job
   uses the release key in a GitHub Environment restricted to `main`, verifies
   the signed APK and attaches it to the existing draft release.
+- Before signing, the job must run `apps/desktop/scripts/verify-android-apk.ts`
+  on the APK: it fails for the test build that
+  [panics on purpose](development.md#panics-on-android).
 - A failing Android build keeps the whole release a draft, desktop included.
   That is deliberate — all platforms ship the same version or none does — but
   it means an Android toolchain problem (NDK, signing) also holds back desktop
