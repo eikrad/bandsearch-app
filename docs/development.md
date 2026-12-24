@@ -255,7 +255,9 @@ npm run test:e2e:live  # also the @live specs against the real pipeline (slow)
 
 The pre-commit hook (installed by `npm install`) runs lint, typecheck and
 tests. CI runs them on `ubuntu-latest` and `windows-latest`, plus the
-Playwright smoke tests. [CONTRIBUTING.md](../CONTRIBUTING.md) has the details.
+Playwright smoke tests and the Rust tests of the desktop app
+(`npm run tauri:test --workspace @bandsearch/desktop`). It does not compile the
+Android app. [CONTRIBUTING.md](../CONTRIBUTING.md) has the details.
 
 TypeScript is linted with [oxlint](https://oxc.rs/docs/guide/usage/linter)
 (`.oxlintrc.json`), not ESLint: `typescript-eslint` caps its `typescript` peer
