@@ -74,23 +74,15 @@ fn generate_permissions(out_dir: &Path, commands: &[&str]) -> &'static str {
     Box::leak(pattern.into_boxed_str())
 }
 
-/// Fails the build unless Tauri lets the main window call exactly this target's
-/// commands. A missing grant would build fine and be rejected at runtime.
+/// Fails the build unless the window gets exactly this target's permissions. A
+/// missing one would build fine and be rejected at runtime.
 fn assert_exact_grants(out_dir: &Path, target: Target, commands: &[&str]) {
-    // What tauri-build found for this target and compiles into the app.
-    let read = |name: &str| std::fs::read_to_string(out_dir.join(name)).expect("written by tauri-build");
-    let acl = serde_json::from_str(&read("acl-manifests.json")).expect("the ACL manifests");
-    let files = serde_json::from_str(&read("capabilities.json")).expect("the capabilities");
-    let granted = acl_check::main_window_commands(&acl, files, &tauri_config(target), target)
-        .unwrap_or_else(|e| panic!("the permissions of the app are wrong: {e}"));
-
-    let mut expected = commands.to_vec();
-    expected.sort_unstable();
-    assert_eq!(
-        granted, expected,
-        "Tauri must let the main window call exactly the {target} commands of \
-         src/app_commands.rs (left: granted, right: registered)"
-    );
+    // The files as tauri-build read them and compiles them into the app.
+    let files = std::fs::read_to_string(out_dir.join("capabilities.json")).expect("written by tauri-build");
+    let files = serde_json::from_str(&files).expect("the capabilities");
+    if let Err(e) = acl_check::check_capabilities(files, &tauri_config(target), target, commands) {
+        panic!("wrong permissions, see capabilities/ and src/app_commands.rs: {e}");
+    }
 }
 
 /// The config as tauri-build reads it, with what `tauri build --config` adds.

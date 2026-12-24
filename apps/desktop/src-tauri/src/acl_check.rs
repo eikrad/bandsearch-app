@@ -1,50 +1,74 @@
-// What Tauri will let the main window call. Shared by `build.rs`, which fails the
-// build over it, and the tests of this crate, which check every platform.
+// What the window may ask of Tauri, on every platform. `build.rs` fails the build
+// over it, and the tests of this crate check the platforms they do not run on.
 
-use std::collections::BTreeMap;
-use tauri_utils::acl::capability::Capability;
-use tauri_utils::acl::manifest::Manifest;
-use tauri_utils::acl::resolved::{Resolved, ResolvedCommand};
-use tauri_utils::acl::{get_capabilities, ExecutionContext};
+use std::collections::{BTreeMap, BTreeSet};
+use tauri_utils::acl::capability::{Capability, PermissionEntry};
+use tauri_utils::acl::get_capabilities;
 use tauri_utils::config::Config;
 use tauri_utils::platform::Target;
 
-/// The app commands the main window may call on `target`, sorted. Follows what
-/// Tauri does at runtime: capabilities in the config replace or select those from
-/// the files, and a denied command stays denied whatever else allows it.
+/// The permissions besides those for the app's own commands.
+const PLUGIN_PERMISSIONS: &[&str] = &[
+    // listen() for the update-available event, among the core defaults.
+    "core:default",
+    // openExternalLink's openUrl: allow-default-urls is only a URL scope, the command
+    // needs allow-open-url. opener:default would add reveal-item-in-dir, unused.
+    "opener:allow-default-urls",
+    "opener:allow-open-url",
+    // No updater:* permission: the frontend installs through the app's own
+    // install_update command, and the Rust updater API is not behind the ACL.
+];
+
+/// An error unless the capabilities that apply on `target` give the main window of
+/// the app itself, and nothing else, the permissions above and `allow-<name>` for
+/// each of `commands`.
 ///
-/// An error if a web page from elsewhere is granted anything, or if Tauri would
-/// not check app commands at all.
-pub fn main_window_commands(
-    acl: &BTreeMap<String, Manifest>,
+/// Compared as a whole, so a new kind of grant or denial fails here instead of
+/// being overlooked. `files` are the capability files; the config can replace or
+/// select them, as Tauri does it. What a permission like `core:default` contains is
+/// Tauri's to say and not checked.
+pub fn check_capabilities(
     files: BTreeMap<String, Capability>,
     config: &Config,
     target: Target,
-) -> Result<Vec<String>, String> {
+    commands: &[&str],
+) -> Result<(), String> {
+    let mut granted = BTreeSet::new();
     let capabilities = get_capabilities(config, files, None).map_err(|e| e.to_string())?;
-    if let Some(remote) = capabilities.values().find(|c| c.remote.is_some()) {
-        return Err(format!("capability \"{}\" grants commands to remote pages", remote.identifier));
-    }
-    let resolved = Resolved::resolve(acl, capabilities, target).map_err(|e| e.to_string())?;
-    if !resolved.has_app_acl {
-        return Err("no permissions for the app's own commands: Tauri would allow them all".into());
+    for capability in capabilities.into_values().filter(|c| c.is_active(&target)) {
+        let only_our_main_window = capability.local
+            && capability.remote.is_none()
+            && capability.windows == ["main"]
+            && capability.webviews.is_empty();
+        if !only_our_main_window {
+            return Err(format!(
+                "capability \"{}\" must be for the local window \"main\" only",
+                capability.identifier
+            ));
+        }
+        for permission in capability.permissions {
+            match permission {
+                PermissionEntry::PermissionRef(identifier) => {
+                    granted.insert(identifier.get().to_string());
+                }
+                PermissionEntry::ExtendedPermission { identifier, .. } => {
+                    return Err(format!("{} must not have a scope of its own", identifier.get()));
+                }
+            }
+        }
     }
 
-    let is_local = |grant: &ResolvedCommand| matches!(grant.context, ExecutionContext::Local);
-    // Like Tauri, without looking at the window a denial names.
-    let is_denied = |name: &String| {
-        resolved.denied_commands.get(name).is_some_and(|denials| denials.iter().any(is_local))
-    };
-    let is_for_main = |grant: &ResolvedCommand| {
-        is_local(grant) && grant.windows.iter().chain(&grant.webviews).any(|label| label.matches("main"))
-    };
-    Ok(resolved
-        .allowed_commands
+    let expected: BTreeSet<String> = commands
         .iter()
-        .filter(|(name, _)| !name.starts_with("plugin:"))
-        .filter(|(name, grants)| grants.iter().any(is_for_main) && !is_denied(name))
-        .map(|(name, _)| name.clone())
-        .collect())
+        .map(|command| format!("allow-{}", command.replace('_', "-")))
+        .chain(PLUGIN_PERMISSIONS.iter().map(|permission| permission.to_string()))
+        .collect();
+    if granted != expected {
+        let missing: Vec<_> = expected.difference(&granted).collect();
+        let unexpected: Vec<_> = granted.difference(&expected).collect();
+        return Err(format!("{target}: missing {missing:?}, unexpected {unexpected:?}"));
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -52,56 +76,75 @@ mod tests {
     use super::*;
     use serde_json::{json, Value};
 
-    /// What `target` is granted if `change` were made to the default capability,
-    /// or `security` to `app > security` in the config.
-    fn commands(target: Target, change: impl Fn(&mut Value), security: Value) -> Result<Vec<String>, String> {
-        let acl = include_str!(concat!(env!("OUT_DIR"), "/acl-manifests.json"));
+    const ANDROID_COMMANDS: &[&str] = &["llm_config_status", "save_api_endpoint_url"];
+
+    /// Checks the capabilities of this app on `target` after `change` to the files,
+    /// with `inline` as the capabilities of the config.
+    fn check(target: Target, change: impl Fn(&mut Value), inline: Value) -> Result<(), String> {
         let files = include_str!(concat!(env!("OUT_DIR"), "/capabilities.json"));
         let mut files: Value = serde_json::from_str(files).unwrap();
-        change(&mut files["default"]);
+        change(&mut files);
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
         let (mut config, _) = tauri_utils::config::parse::read_from(target, root).unwrap();
-        for (key, value) in security.as_object().unwrap() {
-            config["app"]["security"][key] = value.clone();
-        }
-        main_window_commands(
-            &serde_json::from_str(acl).unwrap(),
-            serde_json::from_value(files).unwrap(),
-            &serde_json::from_value(config).unwrap(),
-            target,
-        )
-    }
-
-    #[test]
-    fn android_may_call_only_the_two_shared_commands() {
-        let granted = |target| commands(target, |_| (), json!({})).unwrap();
-        assert_eq!(granted(Target::Android), ["llm_config_status", "save_api_endpoint_url"]);
-        for desktop in [Target::Linux, Target::MacOS, Target::Windows] {
-            assert_eq!(granted(desktop).len(), 8, "{desktop:?}");
-        }
-    }
-
-    #[test]
-    fn a_denied_command_does_not_count_as_granted() {
-        let deny = |default: &mut Value| {
-            default["permissions"].as_array_mut().unwrap().push(json!("deny-llm-config-status"));
+        config["app"]["security"]["capabilities"] = inline;
+        let commands = match target {
+            Target::Android => ANDROID_COMMANDS,
+            _ => desktop_commands!(command_names),
         };
-        assert_eq!(commands(Target::Android, deny, json!({})).unwrap(), ["save_api_endpoint_url"]);
+        let files = serde_json::from_value(files).unwrap();
+        check_capabilities(files, &serde_json::from_value(config).unwrap(), target, commands)
     }
 
     #[test]
-    fn a_grant_to_remote_pages_is_an_error() {
-        let remote = |default: &mut Value| default["remote"] = json!({ "urls": ["https://example.com"] });
-        assert!(commands(Target::Android, remote, json!({})).unwrap_err().contains("remote"));
+    fn every_platform_has_exactly_its_permissions() {
+        for target in [Target::Android, Target::Linux, Target::MacOS, Target::Windows] {
+            assert_eq!(check(target, |_| (), json!([])), Ok(()), "{target:?}");
+        }
     }
 
     #[test]
-    fn capabilities_in_the_config_are_what_counts() {
-        let inline = json!({ "capabilities": [{
-            "identifier": "inline", "windows": ["main"], "permissions": ["allow-llm-config-status"]
-        }] });
-        assert_eq!(commands(Target::Android, |_| (), inline).unwrap(), ["llm_config_status"]);
-        let only_shared = json!({ "capabilities": ["default"] });
-        assert_eq!(commands(Target::Linux, |_| (), only_shared).unwrap().len(), 2);
+    fn any_other_permission_is_an_error() {
+        for extra in [
+            json!("allow-install-update"),
+            json!("deny-llm-config-status"),
+            json!("opener:allow-reveal-item-in-dir"),
+            json!("updater:allow-install"),
+            // The right permission, but for more addresses than it has by itself.
+            json!({ "identifier": "opener:allow-open-url", "allow": [{ "url": "file://*" }] }),
+        ] {
+            let add = |files: &mut Value| {
+                files["default"]["permissions"].as_array_mut().unwrap().push(extra.clone());
+            };
+            assert!(check(Target::Android, add, json!([])).is_err(), "{extra}");
+        }
+        let remove = |files: &mut Value| drop(files["default"]["permissions"].as_array_mut().unwrap().pop());
+        assert!(check(Target::Android, remove, json!([])).is_err());
+    }
+
+    #[test]
+    fn a_grant_to_anything_but_our_own_main_window_is_an_error() {
+        for (key, value) in [
+            ("windows", json!(["*"])),
+            ("windows", json!(["main", "other"])),
+            ("webviews", json!(["*"])),
+            ("remote", json!({ "urls": ["https://example.com"] })),
+            ("local", json!(false)),
+        ] {
+            let set = |files: &mut Value| files["default"][key] = value.clone();
+            assert!(check(Target::Android, set, json!([])).is_err(), "{key}: {value}");
+        }
+    }
+
+    #[test]
+    fn capabilities_in_the_config_count_too() {
+        let every_webview = json!({
+            "identifier": "inline",
+            "webviews": ["*"],
+            "permissions": ["allow-save-api-endpoint-url", "opener:allow-reveal-item-in-dir"]
+        });
+        assert!(check(Target::Android, |_| (), json!(["default", every_webview])).is_err());
+        // Naming only one of the files switches the other off.
+        assert!(check(Target::Linux, |_| (), json!(["default"])).is_err());
+        assert_eq!(check(Target::Linux, |_| (), json!(["default", "desktop"])), Ok(()));
     }
 }

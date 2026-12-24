@@ -5,10 +5,10 @@ use config::{is_valid_http_url, BandsearchConfig, ConfigStore, DEFAULT_API_ENDPO
 use serde::{Deserialize, Serialize};
 use tauri::{generate_handler, Manager, State};
 
-#[cfg(test)]
-mod acl_check;
 #[macro_use]
 mod app_commands;
+#[cfg(test)]
+mod acl_check;
 #[cfg(target_os = "android")]
 mod build_marker;
 mod config;
