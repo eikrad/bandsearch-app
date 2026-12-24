@@ -1,8 +1,9 @@
 // Tauri deserialises a command's arguments by the Rust parameter names, in
 // camelCase: `fn save_llm_api_key(req: SaveLlmApiKeyRequest)` wants
 // `{ req: { apiKey } }`. A flat `{ apiKey }` fails at runtime with "missing
-// required key req" (#386), and nothing else notices: CI does not build the
-// Rust crate, and the settings tests used a fake invoke that accepted anything.
+// required key req" (#386), and nothing else notices: the Rust tests never see
+// what the frontend sends, and the settings tests used a fake invoke that
+// accepted anything.
 // So this reads the shape from the Rust sources and checks what the settings
 // controller actually sends against it.
 import test from "node:test";
