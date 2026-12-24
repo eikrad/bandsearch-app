@@ -1,7 +1,7 @@
 // Tauri rejects an app command that no granted permission allows (#330). The Rust
-// build enforces that each platform is granted exactly its commands (build.rs, with
-// Tauri's own resolver). These checks read the source files, so they also run where
-// the Rust crate is not built.
+// build enforces that the window gets exactly its permissions on each platform
+// (src-tauri/src/acl_check.rs). These checks read the source files, so they also run
+// where the Rust crate is not built.
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -37,7 +37,7 @@ function desktopOnlyCommands(): string[] {
   return names(list[1]);
 }
 
-type Capability = { windows: string[]; platforms?: string[]; permissions: string[] };
+type Capability = { platforms?: string[]; permissions: string[] };
 
 function capability(name: string): Capability {
   return JSON.parse(read(`capabilities/${name}.json`)) as Capability;
@@ -64,29 +64,9 @@ test("the desktop commands are granted on desktop platforms only", () => {
   assert.deepEqual(fs.readdirSync(path.join(tauriDir, "capabilities")).sort(), ["default.json", "desktop.json"]);
 });
 
-test("only the main window gets permissions", () => {
-  assert.deepEqual(capability("default").windows, ["main"]);
-  assert.deepEqual(capability("desktop").windows, ["main"]);
-});
-
 test("the shell registers the app commands from the lists in app_commands.rs", () => {
   const lib = read("src/lib.rs");
   assert.match(lib, /invoke_handler\(shared_commands!\(generate_handler\)\)/);
   assert.match(lib, /invoke_handler\(desktop_commands!\(generate_handler\)\)/);
   assert.doesNotMatch(lib, /generate_handler!\s*\[/, "no second, hand-written command list");
-});
-
-test("the main window gets exactly the plugin permissions the frontend uses", () => {
-  const plugin = capability("default").permissions.filter((permission) => !isAppPermission(permission));
-
-  assert.deepEqual(plugin.sort(), [
-    // listen() for the update-available event, among the core defaults.
-    "core:default",
-    // openExternalLink's openUrl: allow-default-urls is only a URL scope, the command
-    // needs allow-open-url. opener:default would add reveal-item-in-dir, unused.
-    "opener:allow-default-urls",
-    "opener:allow-open-url",
-    // No updater:* permission: the frontend installs through the app's own
-    // install_update command, and the Rust updater API is not behind the ACL.
-  ]);
 });

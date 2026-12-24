@@ -137,8 +137,9 @@ Tauri rejects any app command the window has no permission for. To add one:
 3. Grant `"allow-<name-with-dashes>"` in `apps/desktop/src-tauri/capabilities/`:
    `default.json` for a shared command, `desktop.json` for a desktop one.
 
-The build fails unless the platform it builds for is granted exactly its
-commands; `npm test` and `cargo test` check the same for all platforms. Android
+The build fails unless the main window, and nothing else, gets exactly the
+permissions of the platform it builds for. A permission for a plugin also goes
+into `src/acl_check.rs`. `cargo test` checks all platforms. Android
 has two commands, and a test lists them by name: adding one is a decision, not a
 side effect. `gen/schemas/` is written by every build for its own platform and is
 not tracked.
