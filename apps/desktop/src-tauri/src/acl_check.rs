@@ -79,14 +79,16 @@ mod tests {
     const ANDROID_COMMANDS: &[&str] = &["llm_config_status", "save_api_endpoint_url"];
 
     /// Checks the capabilities of this app on `target` after `change` to the files,
-    /// with `inline` as the capabilities of the config.
-    fn check(target: Target, change: impl Fn(&mut Value), inline: Value) -> Result<(), String> {
+    /// with the config as it is, or with `in_config` as its capabilities.
+    fn check(target: Target, change: impl Fn(&mut Value), in_config: Option<Value>) -> Result<(), String> {
         let files = include_str!(concat!(env!("OUT_DIR"), "/capabilities.json"));
         let mut files: Value = serde_json::from_str(files).unwrap();
         change(&mut files);
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
         let (mut config, _) = tauri_utils::config::parse::read_from(target, root).unwrap();
-        config["app"]["security"]["capabilities"] = inline;
+        if let Some(capabilities) = in_config {
+            config["app"]["security"]["capabilities"] = capabilities;
+        }
         let commands = match target {
             Target::Android => ANDROID_COMMANDS,
             _ => desktop_commands!(command_names),
@@ -98,7 +100,7 @@ mod tests {
     #[test]
     fn every_platform_has_exactly_its_permissions() {
         for target in [Target::Android, Target::Linux, Target::MacOS, Target::Windows] {
-            assert_eq!(check(target, |_| (), json!([])), Ok(()), "{target:?}");
+            assert_eq!(check(target, |_| (), None), Ok(()), "{target:?}");
         }
     }
 
@@ -115,10 +117,10 @@ mod tests {
             let add = |files: &mut Value| {
                 files["default"]["permissions"].as_array_mut().unwrap().push(extra.clone());
             };
-            assert!(check(Target::Android, add, json!([])).is_err(), "{extra}");
+            assert!(check(Target::Android, add, None).is_err(), "{extra}");
         }
         let remove = |files: &mut Value| drop(files["default"]["permissions"].as_array_mut().unwrap().pop());
-        assert!(check(Target::Android, remove, json!([])).is_err());
+        assert!(check(Target::Android, remove, None).is_err());
     }
 
     #[test]
@@ -131,7 +133,7 @@ mod tests {
             ("local", json!(false)),
         ] {
             let set = |files: &mut Value| files["default"][key] = value.clone();
-            assert!(check(Target::Android, set, json!([])).is_err(), "{key}: {value}");
+            assert!(check(Target::Android, set, None).is_err(), "{key}: {value}");
         }
     }
 
@@ -142,9 +144,9 @@ mod tests {
             "webviews": ["*"],
             "permissions": ["allow-save-api-endpoint-url", "opener:allow-reveal-item-in-dir"]
         });
-        assert!(check(Target::Android, |_| (), json!(["default", every_webview])).is_err());
+        assert!(check(Target::Android, |_| (), Some(json!(["default", every_webview]))).is_err());
         // Naming only one of the files switches the other off.
-        assert!(check(Target::Linux, |_| (), json!(["default"])).is_err());
-        assert_eq!(check(Target::Linux, |_| (), json!(["default", "desktop"])), Ok(()));
+        assert!(check(Target::Linux, |_| (), Some(json!(["default"]))).is_err());
+        assert_eq!(check(Target::Linux, |_| (), Some(json!(["default", "desktop"]))), Ok(()));
     }
 }
