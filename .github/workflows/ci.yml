@@ -101,3 +101,42 @@ jobs:
           path: test-results/
           retention-days: 7
           if-no-files-found: ignore
+
+  # Separate job, ubuntu only: compiling the Tauri crate takes minutes, and what
+  # it proves (which commands each platform may call, how settings are saved, what
+  # a panic writes) is the same on every host.
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+
+      - name: Linux system deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev patchelf
+
+      - name: Install dependencies
+        run: npm ci
+
+      # The crate embeds apps/desktop/dist and wants the Node sidecar beside it;
+      # both are gitignored. The tests never start the sidecar, so any node does.
+      - name: Build desktop bundle
+        run: npm run build --workspace @bandsearch/desktop
+
+      - name: Link the Node sidecar
+        run: ln -s "$(which node)" apps/desktop/src-tauri/binaries/node-x86_64-unknown-linux-gnu
+
+      - name: Rust tests
+        run: cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml

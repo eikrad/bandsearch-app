@@ -16,9 +16,21 @@ function isHttpUrl(value: string): boolean {
   }
 }
 
-/** The key is stored even when the local API then fails to start. */
+/** The text for an error the Rust side reports as a code. */
+function knownErrorText(error: unknown, notSaved: string): string | undefined {
+  switch (error) {
+    // The key is stored even when the local API then fails to start.
+    case "local_api_start_failed": return t("settings.status.savedButNotStarted");
+    // Another program changed the settings file. Saving again starts from its version.
+    case "config_changed_meanwhile": return notSaved;
+    case "config_unreadable": return t("connecting.configBody");
+    default: return undefined;
+  }
+}
+
 function saveErrorText(error: unknown, fallback: string): string {
-  if (error === "local_api_start_failed") return t("settings.status.savedButNotStarted");
+  const known = knownErrorText(error, fallback);
+  if (known) return known;
   return String((error as { message?: string })?.message || error || fallback);
 }
 
@@ -90,6 +102,9 @@ export function createDesktopSettingsController(options: DesktopSettingsControll
   }
 
   async function completeOnboarding() {
+    // The welcome screen is about keys for the local API. A hosted session has
+    // none to skip, and the Android shell has no such command.
+    if (active && !active.usesLocalApi) return;
     if (typeof invokeTauri === "function") {
       try {
         await invokeTauri("complete_onboarding");
@@ -261,7 +276,8 @@ export function createDesktopSettingsController(options: DesktopSettingsControll
       // A failed launch after a successful save needs the new local Settings.
       if (error !== "local_api_start_failed") {
         switching = false;
-        apiEndpointStatus = { type: "error", text: t("settings.status.endpointFailed") };
+        const notSaved = t("settings.status.endpointFailed");
+        apiEndpointStatus = { type: "error", text: knownErrorText(error, notSaved) ?? notSaved };
         return;
       }
     }

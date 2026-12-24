@@ -62,6 +62,8 @@ Bandsearch connects to `https://bandsearch-api.onrender.com`. An idle server can
 
 **Local** is available when running from a [source checkout](docs/development.md#desktop-app-tauri). Installers do not contain the API.
 
+**Android** has no release yet. The app shell can be [built from source](docs/development.md#android-app).
+
 To copy saved artists to the hosted service, follow these steps.
 
 1. Run the app from the original checkout and select **Settings → Use Local**.
@@ -123,7 +125,7 @@ docs/             architecture, decisions, guides and roadmap
 | Read this | For |
 |-----------|-----|
 | [docs/README.md](docs/README.md) | Index of all documentation |
-| [docs/development.md](docs/development.md) | Local setup, desktop app, tests, translations |
+| [docs/development.md](docs/development.md) | Local setup, desktop app, Android build, tests, translations |
 | [docs/deployment.md](docs/deployment.md) | Configuration, storage, auth, hosting, privacy |
 | [docs/architecture/ARCHITECTURE.md](docs/architecture/ARCHITECTURE.md) | How the system works |
 | [docs/evaluation.md](docs/evaluation.md) | Measuring recommendation quality |

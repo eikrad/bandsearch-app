@@ -1,6 +1,7 @@
 # Maintenance Log
 
-Weekly dependency and health checks for the Bandsearch application.
+Weekly dependency and health checks for the Bandsearch application. A Tauri upgrade
+also needs the [Android checklist](development.md#upgrading-tauri).
 
 ---
 
