@@ -144,11 +144,11 @@ fn config_store(app: &tauri::AppHandle) -> ConfigStore {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let builder = tauri::Builder::default()
-        .plugin(tauri_plugin_opener::init())
-        .invoke_handler(app_commands!(generate_handler));
+    let builder = tauri::Builder::default().plugin(tauri_plugin_opener::init());
+    #[cfg(mobile)]
+    let builder = builder.invoke_handler(shared_commands!(generate_handler));
     #[cfg(desktop)]
-    let builder = desktop::configure(builder);
+    let builder = desktop::configure(builder.invoke_handler(desktop_commands!(generate_handler)));
 
     let app = builder
         .build(tauri::generate_context!())
@@ -213,12 +213,42 @@ mod tests {
     #[test]
     fn the_acl_lets_the_main_window_call_every_app_command() {
         let webview = mock_main_window();
-        let commands: &[&str] = app_commands!(command_names);
+        let commands: &[&str] = desktop_commands!(command_names);
         let rejected: Vec<_> = commands
             .iter()
             .filter_map(|command| invoke_from(&webview, command).err().map(|e| (*command, e)))
             .collect();
         assert!(rejected.is_empty(), "rejected by the ACL: {rejected:#?}");
+    }
+
+    /// The app commands Tauri's own resolver lets the main window call on `target`,
+    /// from the capability files and permissions this build read.
+    fn commands_allowed_on(target: tauri::utils::platform::Target) -> Vec<String> {
+        use tauri::utils::acl::resolved::Resolved;
+        let acl = serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/acl-manifests.json")))
+            .expect("the ACL manifests of this build");
+        let capabilities = serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/capabilities.json")))
+            .expect("the capabilities of this build");
+        Resolved::resolve(&acl, capabilities, target)
+            .expect("the ACL must resolve")
+            .allowed_commands
+            .into_iter()
+            .filter(|(name, _)| !name.starts_with("plugin:"))
+            .filter(|(_, grants)| grants.iter().any(|g| g.windows.iter().any(|w| w.matches("main"))))
+            .map(|(name, _)| name)
+            .collect()
+    }
+
+    #[test]
+    fn android_may_call_only_the_two_shared_commands() {
+        use tauri::utils::platform::Target;
+        assert_eq!(
+            commands_allowed_on(Target::Android),
+            ["llm_config_status", "save_api_endpoint_url"]
+        );
+        for desktop in [Target::Linux, Target::MacOS, Target::Windows] {
+            assert_eq!(commands_allowed_on(desktop).len(), 8, "{desktop:?}");
+        }
     }
 
     #[test]

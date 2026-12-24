@@ -90,6 +90,9 @@ export function createDesktopSettingsController(options: DesktopSettingsControll
   }
 
   async function completeOnboarding() {
+    // The welcome screen is about keys for the local API. A hosted session has
+    // none to skip, and the Android shell has no such command.
+    if (active && !active.usesLocalApi) return;
     if (typeof invokeTauri === "function") {
       try {
         await invokeTauri("complete_onboarding");

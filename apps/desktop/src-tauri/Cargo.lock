@@ -223,6 +223,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-opener",
  "tauri-plugin-updater",
+ "tauri-utils",
 ]
 
 [[package]]
