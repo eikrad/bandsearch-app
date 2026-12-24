@@ -1,4 +1,4 @@
-// The app's own IPC commands: the one list of them. `main.rs` registers exactly
+// The app's own IPC commands: the one list of them. `lib.rs` registers exactly
 // these with `generate_handler!`, and `build.rs` (which includes this file) hands
 // the same names to `tauri_build::AppManifest::commands`, which generates an
 // `allow-<name>` permission for each. Tauri rejects an app command whose

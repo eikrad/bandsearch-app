@@ -49,7 +49,7 @@ function subscribeViewportChanges(target: ViewportController, rerender: () => vo
   }
 }
 
-/** Production default: subscribe to main.rs's `update-available` event. Absent (returns
+/** Production default: subscribe to the shell's `update-available` event. Absent (returns
  * undefined) outside a Tauri host, including browser development. */
 function createDefaultUpdateListener(): ((handler: (payload: UpdateAvailablePayload) => void) => void) | undefined {
   try {

@@ -6,7 +6,7 @@ export interface UpdateDismissalStorage {
   setItem(key: string, value: string): void;
 }
 
-/** The `update-available` Tauri event payload emitted from main.rs's setup hook. */
+/** The `update-available` Tauri event payload emitted from the shell's setup hook (desktop.rs). */
 export type UpdateAvailablePayload = {
   version: string;
   canAutoInstall: boolean;

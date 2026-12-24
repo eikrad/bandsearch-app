@@ -3,7 +3,7 @@
 // `{ req: { apiKey } }`. A flat `{ apiKey }` fails at runtime with "missing
 // required key req" (#386), and nothing else notices: CI does not build the
 // Rust crate, and the settings tests used a fake invoke that accepted anything.
-// So this reads the shape from src/main.rs and checks what the settings
+// So this reads the shape from the Rust sources and checks what the settings
 // controller actually sends against it.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -11,10 +11,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { createDesktopSettingsController } from "../src/desktopSettings.js";
 
-const mainRs = fs.readFileSync(
-  path.resolve(path.dirname(process.argv[1]), "..", "src-tauri", "src", "main.rs"),
-  "utf8",
-);
+const rustDir = path.resolve(path.dirname(process.argv[1]), "..", "src-tauri", "src");
+const rust = ["lib.rs", "desktop.rs"]
+  .map((file) => fs.readFileSync(path.join(rustDir, file), "utf8"))
+  .join("\n");
 
 function camel(snake: string): string {
   return snake.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase());
@@ -22,8 +22,8 @@ function camel(snake: string): string {
 
 /** Field names of a `#[serde(rename_all = "camelCase")]` request struct, as JSON keys. */
 function structKeys(name: string): string[] {
-  const body = mainRs.match(new RegExp(`#\\[serde\\(rename_all = "camelCase"\\)\\]\\s*struct ${name} \\{([^}]*)\\}`));
-  assert.ok(body, `src/main.rs must define ${name} with rename_all = "camelCase"`);
+  const body = rust.match(new RegExp(`#\\[serde\\(rename_all = "camelCase"\\)\\]\\s*(?:pub\\(crate\\) )?struct ${name} \\{([^}]*)\\}`));
+  assert.ok(body, `the Rust shell must define ${name} with rename_all = "camelCase"`);
   return [...body[1].matchAll(/(\w+)\s*:/g)].map((m) => camel(m[1])).sort();
 }
 
@@ -33,8 +33,8 @@ function structKeys(name: string): string[] {
  * of its request struct.
  */
 function expectedArgs(command: string): Record<string, string[]> {
-  const signature = mainRs.match(new RegExp(`#\\[tauri::command(?:\\(async\\))?\\]\\s*(?:async )?fn ${command}\\(([^)]*)\\)`));
-  assert.ok(signature, `src/main.rs must define the command ${command}`);
+  const signature = rust.match(new RegExp(`#\\[tauri::command(?:\\(async\\))?\\]\\s*(?:pub\\(crate\\) )?(?:async )?fn ${command}\\(([^)]*)\\)`));
+  assert.ok(signature, `the Rust shell must define the command ${command}`);
   const shape: Record<string, string[]> = {};
   for (const [, param, type] of signature[1].matchAll(/(\w+)\s*:\s*([\w:]+)/g)) {
     if (type === "State" || type === "AppHandle" || type.startsWith("tauri::")) continue;
