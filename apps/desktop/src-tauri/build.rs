@@ -1,13 +1,14 @@
-use std::collections::BTreeMap;
 use std::path::Path;
 use tauri_utils::acl::build::autogenerate_command_permissions;
-use tauri_utils::acl::{capability::Capability, manifest::Manifest, resolved::Resolved};
+use tauri_utils::config::Config;
 use tauri_utils::platform::Target;
 
 // The app's commands come from the same list `lib.rs` registers (src/app_commands.rs).
 #[macro_use]
 #[path = "src/app_commands.rs"]
 mod app_commands;
+#[path = "src/acl_check.rs"]
+mod acl_check;
 
 const SHARED_COMMANDS: &[&str] = shared_commands!(command_names);
 const DESKTOP_COMMANDS: &[&str] = desktop_commands!(command_names);
@@ -76,27 +77,28 @@ fn generate_permissions(out_dir: &Path, commands: &[&str]) -> &'static str {
 /// Fails the build unless Tauri lets the main window call exactly this target's
 /// commands. A missing grant would build fine and be rejected at runtime.
 fn assert_exact_grants(out_dir: &Path, target: Target, commands: &[&str]) {
-    // What tauri-build resolved for this target and compiles into the app.
+    // What tauri-build found for this target and compiles into the app.
     let read = |name: &str| std::fs::read_to_string(out_dir.join(name)).expect("written by tauri-build");
-    let acl: BTreeMap<String, Manifest> =
-        serde_json::from_str(&read("acl-manifests.json")).expect("the ACL manifests");
-    let capabilities: BTreeMap<String, Capability> =
-        serde_json::from_str(&read("capabilities.json")).expect("the capabilities");
-    let resolved = Resolved::resolve(&acl, capabilities, target).expect("the ACL must resolve");
+    let acl = serde_json::from_str(&read("acl-manifests.json")).expect("the ACL manifests");
+    let files = serde_json::from_str(&read("capabilities.json")).expect("the capabilities");
+    let granted = acl_check::main_window_commands(&acl, files, &tauri_config(target), target)
+        .unwrap_or_else(|e| panic!("the permissions of the app are wrong: {e}"));
 
-    let mut granted: Vec<&str> = resolved
-        .allowed_commands
-        .iter()
-        .filter(|(name, _)| !name.starts_with("plugin:"))
-        .filter(|(_, grants)| grants.iter().any(|g| g.windows.iter().any(|w| w.matches("main"))))
-        .map(|(name, _)| name.as_str())
-        .collect();
     let mut expected = commands.to_vec();
-    granted.sort_unstable();
     expected.sort_unstable();
     assert_eq!(
         granted, expected,
-        "capabilities/ must grant the main window exactly the {target} commands of \
+        "Tauri must let the main window call exactly the {target} commands of \
          src/app_commands.rs (left: granted, right: registered)"
     );
+}
+
+/// The config as tauri-build reads it, with what `tauri build --config` adds.
+fn tauri_config(target: Target) -> Config {
+    let (mut config, _) = tauri_utils::config::parse::read_from(target, Path::new("."))
+        .expect("tauri-build has read the config");
+    if let Ok(patch) = std::env::var("TAURI_CONFIG") {
+        json_patch::merge(&mut config, &serde_json::from_str(&patch).expect("TAURI_CONFIG is JSON"));
+    }
+    serde_json::from_value(config).expect("tauri-build has parsed the config")
 }
