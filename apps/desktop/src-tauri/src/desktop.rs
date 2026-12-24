@@ -71,27 +71,35 @@ fn brave_key_for_spawn(cfg: &BandsearchConfig) -> Option<String> {
     None
 }
 
-/// Returns a stable JWT secret for the API sidecar.
-/// Priority: JWT_SECRET env var → stored config value → generate + persist.
-fn ensure_jwt_secret(
+/// The settings to start the local API with, `jwt_secret` always set, or `None` if
+/// it is not selected. Read, decided and stored in one step, so the API never
+/// starts with settings that the file no longer holds.
+///
+/// `from_env` (JWT_SECRET) wins over the stored secret and is never stored.
+fn settings_to_start(
     from_env: Option<String>,
     config: &ConfigStore,
     generate: impl Fn() -> String,
-) -> Result<String, String> {
-    if let Some(secret) = from_env.map(|v| v.trim().to_string()).filter(|v| !v.is_empty()) {
-        return Ok(secret);
-    }
-    let create = || {
+) -> Result<Option<BandsearchConfig>, String> {
+    let from_env = from_env.filter(|secret| !secret.trim().is_empty());
+    let settle = || {
         config.update(|cfg| {
-            if cfg.jwt_secret.trim().is_empty() {
+            if !cfg.uses_local_api() {
+                return None;
+            }
+            if from_env.is_none() && cfg.jwt_secret.trim().is_empty() {
                 cfg.jwt_secret = generate();
             }
-            cfg.jwt_secret.trim().to_string()
+            Some(cfg.clone())
         })
     };
     // Nobody asked for this save, so an edit that got in between is no reason to
-    // start without the local API: once more, on top of that edit.
-    create().or_else(|e| if e == CHANGED_MEANWHILE { create() } else { Err(e) })
+    // give up: decide once more, on top of that edit.
+    let settled = settle().or_else(|e| if e == CHANGED_MEANWHILE { settle() } else { Err(e) })?;
+    Ok(settled.map(|cfg| BandsearchConfig {
+        jwt_secret: from_env.as_ref().unwrap_or(&cfg.jwt_secret).trim().to_string(),
+        ..cfg
+    }))
 }
 
 fn turso_for_spawn(cfg: &BandsearchConfig) -> (Option<String>, Option<String>) {
@@ -305,7 +313,11 @@ fn reconcile_sidecar(api: &ApiProcess, root: &Path, config: &ConfigStore) -> Res
         return Err("Local API sources missing".into());
     }
     ensure_port_free(api_listen_port())?;
-    let jwt = ensure_jwt_secret(std::env::var("JWT_SECRET").ok(), config, random_hex)?;
+    // Decided once more: checking the port took a while. An edit after this is like
+    // one made while the API runs: the next save or start applies it.
+    let Some(cfg) = settings_to_start(std::env::var("JWT_SECRET").ok(), config, random_hex)? else {
+        return Ok(());
+    };
     let (url, token) = turso_for_spawn(&cfg);
     let mut child = spawn_api_child(
         root,
@@ -313,7 +325,7 @@ fn reconcile_sidecar(api: &ApiProcess, root: &Path, config: &ConfigStore) -> Res
         brave_key_for_spawn(&cfg).as_deref(),
         url.as_deref(),
         token.as_deref(),
-        &jwt,
+        &cfg.jwt_secret,
     ).map_err(|e| e.to_string())?;
     if let Err(error) = wait_for_api_tcp(&mut child, api_listen_port()) {
         let _ = child.kill();
@@ -732,45 +744,70 @@ mod tests {
         assert_eq!(value["canAutoInstall"], cfg!(not(target_os = "macos")));
     }
 
-    #[test]
-    fn the_jwt_secret_comes_from_the_environment_or_is_created_once() {
+    /// A store in a folder of its own, with `text` as its config.json.
+    fn store_with(text: &str) -> (PathBuf, PathBuf, ConfigStore) {
         let dir = std::env::temp_dir().join(random_hex());
-        let config = ConfigStore::new(Ok(dir.clone()));
-        assert_eq!(ensure_jwt_secret(Some(" from-env ".into()), &config, random_hex).unwrap(), "from-env");
-        assert!(!dir.exists(), "a secret from the environment is not stored");
-        let created = ensure_jwt_secret(Some("  ".into()), &config, random_hex).unwrap();
-        assert_eq!(created.len(), 64);
-        assert_eq!(ensure_jwt_secret(None, &config, random_hex).unwrap(), created);
-        std::fs::remove_dir_all(dir).unwrap();
+        let file = dir.join("bandsearch").join("config.json");
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, text).unwrap();
+        (dir.clone(), file, ConfigStore::new(Ok(dir)))
     }
 
     #[test]
-    fn creating_the_jwt_secret_keeps_an_outside_edit() {
-        let dir = std::env::temp_dir().join(random_hex());
-        let config = ConfigStore::new(Ok(dir.clone()));
-        let file = dir.join("bandsearch").join("config.json");
-        config.update(|cfg| cfg.use_local_api = true).unwrap();
-        // Someone edits the file while the first attempt is under way.
-        let edits = std::cell::Cell::new(0);
-        let edit_once = |text: &'static str| {
-            let (edits, file) = (&edits, &file);
-            move || {
-                if edits.replace(1) == 0 {
-                    std::fs::write(file, text).unwrap();
-                }
-                "generated".to_string()
-            }
+    fn the_jwt_secret_is_created_once_and_never_copied_from_the_environment() {
+        let (dir, file, config) = store_with(r#"{"use_local_api":true,"llm_api_key":"key"}"#);
+        let start = |env: Option<&str>| {
+            settings_to_start(env.map(Into::into), &config, random_hex).unwrap().unwrap()
         };
-        let secret = ensure_jwt_secret(None, &config, edit_once(r#"{"brave_api_key":"newer"}"#));
-        assert_eq!(secret.as_deref(), Ok("generated"));
-        let cfg = config.load().unwrap();
-        assert_eq!((cfg.brave_api_key.as_str(), cfg.jwt_secret.as_str()), ("newer", "generated"));
-
-        config.update(|cfg| cfg.jwt_secret.clear()).unwrap();
-        edits.set(0);
-        assert!(ensure_jwt_secret(None, &config, edit_once("{ half an edit")).is_err());
-        assert_eq!(std::fs::read_to_string(&file).unwrap(), "{ half an edit");
+        assert_eq!(start(Some(" from-env ")).jwt_secret, "from-env");
+        assert!(!std::fs::read_to_string(&file).unwrap().contains("from-env"));
+        let created = start(Some("  "));
+        assert_eq!((created.jwt_secret.len(), created.llm_api_key.as_str()), (64, "key"));
+        assert_eq!(start(None).jwt_secret, created.jwt_secret);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// What the local API is started with when someone changes config.json to `edit`
+    /// (`None`: deletes it) while the secret is generated, and the file afterwards.
+    fn start_during(edit: Option<&str>) -> (Result<Option<BandsearchConfig>, String>, Option<String>) {
+        let (dir, file, config) = store_with(r#"{"use_local_api":true,"llm_api_key":"old"}"#);
+        let edited = std::cell::Cell::new(false);
+        let result = settings_to_start(None, &config, || {
+            if !edited.replace(true) {
+                match edit {
+                    Some(text) => std::fs::write(&file, text).unwrap(),
+                    None => std::fs::remove_file(&file).unwrap(),
+                }
+            }
+            "generated".into()
+        });
+        let after = std::fs::read_to_string(&file).ok();
+        std::fs::remove_dir_all(dir).unwrap();
+        (result, after)
+    }
+
+    #[test]
+    fn the_local_api_starts_with_an_edit_made_meanwhile() {
+        let (result, after) = start_during(Some(r#"{"use_local_api":true,"llm_api_key":"new"}"#));
+        let cfg = result.unwrap().unwrap();
+        assert_eq!((cfg.llm_api_key.as_str(), cfg.jwt_secret.as_str()), ("new", "generated"));
+        assert!(after.unwrap().contains("generated"));
+    }
+
+    #[test]
+    fn the_local_api_does_not_start_once_local_is_no_longer_selected() {
+        for edit in [Some(r#"{"llm_api_key":"new"}"#), None] {
+            let (result, after) = start_during(edit);
+            assert!(matches!(result, Ok(None)), "{edit:?}");
+            assert_eq!(after.as_deref(), edit, "nothing is written, least of all a new file");
+        }
+    }
+
+    #[test]
+    fn a_broken_edit_made_meanwhile_is_kept_and_reported() {
+        let (result, after) = start_during(Some("{ half an edit"));
+        assert!(result.is_err());
+        assert_eq!(after.as_deref(), Some("{ half an edit"));
     }
 
     #[test]
