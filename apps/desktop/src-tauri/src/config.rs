@@ -117,7 +117,7 @@ impl ConfigStore {
 /// editor or a second instance of the app knows nothing of our lock.
 #[derive(PartialEq)]
 struct Stored {
-    /// Where the settings are, behind any links.
+    /// Where the settings are, or would be created, behind any links.
     file: PathBuf,
     /// `None` while there is no file.
     text: Option<String>,
@@ -125,16 +125,13 @@ struct Stored {
 
 impl Stored {
     fn read(path: &Path) -> Result<Self, String> {
-        let file = match std::fs::canonicalize(path) {
-            Ok(file) => file,
-            Err(e) if e.kind() == ErrorKind::NotFound => {
-                ensure_really_missing(path)?;
-                return Ok(Self { file: path.to_path_buf(), text: None });
-            }
+        let file = resolve(path)?;
+        let text = match std::fs::read_to_string(&file) {
+            Ok(text) => Some(text),
+            Err(e) if e.kind() == ErrorKind::NotFound => None,
             Err(e) => return Err(e.to_string()),
         };
-        let text = std::fs::read_to_string(&file).map_err(|e| e.to_string())?;
-        Ok(Self { file, text: Some(text) })
+        Ok(Self { file, text })
     }
 
     fn parse(&self) -> Result<BandsearchConfig, String> {
@@ -171,6 +168,8 @@ impl Stored {
     /// Fails if `path` no longer leads to what was read. No file system can compare
     /// and rename in one step, so an edit in the instant between the two is still
     /// lost. Everything slow comes before the comparison to keep that instant short.
+    /// Whoever replaces folders in exactly that instant can also redirect the file;
+    /// they can write to the config folder anyway.
     fn replace(&self, path: &Path, cfg: &BandsearchConfig) -> Result<(), String> {
         let dir = self.file.parent().ok_or("config.json has no folder")?;
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
@@ -208,14 +207,27 @@ fn write_private(path: &Path, data: &[u8]) -> Result<(), String> {
     file.write_all(data).and_then(|()| file.sync_all()).map_err(|e| e.to_string())
 }
 
-/// "Not found" is also what a link to a missing file or folder gives. Those
-/// settings exist but cannot be read, so they must not turn into the defaults.
-fn ensure_really_missing(path: &Path) -> Result<(), String> {
-    let nearest = path.ancestors().find(|p| p.symlink_metadata().is_ok());
-    match nearest.map(std::fs::metadata) {
-        Some(Err(_)) => Err("config.json is behind a broken link".into()),
-        _ => Ok(()),
+/// Where `path` leads once every link in it is followed. What does not exist yet is
+/// appended to the nearest folder that does.
+///
+/// A link to nowhere is an error. It gives "not found" too, but the settings behind
+/// it exist somewhere, so they must not turn into the defaults.
+fn resolve(path: &Path) -> Result<PathBuf, String> {
+    for existing in path.ancestors() {
+        match existing.symlink_metadata() {
+            Ok(_) => {}
+            Err(e) if e.kind() == ErrorKind::NotFound => continue,
+            Err(e) => return Err(e.to_string()),
+        }
+        let resolved = std::fs::canonicalize(existing).map_err(|e| match e.kind() {
+            ErrorKind::NotFound => "config.json is behind a broken link".to_string(),
+            _ => e.to_string(),
+        })?;
+        // Component by component: joining an empty rest would add a slash.
+        let missing = path.strip_prefix(existing).unwrap_or(Path::new(""));
+        return Ok(resolved.components().chain(missing.components()).collect());
     }
+    Err("config directory not found".into())
 }
 
 /// Generates a 32-byte hex secret from /dev/urandom (Unix) or RandomState fallback.
@@ -401,6 +413,36 @@ mod tests {
         assert!(result.is_err());
         for name in ["one", "two"] {
             assert_eq!(std::fs::read_to_string(dir.0.join(name)).unwrap(), "{}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_first_save_does_not_follow_a_folder_link_that_was_moved_meanwhile() {
+        use std::os::unix::fs::symlink;
+        // The link is the bandsearch folder, or the config directory above it.
+        for link in ["bandsearch", "config"] {
+            let dir = TestDir::new();
+            let (a, b, link_path) = (dir.0.join("a"), dir.0.join("b"), dir.0.join(link));
+            std::fs::create_dir(&a).unwrap();
+            std::fs::create_dir(&b).unwrap();
+            symlink(&a, &link_path).unwrap();
+            let store = match link {
+                "config" => ConfigStore::new(Ok(link_path.clone())),
+                _ => dir.store(),
+            };
+            let result = store.update(|cfg| {
+                std::fs::remove_file(&link_path).unwrap();
+                symlink(&b, &link_path).unwrap();
+                cfg.brave_api_key = "ours".into();
+            });
+            assert_eq!(result.unwrap_err(), CHANGED_MEANWHILE);
+            assert_eq!(std::fs::read_dir(&b).unwrap().count(), 0);
+            // Without another move the first save arrives, through the link.
+            store.update(|cfg| cfg.brave_api_key = "ours".into()).unwrap();
+            assert_eq!(store.load().unwrap().brave_api_key, "ours");
+            assert!(link_path.is_symlink());
+            assert_ne!(std::fs::read_dir(&b).unwrap().count(), 0);
         }
     }
 
