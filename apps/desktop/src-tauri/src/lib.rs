@@ -9,13 +9,14 @@ use tauri::{generate_handler, Manager, State};
 mod acl_check;
 #[macro_use]
 mod app_commands;
+#[cfg(target_os = "android")]
+mod build_marker;
 mod config;
 #[cfg(desktop)]
 mod desktop;
 #[cfg(any(target_os = "android", test))]
 mod panic_report;
 #[cfg(all(target_os = "android", feature = "panic-probe"))]
-#[allow(non_upper_case_globals)]
 mod panic_probe;
 
 #[cfg(desktop)]

@@ -10,6 +10,7 @@ const desktopDir = path.resolve(path.dirname(process.argv[1]), "..");
 const LIBRARY = "lib/arm64-v8a/libbandsearch_lib.so";
 const ENTRY = "Java_app_bandsearch_Rust_onCreate";
 const PROBE = "bandsearch_panic_probe_enabled";
+const NO_PROBE = "bandsearch_panic_probe_absent";
 
 /** The smallest 64-bit ARM ELF file with a dynamic symbol table. */
 function library(exported: string[], imported: string[] = []): Buffer {
@@ -49,7 +50,7 @@ function library(exported: string[], imported: string[] = []): Buffer {
   ]);
 }
 
-const RELEASE = library([ENTRY]);
+const RELEASE = library([ENTRY, NO_PROBE]);
 const PROBE_BUILD = library([ENTRY, PROBE]);
 const verify = (lib: Buffer, expected: "release" | "probe", files = ["classes.dex", LIBRARY]) =>
   verifyApk(files, () => lib, expected);
@@ -65,8 +66,18 @@ test("a probe APK fails the release check, and a release APK the probe check", (
   assert.throws(() => verify(RELEASE, "probe"), /this is a release build/);
 });
 
+test("an APK must say which build it is, and say only one thing", () => {
+  // What a symbol table that was cut off or misread looks like.
+  const silent = library([ENTRY]);
+  const both = library([ENTRY, NO_PROBE, PROBE]);
+  for (const expected of ["release", "probe"] as const) {
+    assert.throws(() => verify(silent, expected), /exactly one build marker, found none/);
+    assert.throws(() => verify(both, expected), /exactly one build marker, found/);
+  }
+});
+
 test("an APK that cannot be judged fails the check", () => {
-  assert.throws(() => verify(library(["something_else"]), "release"), /is not exported/);
+  assert.throws(() => verify(library([NO_PROBE]), "release"), /is not exported/);
   assert.throws(() => verify(Buffer.from("not a library at all"), "release"), /64-bit ARM/);
   assert.throws(() => verify(RELEASE.subarray(0, 100), "release"));
   assert.throws(() => verify(RELEASE, "release", ["classes.dex"]), /no library/);
@@ -76,9 +87,15 @@ test("an APK that cannot be judged fails the check", () => {
   );
 });
 
-test("the check looks for the symbol the probe exports", () => {
-  const probe = fs.readFileSync(path.join(desktopDir, "src-tauri", "src", "panic_probe.rs"), "utf8");
-  assert.match(probe, new RegExp(`#\\[no_mangle\\]\\s+pub static ${PROBE}\\b`));
+test("each build exports its own marker and not the other's", () => {
+  const markers = fs.readFileSync(path.join(desktopDir, "src-tauri", "src", "build_marker.rs"), "utf8")
+    .replaceAll("\r\n", "\n");
+  for (const [cfg, name] of [
+    ['feature = "panic-probe"', PROBE],
+    ['not(feature = "panic-probe")', NO_PROBE],
+  ]) {
+    assert.ok(markers.includes(`#[cfg(${cfg})]\n#[no_mangle]\npub static ${name}: u8 = 1;`), name);
+  }
 });
 
 test("nothing enables the probe on its own", () => {

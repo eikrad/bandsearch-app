@@ -3,19 +3,22 @@
 //   npx tsx scripts/verify-android-apk.ts <apk> [--probe]
 //
 // It must contain exactly one native library, ours for arm64, and must not be the
-// test build that panics on purpose (--probe: must be that build). The proof is a
-// symbol that only the feature `panic-probe` exports. Searching the file for text
-// proves nothing, because the optimizer may drop or inline text. Whatever cannot
-// be read fails the check.
+// test build that panics on purpose (--probe: must be that build). Every build says
+// what it is through one exported symbol, so a release is recognized by what it
+// has, not by what was not found. Searching the file for text proves nothing,
+// because the optimizer may drop or inline text. Whatever cannot be read fails the
+// check.
 import { execFileSync } from "node:child_process";
 
 export type Build = "release" | "probe";
 
 const LIBRARY = "lib/arm64-v8a/libbandsearch_lib.so";
-// Defined in src-tauri/src/panic_probe.rs.
-const PROBE_SYMBOL = "bandsearch_panic_probe_enabled";
-// The Java side starts the app through this one, so every build exports it. Not
-// finding it means that the symbol table was not read correctly.
+// Defined in src-tauri/src/build_marker.rs.
+const MARKERS: Record<Build, string> = {
+  release: "bandsearch_panic_probe_absent",
+  probe: "bandsearch_panic_probe_enabled",
+};
+// The Java side starts the app through this one.
 const ENTRY_SYMBOL = "Java_app_bandsearch_Rust_onCreate";
 
 const SHT_DYNSYM = 11;
@@ -61,7 +64,11 @@ export function verifyApk(files: string[], read: (file: string) => Buffer, expec
   }
   const symbols = exportedSymbols(read(LIBRARY));
   if (!symbols.has(ENTRY_SYMBOL)) throw new Error(`${ENTRY_SYMBOL} is not exported`);
-  const actual: Build = symbols.has(PROBE_SYMBOL) ? "probe" : "release";
+  const builds = (Object.keys(MARKERS) as Build[]).filter((build) => symbols.has(MARKERS[build]));
+  const [actual] = builds;
+  if (builds.length !== 1) {
+    throw new Error(`expected exactly one build marker, found ${builds.join(" and ") || "none"}`);
+  }
   if (actual !== expected) throw new Error(`this is a ${actual} build, expected a ${expected} build`);
 }
 
