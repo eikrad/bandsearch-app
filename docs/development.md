@@ -196,8 +196,9 @@ deletes the app's settings and login.
 - Android Gradle Plugin 9.5.2 instead of the template's 9.3.1.
 - `distributionSha256Sum`, so Gradle is checked before it runs. The wrapper jar
   has the checksum that [Gradle publishes](https://gradle.org/release-checksums/).
-- `android:allowBackup="false"`: the login token stays off Google's backup. The
-  other manifest and network rules follow in
+- `android:allowBackup="false"`: Google's cloud backup leaves the login token out.
+  A transfer to a new phone may still copy it; the rules for that, and the other
+  manifest and network rules, follow in
   [#391](https://github.com/eikrad/bandsearch-app/issues/391).
 - Bandsearch launcher icons. The adaptive foreground is the app icon without its
   background tile, fitted into the 66 of 108 dp that every launcher shape shows.
@@ -242,8 +243,15 @@ npx tsx scripts/verify-android-apk.ts <apk> --probe  # fails for a normal build
 
 ### Upgrading Tauri
 
-After an upgrade, generate a project in a throwaway checkout, compare it
-with `gen/android`, and take over what changed, keeping the edits above.
+1. Run `tauri android init --ci` in a throwaway checkout and compare the result
+   with `gen/android`. Take over what changed, but keep the edits above.
+2. Check that the Android Gradle Plugin version is the same in both
+   `build.gradle.kts` files.
+3. If Gradle changed, take both checksums (distribution and wrapper jar) from
+   [Gradle](https://gradle.org/release-checksums/), not from the generated files,
+   and update them in the project and in `android-project.test.ts`.
+4. Run `npm test` and `cargo test`, build a normal and a probe APK, check both with
+   `verify-android-apk.ts`, and repeat the panic check on a phone.
 
 ## Checks
 

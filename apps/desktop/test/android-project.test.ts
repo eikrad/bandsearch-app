@@ -56,6 +56,13 @@ test("Gradle is verified before it runs", () => {
   );
 });
 
-test("Android does not back up the login token", () => {
+// Cloud backup only: a transfer to a new phone may still copy the token. The rules
+// for that come with #391.
+test("Android's cloud backup leaves the login token out", () => {
   assert.match(read(project, "app", "src", "main", "AndroidManifest.xml"), /android:allowBackup="false"/);
+});
+
+test("a signing key cannot be committed by accident", () => {
+  const ignored = read(project, ".gitignore").split(/\r?\n/);
+  for (const pattern of ["*.jks", "*.keystore"]) assert.ok(ignored.includes(pattern), pattern);
 });
