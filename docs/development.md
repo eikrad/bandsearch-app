@@ -119,7 +119,8 @@ A nonblank `api_endpoint_url` wins. Otherwise only `use_local_api: true`
 selects Local. A missing file gets defaults. For a configuration error, check
 file permissions and JSON syntax, repair the file and choose **Try again**.
 The app refuses to overwrite a file it cannot read, and a broken link counts as
-unreadable, not as missing. Each save replaces the file in one step. The webview keeps the
+unreadable, not as missing. Each save replaces the file in one step, and
+fails if another program changed the file since the app read it. The webview keeps the
 login token separately. On a missing or changed `bandsearch_server` marker,
 startup clears the token, pending searches and remembered chat ID before
 building any API clients.
