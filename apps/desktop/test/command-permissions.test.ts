@@ -2,7 +2,7 @@
 // checks run in CI, which does not build the Rust crate, so they read what the
 // build produced and committed: the app's ACL manifest in gen/schemas. The Rust
 // side enforces the same at build time (build.rs) and end to end on the mock
-// runtime (main.rs tests).
+// runtime (lib.rs tests).
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -61,10 +61,10 @@ function grantedPermissions(): string[] {
   return stringArray(capability.permissions, "capability permissions");
 }
 
-test("main.rs registers the app commands from the one list in app_commands.rs", () => {
-  const main = read("src/main.rs");
-  assert.match(main, /\.invoke_handler\(app_commands!\(generate_handler\)\)/);
-  assert.doesNotMatch(main, /generate_handler!\s*\[/, "no second, hand-written command list");
+test("the shell registers the app commands from the one list in app_commands.rs", () => {
+  const lib = read("src/lib.rs");
+  assert.match(lib, /\.invoke_handler\(app_commands!\(generate_handler\)\)/);
+  assert.doesNotMatch(lib, /generate_handler!\s*\[/, "no second, hand-written command list");
 });
 
 test("every app command has a permission and the main window is granted it", () => {

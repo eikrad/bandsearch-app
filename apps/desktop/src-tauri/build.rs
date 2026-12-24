@@ -1,4 +1,4 @@
-// The app's commands come from the same list `main.rs` registers (src/app_commands.rs).
+// The app's commands come from the same list `lib.rs` registers (src/app_commands.rs).
 #[macro_use]
 #[path = "src/app_commands.rs"]
 mod app_commands;
@@ -7,7 +7,7 @@ const APP_COMMANDS: &[&str] = app_commands!(command_names);
 
 /// Where Tauri reads capabilities from. A command only has to be granted in one of them;
 /// that it reaches the window is checked by apps/desktop/test/command-permissions.test.ts
-/// and by the mock-runtime test in main.rs.
+/// and by the mock-runtime test in lib.rs.
 const CAPABILITIES_DIR: &str = "capabilities";
 
 fn main() {

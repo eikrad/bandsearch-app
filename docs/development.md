@@ -128,7 +128,8 @@ building any API clients.
 
 Tauri rejects any app command the window has no permission for. To add one:
 
-1. Write the `#[tauri::command]` function in `apps/desktop/src-tauri/src/main.rs`.
+1. Write the `#[tauri::command]` function in `apps/desktop/src-tauri/src/lib.rs`,
+   or in `desktop.rs` when only a desktop can do it (menu, updates, local API).
 2. Add its name to the list in `apps/desktop/src-tauri/src/app_commands.rs`. That
    one list registers the command and generates its `allow-<name>` permission.
 3. Grant `"allow-<name-with-dashes>"` in `apps/desktop/src-tauri/capabilities/default.json`.
