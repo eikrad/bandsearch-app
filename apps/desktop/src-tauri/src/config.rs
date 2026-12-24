@@ -62,6 +62,9 @@ pub(crate) fn is_valid_http_url(value: &str) -> bool {
         || (v.starts_with("https://") && v.len() > "https://".len())
 }
 
+/// The error of a save that found other settings than those it had read.
+pub(crate) const CHANGED_MEANWHILE: &str = "config.json was changed by another program, nothing was saved";
+
 /// The settings file of this process. Reads and writes go through one lock, so
 /// two saves at the same time cannot drop each other's change.
 pub(crate) struct ConfigStore {
@@ -82,26 +85,23 @@ impl ConfigStore {
 
     pub fn load(&self) -> Result<BandsearchConfig, String> {
         let (path, _guard) = self.locked()?;
-        let mut cfg = read(path)?;
-        if !cfg.gemini_api_key.is_empty() {
-            cfg.gemini_api_key.clear();
-            // Best effort: an unwritable file must not keep the app from starting.
-            let _ = replace(path, &cfg);
-        }
-        Ok(cfg)
+        let stored = Stored::read(path)?;
+        let cfg = stored.parse()?;
+        Ok(stored.without_legacy_key(path, cfg))
     }
 
     /// Changes the stored settings: reads the latest ones, applies `change` and
     /// writes the file only if something is different. A file we cannot
-    /// understand is never replaced.
+    /// understand, or that someone else changed meanwhile, is never replaced.
     pub fn update<T>(&self, change: impl FnOnce(&mut BandsearchConfig) -> T) -> Result<T, String> {
         let (path, _guard) = self.locked()?;
-        let stored = read(path)?;
-        let mut cfg = stored.clone();
+        let stored = Stored::read(path)?;
+        let before = stored.parse()?;
+        let mut cfg = before.clone();
         cfg.gemini_api_key.clear();
         let result = change(&mut cfg);
-        if cfg != stored {
-            replace(path, &cfg)?;
+        if cfg != before {
+            stored.replace(path, &cfg)?;
         }
         Ok(result)
     }
@@ -113,27 +113,99 @@ impl ConfigStore {
     }
 }
 
-fn read(path: &Path) -> Result<BandsearchConfig, String> {
-    let data = match std::fs::read_to_string(path) {
-        Ok(data) => data,
-        Err(e) if e.kind() == ErrorKind::NotFound => {
-            ensure_really_missing(path)?;
+/// The settings file as it was read. A save may replace exactly this state: an
+/// editor or a second instance of the app knows nothing of our lock.
+#[derive(PartialEq)]
+struct Stored {
+    /// Where the settings are, behind any links.
+    file: PathBuf,
+    /// `None` while there is no file.
+    text: Option<String>,
+}
+
+impl Stored {
+    fn read(path: &Path) -> Result<Self, String> {
+        let file = match std::fs::canonicalize(path) {
+            Ok(file) => file,
+            Err(e) if e.kind() == ErrorKind::NotFound => {
+                ensure_really_missing(path)?;
+                return Ok(Self { file: path.to_path_buf(), text: None });
+            }
+            Err(e) => return Err(e.to_string()),
+        };
+        let text = std::fs::read_to_string(&file).map_err(|e| e.to_string())?;
+        Ok(Self { file, text: Some(text) })
+    }
+
+    fn parse(&self) -> Result<BandsearchConfig, String> {
+        let Some(text) = &self.text else {
             return Ok(BandsearchConfig::default());
+        };
+        // Serde also accepts positional arrays for structs, including [] as all defaults.
+        if !text.trim_start().starts_with('{') {
+            return Err("Expected a JSON object in config.json".into());
         }
-        Err(e) => return Err(e.to_string()),
-    };
-    // Serde also accepts positional arrays for structs, including [] as all defaults.
-    if !data.trim_start().starts_with('{') {
-        return Err("Expected a JSON object in config.json".into());
+        // Only the position: serde's message quotes the offending value, which may be a key.
+        let cfg: BandsearchConfig = serde_json::from_str(text).map_err(|e| {
+            format!("config.json is not valid at line {}, column {}", e.line(), e.column())
+        })?;
+        if !cfg.api_endpoint_url.trim().is_empty() && !is_valid_http_url(&cfg.api_endpoint_url) {
+            return Err("Invalid API endpoint in config.json".into());
+        }
+        Ok(cfg)
     }
-    // Only the position: serde's message quotes the offending value, which may be a key.
-    let cfg: BandsearchConfig = serde_json::from_str(&data).map_err(|e| {
-        format!("config.json is not valid at line {}, column {}", e.line(), e.column())
-    })?;
-    if !cfg.api_endpoint_url.trim().is_empty() && !is_valid_http_url(&cfg.api_endpoint_url) {
-        return Err("Invalid API endpoint in config.json".into());
+
+    /// Drops the key no version uses any more. Best effort: a file that cannot be
+    /// written, or that someone else just changed, must not keep the app from
+    /// starting. The next load tries again.
+    fn without_legacy_key(&self, path: &Path, mut cfg: BandsearchConfig) -> BandsearchConfig {
+        if !cfg.gemini_api_key.is_empty() {
+            cfg.gemini_api_key.clear();
+            let _ = self.replace(path, &cfg);
+        }
+        cfg
     }
-    Ok(cfg)
+
+    /// Replaces the file in one step: readers see the old or the new settings.
+    ///
+    /// Fails if `path` no longer leads to what was read. No file system can compare
+    /// and rename in one step, so an edit in the instant between the two is still
+    /// lost. Everything slow comes before the comparison to keep that instant short.
+    fn replace(&self, path: &Path, cfg: &BandsearchConfig) -> Result<(), String> {
+        let dir = self.file.parent().ok_or("config.json has no folder")?;
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        let data = serde_json::to_vec_pretty(cfg).map_err(|e| e.to_string())?;
+        let temp = self.file.with_extension(format!("{}.tmp", random_hex()));
+        let written = write_private(&temp, &data).and_then(|()| {
+            if Self::read(path).as_ref() != Ok(self) {
+                return Err(CHANGED_MEANWHILE.into());
+            }
+            std::fs::rename(&temp, &self.file).map_err(|e| e.to_string())
+        });
+        if written.is_err() {
+            let _ = std::fs::remove_file(&temp);
+        }
+        written?;
+        // Best effort, so the rename also survives a power cut. The new file is
+        // already in place: a failure here must not be reported as a failed save.
+        #[cfg(unix)]
+        let _ = std::fs::File::open(dir).and_then(|dir| dir.sync_all());
+        Ok(())
+    }
+}
+
+/// Creates a file only its owner can read, and waits until it is on disk.
+fn write_private(path: &Path, data: &[u8]) -> Result<(), String> {
+    use std::io::Write;
+    let mut options = std::fs::OpenOptions::new();
+    options.create_new(true).write(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options.open(path).map_err(|e| e.to_string())?;
+    file.write_all(data).and_then(|()| file.sync_all()).map_err(|e| e.to_string())
 }
 
 /// "Not found" is also what a link to a missing file or folder gives. Those
@@ -144,40 +216,6 @@ fn ensure_really_missing(path: &Path) -> Result<(), String> {
         Some(Err(_)) => Err("config.json is behind a broken link".into()),
         _ => Ok(()),
     }
-}
-
-/// Replaces the file in one step: readers see the old or the new settings.
-fn replace(path: &Path, cfg: &BandsearchConfig) -> Result<(), String> {
-    use std::io::Write;
-    // Write through a symlinked config rather than replacing the link.
-    let target = match path.symlink_metadata() {
-        Ok(_) => std::fs::canonicalize(path).map_err(|e| e.to_string())?,
-        Err(e) if e.kind() == ErrorKind::NotFound => path.to_path_buf(),
-        Err(e) => return Err(e.to_string()),
-    };
-    let dir = target.parent().ok_or("config.json has no folder")?;
-    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    let data = serde_json::to_vec_pretty(cfg).map_err(|e| e.to_string())?;
-    let temp = target.with_extension(format!("{}.tmp", random_hex()));
-    let mut options = std::fs::OpenOptions::new();
-    options.create_new(true).write(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    let mut file = options.open(&temp).map_err(|e| e.to_string())?;
-    let written = file.write_all(&data).and_then(|_| file.sync_all());
-    drop(file);
-    written.and_then(|_| std::fs::rename(&temp, &target)).map_err(|e| {
-        let _ = std::fs::remove_file(&temp);
-        e.to_string()
-    })?;
-    // Best effort, so the rename also survives a power cut. The new file is
-    // already in place: a failure here must not be reported as a failed save.
-    #[cfg(unix)]
-    let _ = std::fs::File::open(dir).and_then(|dir| dir.sync_all());
-    Ok(())
 }
 
 /// Generates a 32-byte hex secret from /dev/urandom (Unix) or RandomState fallback.
@@ -315,6 +353,70 @@ mod tests {
         dir.write(text);
         dir.store().update(|cfg| cfg.jwt_secret = "kept".into()).unwrap();
         assert_eq!(dir.text(), text);
+    }
+
+    #[test]
+    fn a_save_never_overwrites_what_someone_else_wrote_meanwhile() {
+        let before = r#"{"brave_api_key":"old"}"#;
+        for (stored, meanwhile) in [
+            (Some(before), Some("{ half an edit, secret-value")),
+            (Some(before), Some(r#"{"brave_api_key":"secret-value"}"#)),
+            (Some(before), None),
+            (None, Some(r#"{"brave_api_key":"secret-value"}"#)),
+        ] {
+            let dir = TestDir::new();
+            std::fs::create_dir(dir.0.join("bandsearch")).unwrap();
+            let put = |text: Option<&str>| match text {
+                Some(text) => std::fs::write(dir.file(), text).unwrap(),
+                None => drop(std::fs::remove_file(dir.file())),
+            };
+            put(stored);
+            // The change runs after the read and before the write.
+            let result = dir.store().update(|cfg| {
+                put(meanwhile);
+                cfg.brave_api_key = "ours".into();
+            });
+            assert_eq!(std::fs::read_to_string(dir.file()).ok().as_deref(), meanwhile);
+            assert!(!result.unwrap_err().contains("secret-value"));
+            let files = std::fs::read_dir(dir.0.join("bandsearch")).unwrap().count();
+            assert_eq!(files, meanwhile.iter().count(), "no temporary file stays behind");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_save_does_not_follow_a_link_that_was_moved_meanwhile() {
+        use std::os::unix::fs::symlink;
+        let dir = TestDir::new();
+        std::fs::create_dir(dir.0.join("bandsearch")).unwrap();
+        for name in ["one", "two"] {
+            std::fs::write(dir.0.join(name), "{}").unwrap();
+        }
+        symlink(dir.0.join("one"), dir.file()).unwrap();
+        let result = dir.store().update(|cfg| {
+            std::fs::remove_file(dir.file()).unwrap();
+            symlink(dir.0.join("two"), dir.file()).unwrap();
+            cfg.brave_api_key = "ours".into();
+        });
+        assert!(result.is_err());
+        for name in ["one", "two"] {
+            assert_eq!(std::fs::read_to_string(dir.0.join(name)).unwrap(), "{}");
+        }
+    }
+
+    #[test]
+    fn removing_the_legacy_key_gives_way_to_an_outside_edit() {
+        let dir = TestDir::new();
+        dir.write(r#"{"gemini_api_key":"old","brave_api_key":"b"}"#);
+        let stored = Stored::read(&dir.file()).unwrap();
+        let cfg = stored.parse().unwrap();
+        for edit in ["{ half an edit", r#"{"brave_api_key":"newer"}"#] {
+            dir.write(edit);
+            let cfg = stored.without_legacy_key(&dir.file(), cfg.clone());
+            assert_eq!(dir.text(), edit);
+            // The app starts with what it read, without the key.
+            assert_eq!((cfg.gemini_api_key.as_str(), cfg.brave_api_key.as_str()), ("", "b"));
+        }
     }
 
     #[test]

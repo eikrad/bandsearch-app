@@ -1,7 +1,7 @@
 //! What only the desktop app does: the menu, in-app updates and the API as a local
 //! Node process, with the commands that store its keys.
 
-use crate::config::{random_hex, BandsearchConfig, ConfigStore};
+use crate::config::{random_hex, BandsearchConfig, ConfigStore, CHANGED_MEANWHILE};
 use crate::{config_store, LocalApiStatus};
 use serde::{Deserialize, Serialize};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream};
@@ -73,16 +73,25 @@ fn brave_key_for_spawn(cfg: &BandsearchConfig) -> Option<String> {
 
 /// Returns a stable JWT secret for the API sidecar.
 /// Priority: JWT_SECRET env var → stored config value → generate + persist.
-fn ensure_jwt_secret(from_env: Option<String>, config: &ConfigStore) -> Result<String, String> {
+fn ensure_jwt_secret(
+    from_env: Option<String>,
+    config: &ConfigStore,
+    generate: impl Fn() -> String,
+) -> Result<String, String> {
     if let Some(secret) = from_env.map(|v| v.trim().to_string()).filter(|v| !v.is_empty()) {
         return Ok(secret);
     }
-    config.update(|cfg| {
-        if cfg.jwt_secret.trim().is_empty() {
-            cfg.jwt_secret = random_hex();
-        }
-        cfg.jwt_secret.trim().to_string()
-    })
+    let create = || {
+        config.update(|cfg| {
+            if cfg.jwt_secret.trim().is_empty() {
+                cfg.jwt_secret = generate();
+            }
+            cfg.jwt_secret.trim().to_string()
+        })
+    };
+    // Nobody asked for this save, so an edit that got in between is no reason to
+    // start without the local API: once more, on top of that edit.
+    create().or_else(|e| if e == CHANGED_MEANWHILE { create() } else { Err(e) })
 }
 
 fn turso_for_spawn(cfg: &BandsearchConfig) -> (Option<String>, Option<String>) {
@@ -296,7 +305,7 @@ fn reconcile_sidecar(api: &ApiProcess, root: &Path, config: &ConfigStore) -> Res
         return Err("Local API sources missing".into());
     }
     ensure_port_free(api_listen_port())?;
-    let jwt = ensure_jwt_secret(std::env::var("JWT_SECRET").ok(), config)?;
+    let jwt = ensure_jwt_secret(std::env::var("JWT_SECRET").ok(), config, random_hex)?;
     let (url, token) = turso_for_spawn(&cfg);
     let mut child = spawn_api_child(
         root,
@@ -727,11 +736,40 @@ mod tests {
     fn the_jwt_secret_comes_from_the_environment_or_is_created_once() {
         let dir = std::env::temp_dir().join(random_hex());
         let config = ConfigStore::new(Ok(dir.clone()));
-        assert_eq!(ensure_jwt_secret(Some(" from-env ".into()), &config).unwrap(), "from-env");
+        assert_eq!(ensure_jwt_secret(Some(" from-env ".into()), &config, random_hex).unwrap(), "from-env");
         assert!(!dir.exists(), "a secret from the environment is not stored");
-        let created = ensure_jwt_secret(Some("  ".into()), &config).unwrap();
+        let created = ensure_jwt_secret(Some("  ".into()), &config, random_hex).unwrap();
         assert_eq!(created.len(), 64);
-        assert_eq!(ensure_jwt_secret(None, &config).unwrap(), created);
+        assert_eq!(ensure_jwt_secret(None, &config, random_hex).unwrap(), created);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn creating_the_jwt_secret_keeps_an_outside_edit() {
+        let dir = std::env::temp_dir().join(random_hex());
+        let config = ConfigStore::new(Ok(dir.clone()));
+        let file = dir.join("bandsearch").join("config.json");
+        config.update(|cfg| cfg.use_local_api = true).unwrap();
+        // Someone edits the file while the first attempt is under way.
+        let edits = std::cell::Cell::new(0);
+        let edit_once = |text: &'static str| {
+            let (edits, file) = (&edits, &file);
+            move || {
+                if edits.replace(1) == 0 {
+                    std::fs::write(file, text).unwrap();
+                }
+                "generated".to_string()
+            }
+        };
+        let secret = ensure_jwt_secret(None, &config, edit_once(r#"{"brave_api_key":"newer"}"#));
+        assert_eq!(secret.as_deref(), Ok("generated"));
+        let cfg = config.load().unwrap();
+        assert_eq!((cfg.brave_api_key.as_str(), cfg.jwt_secret.as_str()), ("newer", "generated"));
+
+        config.update(|cfg| cfg.jwt_secret.clear()).unwrap();
+        edits.set(0);
+        assert!(ensure_jwt_secret(None, &config, edit_once("{ half an edit")).is_err());
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "{ half an edit");
         std::fs::remove_dir_all(dir).unwrap();
     }
 
