@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { t } from "../src/i18n/i18n.js";
 import { createDesktopSettingsController } from "../src/desktopSettings.js";
 
 const localStatus = { usesLocalApi: true, localApiAvailable: true };
@@ -431,4 +432,31 @@ test("a key that was stored is not reported as lost when the local API still can
   await ctrl.getBootstrapGate();
   await ctrl.saveLlmApiKey("key");
   assert.match((await ctrl.getSettingsViewProps()).llmStatusMessage?.text ?? "", /Saved, but the local API/);
+});
+
+// The Rust side reports codes; its own words are English and must not be shown.
+test("a save the settings file did not take is explained in the app's own words", async () => {
+  const messagesFor = async (code: string) => {
+    const ctrl = createDesktopSettingsController({
+      invokeTauri: async (cmd) => {
+        if (cmd === "llm_config_status") return { usesLocalApi: true, localApiAvailable: true };
+        throw code;
+      },
+      probeTursoConnection: async () => ({ ok: true }),
+    });
+    await ctrl.saveLlmApiKey("key");
+    await ctrl.saveBraveApiKey("key");
+    await ctrl.saveTursoConfig("libsql://db.example", "token");
+    await ctrl.saveApiEndpointUrl("https://remote.example");
+    const props = await ctrl.getSettingsViewProps();
+    return [props.llmStatusMessage, props.braveStatusMessage, props.tursoStatusMessage, props.apiEndpointStatusMessage]
+      .map((message) => message?.text);
+  };
+  assert.deepEqual(await messagesFor("config_changed_meanwhile"), [
+    t("settings.status.keyFailed"),
+    t("settings.status.keyFailed"),
+    t("settings.status.tursoFailed"),
+    t("settings.status.endpointFailed"),
+  ]);
+  assert.deepEqual(await messagesFor("config_unreadable"), Array(4).fill(t("connecting.configBody")));
 });

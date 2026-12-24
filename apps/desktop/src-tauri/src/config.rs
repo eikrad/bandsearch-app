@@ -62,8 +62,16 @@ pub(crate) fn is_valid_http_url(value: &str) -> bool {
         || (v.starts_with("https://") && v.len() > "https://".len())
 }
 
-/// The error of a save that found other settings than those it had read.
-pub(crate) const CHANGED_MEANWHILE: &str = "config.json was changed by another program, nothing was saved";
+/// The error of a save that found other settings than those it had read. A code:
+/// the frontend has the words for it, in the user's language (desktopSettings.ts).
+pub(crate) const CHANGED_MEANWHILE: &str = "config_changed_meanwhile";
+
+/// The code for settings that exist but cannot be understood. What is wrong with
+/// them goes to the log.
+fn unreadable(why: impl std::fmt::Display) -> String {
+    eprintln!("[bandsearch] config.json {why}");
+    "config_unreadable".into()
+}
 
 /// The settings file of this process. Reads and writes go through one lock, so
 /// two saves at the same time cannot drop each other's change.
@@ -144,7 +152,7 @@ impl Stored {
         }
         // Only the position: serde's message quotes the offending value, which may be a key.
         let cfg: BandsearchConfig = serde_json::from_str(text).map_err(|e| {
-            format!("config.json is not valid at line {}, column {}", e.line(), e.column())
+            unreadable(format_args!("is not valid at line {}, column {}", e.line(), e.column()))
         })?;
         if !cfg.api_endpoint_url.trim().is_empty() && !is_valid_http_url(&cfg.api_endpoint_url) {
             return Err("Invalid API endpoint in config.json".into());
@@ -220,7 +228,7 @@ fn resolve(path: &Path) -> Result<PathBuf, String> {
             Err(e) => return Err(e.to_string()),
         }
         let resolved = std::fs::canonicalize(existing).map_err(|e| match e.kind() {
-            ErrorKind::NotFound => "config.json is behind a broken link".to_string(),
+            ErrorKind::NotFound => unreadable("is behind a broken link"),
             _ => e.to_string(),
         })?;
         // Component by component: joining an empty rest would add a slash.
@@ -294,7 +302,7 @@ mod tests {
         let dir = TestDir::new();
         std::fs::create_dir(dir.0.join("bandsearch")).unwrap();
         symlink(dir.0.join("gone.json"), dir.file()).unwrap();
-        assert!(dir.store().load().is_err());
+        assert_eq!(dir.store().load().err().unwrap(), "config_unreadable");
         assert!(dir.store().update(|cfg| cfg.use_local_api = true).is_err());
         assert!(dir.file().is_symlink(), "a save must not replace the link");
         // The bandsearch folder, and the config directory above it.
@@ -348,12 +356,10 @@ mod tests {
     }
 
     #[test]
-    fn an_error_names_the_position_and_never_the_stored_value() {
+    fn a_file_we_cannot_read_gives_a_code_and_not_its_content() {
         let dir = TestDir::new();
         dir.write(r#"{"onboarding_completed":"scw-secret"}"#);
-        let error = dir.store().load().err().unwrap();
-        assert!(!error.contains("scw-secret"), "{error}");
-        assert!(error.contains("line 1"), "{error}");
+        assert_eq!(dir.store().load().err().unwrap(), "config_unreadable");
     }
 
     #[test]
