@@ -767,6 +767,55 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap();
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn an_old_gemini_key_in_a_read_only_folder_does_not_stop_the_local_api() {
+        use std::os::unix::fs::PermissionsExt;
+        let stored = r#"{"use_local_api":true,"gemini_api_key":"old","jwt_secret":"stored"}"#;
+        let without_secret = r#"{"use_local_api":true,"gemini_api_key":"old"}"#;
+        for (text, env, expected) in [
+            (stored, None, Some("stored")),
+            (without_secret, Some("from-env"), Some("from-env")),
+            // A new secret has to be stored, or the next start would not know it.
+            (without_secret, None, None),
+        ] {
+            let (dir, file, config) = store_with(text);
+            let folder = file.parent().unwrap();
+            let set_mode = |mode| {
+                std::fs::set_permissions(folder, std::fs::Permissions::from_mode(mode)).unwrap()
+            };
+            set_mode(0o500);
+            let loaded = config.load().is_ok();
+            let started = settings_to_start(env.map(Into::into), &config, random_hex);
+            let real_change = config.update(|cfg| cfg.brave_api_key = "new".into());
+            let after = std::fs::read_to_string(&file).unwrap();
+            // Before any assertion, so that a failure leaves no locked folder behind.
+            set_mode(0o700);
+            std::fs::remove_dir_all(dir).unwrap();
+
+            // Also fails for root, who can write here: the test would prove nothing.
+            assert!(real_change.is_err(), "the folder must not be writable (running as root?)");
+            assert!(loaded);
+            assert_eq!(after, text);
+            match expected {
+                Some(secret) => {
+                    let cfg = started.unwrap().unwrap();
+                    assert_eq!((cfg.jwt_secret.as_str(), cfg.gemini_api_key.as_str()), (secret, ""));
+                }
+                None => assert!(started.is_err()),
+            }
+        }
+    }
+
+    #[test]
+    fn a_new_jwt_secret_is_stored_without_the_old_gemini_key() {
+        let (dir, file, config) = store_with(r#"{"use_local_api":true,"gemini_api_key":"old"}"#);
+        settings_to_start(None, &config, || "generated".into()).unwrap();
+        let after = std::fs::read_to_string(&file).unwrap();
+        std::fs::remove_dir_all(dir).unwrap();
+        assert!(after.contains("generated") && !after.contains("gemini"));
+    }
+
     /// What the local API is started with when someone changes config.json to `edit`
     /// (`None`: deletes it) while the secret is generated, and the file afterwards.
     fn start_during(edit: Option<&str>) -> (Result<Option<BandsearchConfig>, String>, Option<String>) {

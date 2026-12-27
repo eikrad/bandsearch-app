@@ -104,9 +104,11 @@ impl ConfigStore {
     pub fn update<T>(&self, change: impl FnOnce(&mut BandsearchConfig) -> T) -> Result<T, String> {
         let (path, _guard) = self.locked()?;
         let stored = Stored::read(path)?;
-        let before = stored.parse()?;
+        let mut before = stored.parse()?;
+        // Not a change of its own: any write drops the old key, but the key alone
+        // must not force a write that may fail. `load` removes it when it can.
+        before.gemini_api_key.clear();
         let mut cfg = before.clone();
-        cfg.gemini_api_key.clear();
         let result = change(&mut cfg);
         if cfg != before {
             stored.replace(path, &cfg)?;
