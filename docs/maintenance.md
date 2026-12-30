@@ -5,6 +5,47 @@ also needs the [Android checklist](development.md#upgrading-tauri).
 
 ---
 
+## 2026-12-30
+
+**Summary:** nothing broken on `staging`. Two new denial-of-service advisories in `zbus` (Linux desktop app) are fixed, and a crate version withdrawn by its author is replaced.
+
+### Checks performed
+- Branch `claude/eloquent-volta-f78h5u` started from `origin/staging` (`4e2383c`). No open PRs.
+- The Weekly Security Audit on `main` (Dec 28) opened issue #450 for `zbus`.
+- Node 26.15.0 from nodejs.org (SHA-256 checked), Python 3.13 with the CI lint tools, cargo-audit 0.23.0.
+- Baseline before changes: lint, typecheck and all tests green.
+- npm versions published on the day of the run were left out.
+
+### Fixed
+- **Security: `zbus` 5.15.0 -> 5.19.2** (`Cargo.lock` only; Linux, via `tauri-plugin-opener`). Fixes RUSTSEC-2026-0724 and RUSTSEC-2026-0740 (both medium, CVSS 5.5): one crafted D-Bus message from another local program can cut the app off from D-Bus or use up its memory. Issue #450 names only the first, for which 5.19.1 would do; the second was published on Dec 29 and needs 5.19.2, a one-day-old release, taken for that reason. Brings `zbus_macros`, `zvariant*`, `zbus_names` and the new small crate `zcheapstr`.
+- **`field-offset` 0.3.6 -> 0.3.8** (Linux, via GTK): the author withdrew ("yanked") all older 0.3 versions from 0.3.2 on. 0.3.8 closes a hole that let safe code keep a reference to freed memory.
+
+### Updates (`package-lock.json` only)
+- `openai` 7.82.1, `chart.js` 4.6.4 with `@kurkle/color` 0.6.7, `i18next` 27.2.17, `iconv-lite` 0.7.4; dev: `oxlint` 1.100.0, `tsx` 4.23.18.
+
+### Security results
+| Ecosystem | Result |
+|---|---|
+| npm | 0 before and after |
+| Rust | `cargo audit`: 0 vulnerabilities after the update; 6 warnings, unchanged (unmaintained `chrono`, `proc-macro-error`, `zbus_names`, `zvariant`, `zvariant_derive`; unsound `glib` 0.18), no fix within Tauri 2.12 |
+| Python | no dependencies |
+
+### Not applied
+| Package | Now -> available | Why |
+|---|---|---|
+| `helmet` | 8.3.1 -> 9.0.0 | **Major**, owner decision. Probably drop-in: the API uses the defaults |
+| Tauri (`tauri`, `@tauri-apps/cli`, `@tauri-apps/api`) | 2.12 -> 2.13 | Needs a test build on all platforms first, and now also the [Android checklist](development.md#upgrading-tauri) |
+| Node | 26.15.0 -> 26.15.1 | Not a security release; `.nvmrc` left alone |
+| `langsmith`, `@cfworker/json-schema` | 0.16.3, 4.2.1 | Published yesterday and today |
+
+### Needs owner attention
+- Issue #450 stays open until this reaches `main`: the audit checks `main` only. The released desktop app (0.5.1) keeps the old `zbus` until the next release.
+
+### Verification
+After the changes: lint, typecheck, tests (api 1267, desktop 703 with 1 skipped, eval 121, schemas 67), all 52 Playwright tests and all 58 Rust tests green (Linux). Not verified: Windows (CI runs it), installers, the Android build, live model calls.
+
+---
+
 ## 2026-12-23
 
 **Summary:** nothing broken on `staging`. Two new denial-of-service advisories in `ws` are fixed. One API test that could fail on a busy machine is now deterministic.
