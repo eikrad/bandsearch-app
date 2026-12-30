@@ -110,7 +110,7 @@ The [desktop verification record](docs/ROADMAP.md#render-verification) covers th
 ## Project structure
 
 ```
-apps/desktop/     Tauri + React desktop app
+apps/desktop/     Tauri + React app: desktop, and an unreleased Android build
 services/api/     Express API with the LangGraph research pipeline
 services/eval/    golden dataset, eval runner, run history and dashboard
 shared/schemas/   shared TypeScript contracts (API shapes, artist identity)

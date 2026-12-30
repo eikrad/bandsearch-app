@@ -11,6 +11,9 @@ Thanks for contributing to Bandsearch.
      your dev database: without a configured `databasePath`, `createApp()` and
      `createPreferenceRepository()` use in-memory SQLite. Only `validateRuntimeEnv()`
      (what the server passes) defaults to `bandsearch.db`.
+   - `npm run tauri:test --workspace @bandsearch/desktop` — Rust tests of the app shell, if you
+     changed `apps/desktop/src-tauri`. They need Rust and are not part of `npm run ci`, but CI
+     runs them on every pull request.
    - `npm run test:e2e` — Playwright end-to-end smoke tests, if you touched user-facing flows.
      Needs browsers once (`npx playwright install chromium`). Runs against its own
      `e2e-bandsearch.db` and signs itself in, so it does not touch your dev database.

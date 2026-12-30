@@ -2,7 +2,7 @@
 
 ## Overview
 
-Bandsearch is an AI-powered music recommendation system that discovers niche and lesser-known artists based on user taste. It is a monorepo containing a TypeScript/Express API backend, a Tauri+React desktop client, and shared validation contracts.
+Bandsearch is an AI-powered music recommendation system that discovers niche and lesser-known artists based on user taste. It is a monorepo containing a TypeScript/Express API backend, a Tauri+React client (desktop, plus an Android build that is not released yet), and shared validation contracts.
 
 ---
 
@@ -28,7 +28,7 @@ graph LR
 ```
 bandsearch-app/
 ├── apps/
-│   └── desktop/         — Tauri + React desktop application (Rust + TypeScript)
+│   └── desktop/         — Tauri + React app for desktop and Android (Rust + TypeScript)
 ├── services/
 │   └── api/             — Express.js API server (TypeScript, Node.js 26+)
 │   └── eval/            — Golden dataset and eval runner
@@ -511,7 +511,7 @@ flowchart TD
   endpoint is user-set, so the policy stops injected scripts, not a script that
   is already running from sending data out. An `http://` endpoint on another
   host (for example a LAN IP) no longer connects.
-- **API key storage:** OS config directory (`~/.config/bandsearch/config.json` on Linux)
+- **API key storage (desktop only):** OS config directory (`~/.config/bandsearch/config.json` on Linux)
 - **Chat search path:** `chatAppModel.ts` owns the search lifecycle — submit,
   retry, cancel, loading and the last query. `chatRenderAdapter.ts` turns the
   model into view props and owns the viewport. `createDesktopReactShell.ts`
@@ -540,6 +540,34 @@ flowchart TD
   Saved Artists rows) sends only fields the user edits, preserving untouched
   categories and note provenance (ADR 0002). A Saved Artists row is edited by
   its id (`updateSavedBand`), not by identity matching (#380).
+
+### App shell: desktop and Android
+
+Both platforms run the same React UI in the same Rust crate
+(`apps/desktop/src-tauri`). What only a desktop can do is compiled for desktops
+only. Android is built from source and not released yet
+([roadmap](../ROADMAP.md#phase-11--android)).
+
+```mermaid
+flowchart LR
+    UI["React UI"] --> SHELL["App shell<br/>lib.rs · config.rs"]
+    SHELL -->|"desktop only"| DESK["desktop.rs<br/>menu · updates · local API"]
+    SHELL -->|"Android only"| PANIC["panic_report.rs<br/>panic line in the system log"]
+    UI -->|"HTTPS"| API["Hosted or custom API"]
+    DESK -.->|"Local, source checkout"| LOCAL["Local Node.js API"]
+```
+
+| | Desktop | Android |
+|---|---|---|
+| API | Hosted, custom or Local | Hosted or custom; settings that select Local are reported as an error |
+| Commands the UI may call | `shared_commands!` and `desktop_commands!` | `shared_commands!` only: read the settings, save the server address |
+| Provider keys in the app | Yes, for the local API | No |
+| Menu, in-app updates | Yes | No |
+
+`src/app_commands.rs` is the one list of commands, and `capabilities/` grants
+them per platform. The build fails if the window gets more or fewer permissions
+than its platform needs (`src/acl_check.rs`). How to add a command and how to
+build the APK is in [development.md](../development.md#adding-a-tauri-command).
 
 ---
 
