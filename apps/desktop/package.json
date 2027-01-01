@@ -18,7 +18,7 @@
     "i18n:check": "tsx scripts/i18n/check.ts"
   },
   "dependencies": {
-    "@tauri-apps/api": "^2.11.1",
+    "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-opener": "^2.7.0",
     "i18next": "^27.2.10",
     "react": "^19.2.7",
